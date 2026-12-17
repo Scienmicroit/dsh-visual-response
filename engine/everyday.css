@@ -1,0 +1,210 @@
+.everyday {
+  --ev-0: var(--accent);
+  --ev-1: #6288d2;
+  --ev-2: #d78b34;
+  --ev-3: #976bcc;
+  --ev-4: #c45f85;
+  --ev-5: #56a2b7;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.everyday * {
+  min-width: 0;
+}
+.ev-row,
+.ev-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ev-row {
+  justify-content: space-between;
+}
+.ev-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ev-live,
+.ev-metric {
+  display: grid;
+  gap: 7px;
+}
+.ev-live {
+  padding: 13px 15px;
+  background: var(--tint);
+  border-radius: 10px;
+  color: var(--accent);
+}
+.ev-track,
+.ev-strip {
+  overflow: hidden;
+  background: var(--rule);
+  height: 7px;
+  border-radius: 12px;
+}
+.ev-strip {
+  height: 13px;
+  display: flex;
+}
+.ev-fill {
+  background: var(--accent);
+  height: 100%;
+  border-radius: inherit;
+}
+.ev-step {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  position: relative;
+}
+.ev-index {
+  background: var(--tint);
+  color: var(--accent);
+  border-radius: 50%;
+  line-height: 34px;
+  text-align: center;
+}
+.ev-step:not(:last-child):before {
+  content: '';
+  border-left: 1px solid var(--rule);
+  position: absolute;
+  left: 17px;
+  top: 37px;
+  bottom: 3px;
+}
+.ev-stage {
+  padding: 6px 0 13px;
+}
+.ev-stage > .ev-row {
+  margin-bottom: 4px;
+}
+.ev-task {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  text-align: left;
+  width: 100%;
+  border: 1px solid transparent;
+  padding: 5px 2px;
+}
+.ev-task[aria-pressed='true'] {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.ev-mark {
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  min-width: 17px;
+  height: 17px;
+  line-height: 15px;
+  text-align: center;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.ev-task[aria-pressed='true'] .ev-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+div.ev-task .ev-mark {
+  border: 0;
+  color: var(--accent);
+}
+.ev-options,
+.ev-weights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 10px;
+}
+.ev-option,
+.ev-weight {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+}
+.ev-weight {
+  padding: 5px 1px;
+  border: none;
+}
+.ev-weight input {
+  width: 100%;
+  margin: 0;
+}
+.ev-best {
+  border-color: var(--accent);
+}
+.ev-option:not(.ev-best) .ev-fill {
+  background: var(--ev-1);
+}
+.ev-weight strong,
+.ev-best b,
+.ev-positive {
+  color: var(--accent);
+}
+.ev-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 10px;
+  color: var(--fg);
+}
+.ev-metric b {
+  font-size: 18px;
+}
+.ev-over {
+  color: #b13c39;
+}
+.dark .ev-over {
+  color: #ffaba0;
+}
+.ev-amount {
+  display: grid;
+  grid-template-columns: 1fr minmax(min(9em, 55%), auto);
+  align-items: center;
+  border-bottom: 1px solid var(--rule);
+  padding: 7px 0;
+  gap: 8px;
+}
+.ev-amount:first-child {
+  font-weight: 600;
+}
+.ev-amount:last-child {
+  border: none;
+}
+.ev-amount input {
+  width: 9em;
+  max-width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  padding: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  cursor: text;
+}
+.ev-amount input,
+.ev-amount strong {
+  text-align: right;
+  justify-self: end;
+}
+.ev-amount input[aria-invalid] {
+  border-color: #ce4a42;
+}
+.ev-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ev-fill,
+  .ev-strip i {
+    transition: width 0.16s ease-out;
+  }
+}

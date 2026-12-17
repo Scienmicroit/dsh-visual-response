@@ -1,0 +1,142 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { mkdir, writeFile, rename, unlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import { currentPreset } from './adaptive.js'
+
+const presets = ['visual-chat', 'visual-learning']
+const optional = ['web_search', 'web_fetch', 'read', 'read_image']
+const safe = { web: 'off', files: false }
+const valid = (value) =>
+  value &&
+  ['off', 'auto', 'on'].includes(value.web) &&
+  typeof value.files === 'boolean' &&
+  Object.keys(value).length === 2
+export function accessSettings(root, presetFor) {
+  const dir = join(root, 'preferences')
+  const path = (id, preset) =>
+    join(
+      dir,
+      createHash('sha256')
+        .update(preset + '\0' + id)
+        .digest('hex') + '.tools',
+    )
+  function settings(id, preset) {
+    if (!presets.includes(preset) || !id) return safe
+    try {
+      const value = JSON.parse(readFileSync(path(id, preset), 'utf8'))
+      return valid(value) ? value : safe
+    } catch (e) {
+      return e.code === 'ENOENT' && preset === 'visual-chat' ? { web: 'auto', files: false } : safe
+    }
+  }
+  async function request(req) {
+    try {
+      let id, value
+      if (req.method === 'GET') id = new URL(req.url).searchParams.get('session')
+      else {
+        if (
+          req.method !== 'POST' ||
+          req.headers.get('x-dsh-visual') !== 'tools' ||
+          req.headers.get('content-type')?.split(';')[0] !== 'application/json'
+        )
+          return new Response(null, { status: 403 })
+        const body = await req.text()
+        if (body.length > 2048) return new Response(null, { status: 413 })
+        const data = JSON.parse(body)
+        if (!valid(data.value) || Object.keys(data).length !== 2) throw Error()
+        id = data.session
+        value = data.value
+      }
+      if (typeof id !== 'string' || !id.trim() || id.length > 512) throw Error()
+      const preset = presetFor(id)
+      if (!presets.includes(preset)) return new Response(null, { status: 403 })
+      if (value) {
+        await mkdir(dir, { recursive: true, mode: 0o700 })
+        const file = path(id, preset),
+          tmp = file + '.' + randomUUID()
+        try {
+          await writeFile(tmp, JSON.stringify(value), { flag: 'wx', mode: 0o600 })
+          await rename(tmp, file)
+        } finally {
+          await unlink(tmp).catch(() => {})
+        }
+      }
+      return Response.json(settings(id, preset), { headers: { 'cache-control': 'no-store' } })
+    } catch {
+      return new Response('Invalid settings', { status: 400 })
+    }
+  }
+  return { settings, request }
+}
+
+export function optionalDenied(setting, scene) {
+  const web = !scene?.noWeb && (setting.web === 'on' || (setting.web === 'auto' && scene?.web))
+  return optional.filter((name) => (name.startsWith('web_') ? !web : !setting.files))
+}
+// Apply a mask on the preset's inherited tools. Never add a capability to a
+// standard agent, change host approval policy or bypass provider readiness.
+export function registerAccess(ctx, root, current) {
+  const { request, settings } = accessSettings(root, (id) => currentPreset(ctx, id))
+  const masks = new Map()
+  const presetOf = (agent) => agent?.session?.id && currentPreset(ctx, agent.session.id, agent)
+  const deny = (agent) => {
+    const preset = presetOf(agent)
+    if (!presets.includes(preset)) return null
+    return optionalDenied(settings(agent.session.id, preset), current(agent))
+  }
+  function dispose(agent) {
+    masks.get(agent)?.release()
+    masks.delete(agent)
+  }
+  function refresh(agent) {
+    const denied = deny(agent)
+    const key = denied?.join(',')
+    if (!key) {
+      dispose(agent)
+      return
+    }
+    if (masks.get(agent)?.key === key) return
+    const release = agent.ctx.tools.restrict({ deny: denied })
+    dispose(agent)
+    masks.set(agent, { key, release })
+  }
+  ctx.on('agent/created', ({ agent }) => refresh(agent), { global: true })
+  ctx.on(
+    'agent/inbox/claimed',
+    ({ agent, message }) => {
+      if (message.source?.kind === 'user') refresh(agent)
+    },
+    { global: true },
+  )
+  ctx.on('agent/disposed', ({ agent }) => dispose(agent), { global: true })
+  ctx.effect(
+    () => () => {
+      for (const agent of masks.keys()) dispose(agent)
+    },
+    'dsh-visual-response: preset tool scope',
+  )
+  for (const a of ctx.get?.('agents')?.list() || []) refresh(a)
+  ctx.tools.guard((exec) => {
+    if (optional.includes(exec.name) && deny(exec.agent)?.includes(exec.name))
+      return { reason: '当前会话未启用该能力。请根据已有材料作答。' }
+  })
+  // Some native providers register their usage instructions independently of
+  // the registry. Suppress stale instructions for tools absent in this step.
+  ctx.on('system-prompt/assemble', async (_, { scope, toolStep }, next) => {
+    const a = await next()
+    if (!presets.includes(presetOf(scope))) return a
+    const disabled = optional.filter((name) =>
+      toolStep?.declarations
+        ? !toolStep.declarations.some((t) => t.name === name)
+        : !ctx.tools.get(name, scope),
+    )
+    return {
+      ...a,
+      sections: a.sections.map((s) =>
+        disabled.some((n) => s.name === 'tool:' + n) ? { ...s, text: '' } : s,
+      ),
+    }
+  })
+  return { request }
+}

@@ -1,0 +1,134 @@
+.qset {
+  --incorrect: #a8402e;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.dark .qset {
+  --incorrect: #ffac98;
+}
+.qset-head,
+.qset-numbers,
+.qset-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.qset-head strong {
+  font-size: 16px;
+  margin-right: auto;
+}
+.qset-head span {
+  color: var(--muted);
+}
+.qset-head b {
+  color: var(--accent);
+}
+.qset-numbers button {
+  min-width: 34px;
+  font-size: 13px;
+  padding: 5px 8px;
+}
+.qset-numbers [aria-current] {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+.qset-title {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.qset .ns {
+  width: min(100%, 520px);
+  justify-self: center;
+}
+.qset-options {
+  display: grid;
+  gap: 7px;
+}
+.qset-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  font-size: 14px;
+  white-space: pre-line;
+}
+.qset-option strong {
+  flex: none;
+  font-size: 12px;
+  margin-left: auto;
+}
+label.qset-option {
+  cursor: pointer;
+}
+.qset-option input {
+  margin: 0;
+  min-width: 16px;
+  height: 16px;
+  flex: none;
+}
+label.qset-option:hover,
+label.qset-option:focus-within {
+  border-color: var(--accent);
+}
+.qset-done,
+.qset-picked {
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--rule));
+  color: var(--accent);
+}
+.qset .qset-error {
+  background: color-mix(in srgb, var(--incorrect) 7%, var(--bg));
+  border-color: color-mix(in srgb, var(--incorrect) 45%, var(--rule));
+  color: var(--incorrect);
+}
+.qset-details,
+.qset-warning {
+  border-radius: 9px;
+  padding: 10px 12px;
+  white-space: pre-line;
+  line-height: 1.65;
+}
+.qset-details {
+  display: grid;
+  gap: 4px;
+  background: color-mix(in srgb, var(--rule) 42%, var(--bg));
+}
+.qset-hint {
+  justify-self: start;
+  color: var(--muted);
+  font-size: 13px;
+}
+.qset > .qset-actions {
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.qset-actions .qset-actions {
+  margin-left: auto;
+}
+.qset-actions button {
+  padding: 7px 12px;
+}
+.qset-actions button:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.55;
+  border-color: var(--rule);
+}
+.qset-primary {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.qset-primary:hover,
+.qset-primary:focus-visible {
+  background: var(--tint);
+}

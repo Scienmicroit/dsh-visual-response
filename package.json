@@ -1,0 +1,92 @@
+{
+  "name": "dsh-visual-response",
+  "version": "1.0.0",
+  "description": "DSH可视化回答 · DSH Visual Response — Static illustrations, interactive charts, diagrams, math and simulations in DeepSeek Harness conversations.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Scienmicroit",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Scienmicroit/dsh-visual-response.git"
+  },
+  "homepage": "https://github.com/Scienmicroit/dsh-visual-response#readme",
+  "bugs": {
+    "url": "https://github.com/Scienmicroit/dsh-visual-response/issues"
+  },
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "visualization"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "repair.js",
+    "mermaid-check.js",
+    "guidance.js",
+    "scenes.js",
+    "everyday.js",
+    "access.js",
+    "spec.js",
+    "actions.js",
+    "drawing.js",
+    "board.js",
+    "table.js",
+    "schedule.js",
+    "geography.js",
+    "lessons.js",
+    "systems.js",
+    "software.js",
+    "adaptive.js",
+    "math.js",
+    "revisions.js",
+    "preferences.js",
+    "ui/inline.js",
+    "ui/mermaid.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale",
+    "dist"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "npm run build",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser.mjs"
+  },
+  "devDependencies": {
+    "@jitl/quickjs-singlefile-cjs-release-sync": "0.32.0",
+    "dagre-d3-es": "7.0.14",
+    "dompurify": "3.5.1",
+    "echarts": "6.1.0",
+    "esbuild": "0.28.2",
+    "katex": "0.19.1",
+    "mermaid": "12.4.1",
+    "playwright": "1.66.0",
+    "prettier": "3.10.3",
+    "quickjs-emscripten-core": "0.32.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
+  }
+}

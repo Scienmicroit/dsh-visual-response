@@ -1,0 +1,212 @@
+import { isId, storedFigures } from '../spec.js'
+import { parseInline, maxInlineLength } from './inline.js'
+import { progressKey, readProgress } from './progress.js'
+import { figureText } from './copy-text.js'
+
+// Do not retain detached frames or build a global history of a user's answers.
+const mounted = new WeakMap()
+export function registerCopy(element, key, scope, read) {
+  mounted.set(element, { key, scope, read })
+  return () => mounted.delete(element)
+}
+const selector = '.vr-slot,.vr-fallback'
+function parts(node) {
+  return [...node.querySelectorAll(selector)].filter((n) => mounted.has(n))
+}
+function current(node) {
+  return mounted.get(node)?.read() || '（图表暂时不可用）'
+}
+
+// Operate on cloned text fragments only. Never move the user's selection or
+// clone an iframe's potentially very large srcdoc into a live document.
+function selectedText(range) {
+  const fragment = range.cloneContents()
+  fragment
+    .querySelectorAll(
+      'button,input,textarea,select,script,style,iframe,[hidden],[aria-hidden=true],.vr-tool,.vr-source,.vr-progress',
+    )
+    .forEach((n) => n.remove())
+  for (const n of fragment.querySelectorAll('br,p,div,h1,h2,h3,h4,h5,h6,li,pre,tr,blockquote'))
+    n.after('\n')
+  for (const n of fragment.querySelectorAll('td,th')) n.after('\t')
+  return fragment.textContent.replace(/\n{3,}/g, '\n\n').trim()
+}
+function selectionCopy(event) {
+  const selection = document.getSelection()
+  if (
+    event.defaultPrevented ||
+    !event.clipboardData ||
+    !selection ||
+    selection.isCollapsed ||
+    selection.rangeCount !== 1 ||
+    event.target.closest?.('input,textarea,[contenteditable=true]')
+  )
+    return
+  const range = selection.getRangeAt(0)
+  const root = range.commonAncestorContainer
+  if (!root.querySelectorAll || root.closest?.('.vr-slot,.vr-fallback,[contenteditable=true]')) return
+  const figures = parts(root).filter((n) => range.intersectsNode(n))
+  if (!figures.length) return
+  const remainder = range.cloneRange()
+  const pieces = []
+  for (const n of figures) {
+    if (!n.contains(range.startContainer)) {
+      const text = remainder.cloneRange()
+      text.setEndBefore(n)
+      pieces.push(selectedText(text))
+    }
+    pieces.push(current(n))
+    remainder.setStartAfter(n)
+  }
+  if (!figures.at(-1).contains(range.endContainer)) pieces.push(selectedText(remainder))
+  event.clipboardData.setData('text/plain', pieces.filter(Boolean).join('\n\n'))
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}
+export function installSelectionCopy() {
+  const end = () => document.documentElement.removeAttribute('data-vr-selecting')
+  const start = (e) => {
+    if (
+      e.button === 0 &&
+      e.target.closest?.('[data-chat-node-key], [data-text-interaction-source]') &&
+      !e.target.closest('input,textarea,button,[contenteditable=true],.vr-slot')
+    )
+      document.documentElement.setAttribute('data-vr-selecting', '')
+  }
+  const listeners = [
+    [document, 'copy', selectionCopy],
+    [document, 'pointerdown', start],
+    [window, 'pointerup', end],
+    [window, 'pointercancel', end],
+    [window, 'blur', end],
+  ]
+  for (const [target, name, fn] of listeners) target.addEventListener(name, fn, true)
+  return () => {
+    end()
+    for (const [target, name, fn] of listeners) target.removeEventListener(name, fn, true)
+  }
+}
+
+// Skip fenced examples (including longer fences), preserve ordinary Markdown
+// verbatim and replace only the same two language tags handled by Fence.
+export function answerParts(text, missing = '') {
+  const tokens = [],
+    lines = text.split(/\r?\n/)
+  let open,
+    start = 0
+  for (let i = 0; i < lines.length; i++) {
+    if (!open) {
+      const m = lines[i].match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
+      if (m) open = { at: i, mark: m[1], visual: /^dsh-vis(?:ual)?$/.test(m[2].trim()) }
+      continue
+    }
+    const close = lines[i].trim()
+    if (!close.startsWith(open.mark) || !/^(`+|~+)$/.test(close)) continue
+    if (open.visual) {
+      const raw = lines
+        .slice(open.at + 1, i)
+        .join('\n')
+        .trim()
+      if (isId(raw) || raw.startsWith('{') || raw.length > maxInlineLength) {
+        if (start < open.at) tokens.push(lines.slice(start, open.at).join('\n'))
+        tokens.push({ raw })
+        start = i + 1
+      }
+    }
+    open = undefined
+  }
+  if (start < lines.length) tokens.push(lines.slice(start).join('\n'))
+  for (const raw of missing.split(',').filter(isId)) tokens.push({ raw })
+  return tokens
+}
+
+export function unavailable(raw) {
+  if (raw.length <= maxInlineLength && raw.startsWith('{')) {
+    try {
+      const { title, description } = JSON.parse(raw)
+      const labels = [title, description]
+        .filter((x) => typeof x === 'string' && x.trim())
+        .map((x) => x.slice(0, 600))
+      if (labels.length) return labels.join('\n')
+    } catch {}
+  }
+  return '（图表暂时不可用）'
+}
+async function offlineText(raw, scope, loadRecord) {
+  function describe(spec, id, owner = scope) {
+    return figureText(spec, readProgress(progressKey(owner, id, spec)))
+  }
+  try {
+    if (!isId(raw)) return describe(parseInline(raw))
+    const record = await loadRecord(raw)
+    if (record.id !== raw) return unavailable(raw)
+    const group = storedFigures(record.spec)
+    if (group)
+      return [
+        record.spec.title,
+        record.spec.description,
+        ...group.map((spec, i) => describe(spec, null, scope + '/' + raw + '/' + i)),
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    return describe(record.spec, record.fromInline ? null : raw)
+  } catch {
+    return unavailable(raw)
+  }
+}
+export async function answerText(tokens, scope, keys, loadRecord) {
+  const visible = new Map()
+  for (const slot of parts(document)) {
+    const entry = mounted.get(slot)
+    const owner = slot.closest('[data-chat-node-key]')?.dataset.chatNodeKey
+    if (entry.scope !== scope || !keys.includes(owner) || !entry.key) continue
+    if (!visible.has(entry.key)) visible.set(entry.key, [])
+    visible.get(entry.key).push(current(slot))
+  }
+  const reads = new Map()
+  const result = await Promise.all(
+    tokens.map((part) => {
+      if (typeof part === 'string') return part
+      const { raw } = part
+      const shown = visible.get(raw)?.shift()
+      if (shown) return shown
+      if (!reads.has(raw)) reads.set(raw, offlineText(raw, scope, loadRecord))
+      return reads.get(raw)
+    }),
+  )
+  return result.join('\n')
+}
+
+// DSH's turnTail slot is adjacent to its native actions. Leave other turns,
+// user messages, tool previews and code-block copy buttons entirely alone.
+export function bindAnswerCopy(marker, turn, tokens, scope, keys, loadRecord, feedback) {
+  const tail = marker.closest('[data-turn-tail]')
+  if (!tail || tail.dataset.turnTail !== String(turn) || !tokens.some((p) => typeof p !== 'string'))
+    return
+  let timer
+  const click = async (e) => {
+    const button = tail.querySelector(':scope > [data-clock="end"] button[aria-label]')
+    if (
+      !button?.contains(e.target) ||
+      !/^(复制|Copy|コピー|Copiar|Copier|Kopieren|Копировать)$/i.test(button.getAttribute('aria-label'))
+    )
+      return
+    e.preventDefault()
+    e.stopPropagation()
+    clearTimeout(timer)
+    const text = await answerText(tokens, scope, keys, loadRecord)
+    if (!marker.isConnected) return
+    try {
+      await navigator.clipboard.writeText(text)
+      feedback('已复制图文')
+      timer = setTimeout(() => feedback(''), 1400)
+    } catch {
+      feedback('请选中回答后手动复制')
+    }
+  }
+  tail.addEventListener('click', click, true)
+  return () => {
+    clearTimeout(timer)
+    tail.removeEventListener('click', click, true)
+  }
+}

@@ -1,0 +1,175 @@
+.dt-view {
+  min-width: 0;
+  container: dt / inline-size;
+  font-variant-numeric: tabular-nums;
+  --dt-band: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+.dt-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.dt-controls .dt-filter {
+  min-width: min(130px, 100%);
+  flex: 1 1 130px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--muted) 38%, var(--rule));
+  border-radius: 8px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  cursor: text;
+}
+.dt-controls .dt-filter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.dt-controls button {
+  padding: 6px 10px;
+}
+.dt-controls button:disabled {
+  color: var(--muted);
+  opacity: 0.65;
+  cursor: default;
+  border-color: var(--rule);
+}
+.dt-controls .dt-export:enabled {
+  background: var(--dt-band);
+  color: var(--accent);
+}
+.dt-status {
+  color: var(--muted);
+  margin-inline: auto;
+}
+.dt-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.dt-table :is(td, th) {
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  text-align: left;
+}
+.dt-table td {
+  border-bottom: 1px solid var(--rule);
+}
+.dt-table th {
+  background: var(--dt-band);
+  font-weight: 600;
+}
+.dt-table th:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.dt-table th:last-child {
+  border-radius: 0 8px 8px 0;
+}
+.dt-table th:has(button) {
+  padding: 0;
+}
+.dt-table .dt-number {
+  text-align: right;
+}
+.dt-table .dt-sort {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 9px 10px;
+  text-align: inherit;
+}
+.dt-table .dt-sort span {
+  min-width: 0;
+  white-space: pre-line;
+}
+.dt-table .dt-sort::after {
+  content: '↕';
+  font-size: 13px;
+  color: var(--muted);
+}
+.dt-table .dt-number .dt-sort {
+  justify-content: flex-end;
+}
+.dt-table [aria-sort] .dt-sort {
+  color: var(--accent);
+}
+.dt-table [aria-sort='ascending'] .dt-sort::after {
+  content: '↑';
+  color: inherit;
+}
+.dt-table [aria-sort='descending'] .dt-sort::after {
+  content: '↓';
+  color: inherit;
+}
+.dt-table :is(.dt-missing, .dt-empty) {
+  color: var(--muted);
+}
+.dt-table td.dt-empty {
+  text-align: center;
+  padding: 18px 10px;
+}
+.dt-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg));
+}
+.dt-issues {
+  color: #8e5414;
+  padding: 0 0 8px;
+  font-size: 12px;
+}
+.dark .dt-issues {
+  color: #ffca88;
+}
+/* Preserve all columns on compact cards. The same header buttons remain
+   visible above stacked rows for keyboard and pointer sorting. */
+@container dt (width < 640px) {
+  .dt-table:not([data-layout='short']) {
+    display: block;
+    & :is(thead, tbody) {
+      display: block;
+    }
+    & thead tr {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    & th {
+      max-width: 100%;
+      border-radius: 6px;
+    }
+    & tbody tr {
+      display: block;
+      border-bottom: 1px solid var(--rule);
+      padding-block: 7px;
+    }
+    & td {
+      display: block;
+      border: 0;
+      padding: 4px;
+    }
+    & td[data-column] {
+      display: grid;
+      grid-template-columns: 35% minmax(0, 1fr);
+      gap: 10px;
+      text-align: right;
+    }
+    & td[data-column]::before {
+      content: attr(data-column);
+      text-align: left;
+      color: var(--muted);
+    }
+  }
+}
+@container dt (width < 350px) {
+  .dt-table :is(td, .dt-sort) {
+    padding-inline: 5px;
+  }
+}

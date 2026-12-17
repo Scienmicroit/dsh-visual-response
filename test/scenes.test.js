@@ -1,0 +1,187 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { sceneFor, sceneText, illustration, ordinary, turnScenes } from '../scenes.js'
+import { accessSettings, optionalDenied } from '../access.js'
+import { detailGuidance, guidanceForPreference, inlineGuidance } from '../guidance.js'
+import { parseInline } from '../ui/inline.js'
+test('scope only the matching components, hold no raw prompt or URL', () => {
+  const source = '软工里的 N-S 图如何表示两层循环？ {{do-not-copy}}'
+  const s = sceneFor(source)
+  assert.deepEqual(s.keys, ['ns'])
+  assert.doesNotMatch(JSON.stringify(s) + sceneText(s), /do-not-copy|derivative|pipeline|class|uml/)
+  assert.match(illustration(s, 'auto', true), /完整实例/)
+  assert.deepEqual(sceneFor('再详细一点', s).keys, ['ns'])
+  assert.deepEqual(sceneFor('换个话题，今天天气如何', s).keys, [])
+  assert.deepEqual(sceneFor('动态规划的例子').keys, ['trace'])
+  assert.equal(sceneFor('深度优先搜索算法').web, false)
+  assert.equal(sceneFor('只用文字讲二叉树，别联网').noWeb, true)
+  assert.equal(sceneText(sceneFor('只用文字讲二叉树')), '')
+  const m = sceneFor('抛物线向左平移与向下平移有什么区别？')
+  assert.match(illustration(m, 'auto', true), /一个变量/)
+  assert.match(illustration(m, 'auto', false), /静态图/)
+  assert.doesNotMatch(illustration(m, 'simple', true), /统一坐标/)
+  assert.equal(illustration(m, 'off', true), '')
+  assert.match(detailGuidance('detailed'), /详尽/)
+  assert.equal(detailGuidance('not valid'), '')
+})
+test('inline hints follow the live user only and preserve calls for custom and revisions', () => {
+  const agent = {},
+    another = {}
+  let onClaim
+  const current = turnScenes({
+    on: (key, hook) => {
+      assert.equal(key, 'agent/inbox/claimed')
+      onClaim = hook
+    },
+  })
+  const push = (a, kind, text) =>
+    onClaim({ agent: a, message: { source: { kind }, content: [{ type: 'text', text }] }, turn: 1 })
+  push(agent, 'user', '演示堆排序的建堆过程')
+  assert(ordinary(current(agent)))
+  push(agent, 'tool', '执行自定义交互')
+  assert(ordinary(current(agent)))
+  assert.equal(current(another), undefined)
+  push(agent, 'user', '把刚才的堆排序图标题改成第一节')
+  assert(!ordinary(current(agent)))
+  push(another, 'user', '使用自定义交互程序做一张折线图')
+  assert(!ordinary(current(another)))
+  for (const q of [
+    '绘制预算',
+    '复习计划',
+    '怎么选电脑',
+    '做个流程图',
+    '画 UML 类图',
+    '画函数图',
+    '用盒图描述循环筛选',
+    '做一张饼图',
+  ])
+    assert(ordinary(sceneFor(q)), q)
+})
+test('all examples for daily interactive components are valid inline lesson content', () => {
+  for (const q of ['待办清单', '选择方案', '预算']) {
+    const sample = sceneText(sceneFor(q)).match(/(\{"kind".*\})。/)[1]
+    assert(parseInline(JSON.stringify({ title: q, type: 'lesson', content: JSON.parse(sample) })))
+  }
+})
+test('tool preferences are session and preset specific, deny changes from unrelated modes or forged settings', async () => {
+  let preset = 'visual-learning'
+  const { request, settings } = accessSettings(await mkdtemp(join(tmpdir(), 'vr-tools-')), () => preset)
+  const change = (value, header = 'tools') =>
+    request(
+      new Request('http://test/tools', {
+        method: 'POST',
+        headers: { 'x-dsh-visual': header, 'content-type': 'application/json' },
+        body: JSON.stringify({ session: 's', value }),
+      }),
+    )
+  const ask = sceneFor('请联网查证今天的新闻。')
+  const std = settings('s', preset)
+  assert.deepEqual(optionalDenied(std, ask), ['web_search', 'web_fetch', 'read', 'read_image'])
+  const on = { web: 'auto', files: true }
+  assert.equal((await change(on, 'fake')).status, 403)
+  assert.equal((await change({ ...on, write: true })).status, 400)
+  assert.equal((await change(on)).status, 200)
+  assert.deepEqual(optionalDenied(settings('s', preset), ask), [])
+  assert.deepEqual(optionalDenied(settings('s', preset), sceneFor('不必联网查证')), [
+    'web_search',
+    'web_fetch',
+  ])
+  assert.equal(settings('b', preset).files, false)
+  assert.equal(settings('s', 'visual-chat').files, false)
+  preset = 'standard'
+  assert.equal((await change(on)).status, 403)
+})
+test('an explicit no-web instruction after pasted material still overrides on and auto', () => {
+  for (const pasted of ['\n```json\n{}\n```\n', '\n> 引用材料\n', '。'.repeat(3000)]) {
+    const s = sceneFor('请核实最新消息' + pasted + '不要联网，只用上面的信息。')
+    for (const web of ['on', 'auto']) {
+      assert.deepEqual(optionalDenied({ web, files: true }, s), ['web_search', 'web_fetch'])
+    }
+  }
+})
+
+test('function hints support both snapshots and exploration without requiring a slider request', () => {
+  const scene = sceneFor('比较反比例函数曲线在不同象限的变化')
+  const text = sceneText(scene, true)
+  assert.match(text, /"controls"/)
+  const spec = parseInline(text.split('\x60\x60\x60dsh-visual\n')[1].split('\n\x60\x60\x60')[0])
+  assert.equal(spec.static, true)
+  assert.equal(spec.controls, undefined)
+  for (const learning of [false, true]) {
+    assert.match(illustration(scene, 'rich', learning), /静态图.*交互图.*分图调节/)
+    assert.match(illustration(scene, 'auto', learning), /静态图/)
+  }
+  assert.match(sceneText(sceneFor('比较不同向量的点乘')), /"static":true/)
+})
+test('explicit interactivity, mixed media and static-only requests take precedence', () => {
+  for (const q of ['用滑块演示曲线变化', '给一幅静态图和一幅可交互的函数图']) {
+    const s = sceneFor(q)
+    assert.equal(s.explore, true)
+    assert.match(sceneText(s, true), /"controls"/)
+    assert.match(illustration(s, 'rich', true), /按用户要求提供交互/)
+  }
+  for (const q of ['链表反转不要交互图表', '用静态图讲清先来先服务进程调度', '比较双曲线，不要滑块']) {
+    const s = sceneFor(q)
+    assert.equal(s.plain, false)
+    assert.equal(s.fixed, true)
+    assert.doesNotMatch(sceneText(s, true), /"controls"|播放器初态/)
+    assert.match(illustration(s, 'rich', true), /遵循本轮静态/)
+    assert.equal(illustration(s, 'off', true), '')
+  }
+})
+
+test('a preference or rejection of a quota does not disable interactive cards', () => {
+  for (const q of [
+    '不要硬性限制交互图表的数量，静态图表和交互图表可以同时使用',
+    '不要全是可交互的图表',
+    '不要全是静态图表',
+    '静态图或交互都可以',
+    '尽量用静态图解释这个趋势，按需选用交互图',
+    '我想增加静态图表的权重',
+    '请自主判断插图的数量和形式',
+  ]) {
+    const s = sceneFor(q)
+    assert.equal(s.plain, false, q)
+    assert.equal(s.fixed, false, q)
+    assert.equal(s.explore, false, q)
+    assert.doesNotMatch(illustration(s, 'rich', true), /遵循本轮静态要求|按用户要求提供交互/)
+  }
+  for (const q of ['不要任何图表', '只用文字解释正态分布', '不用配图', '不需要可视化']) {
+    assert.equal(sceneFor(q).plain, true, q)
+  }
+})
+test('no interaction quota or mandatory slider grouping across modes and topics', () => {
+  const base = guidanceForPreference(inlineGuidance, 'rich')
+  assert.match(base, /单用或混用/)
+  assert.match(base, /不限交互图数量/)
+  for (const q of [
+    '堆栈和队列的区别',
+    '指数曲线的增长',
+    '整数分配的决策方案对比',
+    '比较不同分页策略的缺页率',
+  ]) {
+    const s = sceneFor(q)
+    for (const mode of ['auto', 'rich'])
+      for (const learn of [true, false]) {
+        const hints = [base, sceneText(s, true), illustration(s, mode, learn)].join('\n')
+        assert.doesNotMatch(
+          hints,
+          /0[–-]1\s*[幅张]|集中到一幅|合在同一幅|一个完整播放器|用一个播放器|默认在顶层写|以静态图为主/,
+        )
+      }
+  }
+})
+
+test('model chooses semantic breaks, syntax scoped to the selected renderer', () => {
+  assert.match(inlineGuidance, /自主决定.*横排.*竖排.*<br\/>.*\\n/)
+  for (const learn of [true, false]) {
+    const explain = (q) => sceneText(sceneFor(q), true, learn)
+    assert.match(explain('TCP 为什么需要三次握手？'), /sequenceDiagram.*Note over A,B: .*<br\/>/)
+    assert.match(explain('绘制竖排文字'), /vertical-rl.*vertical-lr/)
+    assert.doesNotMatch(explain('如何理解导数'), /vertical-rl|Note over/)
+  }
+  assert.doesNotMatch(guidanceForPreference(inlineGuidance, 'off'), /换行/)
+})

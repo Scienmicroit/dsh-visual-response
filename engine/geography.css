@@ -1,0 +1,98 @@
+.locations {
+  min-width: 0;
+}
+.land-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: color-mix(in srgb, #498dc8 10%, var(--bg));
+  border-radius: 12px;
+  overflow: hidden;
+}
+.land-map .landmass {
+  fill: color-mix(in srgb, #97b794 39%, var(--bg));
+  stroke: color-mix(in srgb, var(--muted) 40%, transparent);
+  stroke-width: 0.8;
+}
+.land-map .graticule {
+  stroke: color-mix(in srgb, var(--muted) 17%, transparent);
+  stroke-width: 0.7;
+}
+.land-map .route,
+.land-map .pointer {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.land-map .pointer {
+  stroke-width: 1;
+  stroke-dasharray: none;
+}
+.land-map .badge circle {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 1.6;
+}
+.land-map .badge text {
+  fill: var(--bg);
+  font-size: 11px;
+  font-weight: bold;
+}
+.land-map .badge.current circle {
+  fill: var(--fg);
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.locations:has(button) .badge {
+  cursor: pointer;
+}
+.map-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  margin: 5px 0 9px;
+}
+.place-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 6px;
+}
+.place-list .place {
+  display: flex;
+  align-items: flex-start;
+  text-align: left;
+  padding: 8px;
+  gap: 9px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.place[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+}
+.place-num {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  background: var(--accent);
+  border-radius: 50%;
+  font: 600 11px/1 system-ui;
+  color: var(--bg);
+  flex: none;
+}
+.place-info {
+  display: grid;
+  gap: 1px;
+  white-space: pre-line;
+  font-size: 13px;
+}
+.place-info small {
+  color: var(--muted);
+  font-size: 12px;
+}

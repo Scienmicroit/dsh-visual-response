@@ -1,0 +1,256 @@
+import { setupSet, setView } from './quiz-set.js'
+import { everydayKinds, everydayState } from '../everyday.js'
+import { everydayView } from './everyday-view.js'
+import { softwareKinds } from '../software.js'
+import { softwareView, watchSoftware } from './software-view.js'
+import { setupPractice, setupQuiz, quiz } from './practice.js'
+import { steps } from './steps.js'
+import css from './lesson.css'
+export { png } from './snapshot.js'
+
+import { el, box } from './view.js'
+import { nsView } from './ns.js'
+import { linear, timed } from '../lessons.js'
+import { systems } from '../systems.js'
+import { setupSystems, systemsView } from './systems-view.js'
+import { structureControls, structureView } from './structures.js'
+import { lessonControls, mathKinds, compile } from '../math.js'
+import { mathView } from './math-view.js'
+document.head.appendChild(document.createElement('style')).textContent = css
+const structures = [...linear, 'tree', 'graph']
+render.setup = (ctx, restored, controls) => {
+  const p = ctx.lesson
+  if (p.kind === 'quizSet') {
+    setupSet(ctx, restored)
+    return false
+  }
+  if (p.kind === 'quiz') {
+    setupQuiz(ctx, restored)
+    return false
+  }
+  if (p.kind === 'trace' && ctx.spec.static) return false
+  if (everydayKinds.includes(p.kind)) {
+    Object.assign(ctx.state, everydayState(p, ctx.spec.static ? {} : restored))
+    return false
+  }
+  if (softwareKinds.includes(p.kind)) watchSoftware(ctx)
+  if (p.expr) ctx.fn = compile(p.expr)
+  const sliders = lessonControls(p)
+  if (!ctx.spec.static) ctx.spec.controls = sliders
+  else for (const { key, value } of sliders) ctx.state[key] = value
+  if (systems.includes(p.kind)) setupSystems(ctx, restored, controls)
+  if (structures.includes(p.kind)) structureControls(ctx, restored, controls)
+  if (!timed.includes(p.kind)) return false
+  setupPractice(ctx, restored)
+  return true
+}
+
+function sine({ lesson, state }) {
+  const a = state.a ?? lesson.a ?? 1,
+    w = state.w ?? lesson.w ?? 1
+  const fmt = (x) => Number(x.toFixed(3))
+  const label = 'y = ' + (a === 1 ? '' : a + ' ') + 'sin(' + (w === 1 ? '' : w) + 'x)'
+  const view = box('wave', box('legend', el('strong', '', label), el('span', '', '基准  sin(x)')))
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 620 260')
+  svg.setAttribute('role', 'img')
+  svg.setAttribute('aria-label', label)
+  const add = (tag, attrs, t = '') => {
+    const n = document.createElementNS(ns, tag)
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v)
+    n.textContent = t
+    svg.append(n)
+  }
+  const scale = 100 / Math.max(2, a)
+  for (let i = 0; i <= 4; i++) {
+    const x = 45 + i * 140
+    add('path', { d: 'M' + x + ' 12v210', stroke: 'var(--rule)' })
+    add(
+      'text',
+      { x, y: 245, 'text-anchor': 'middle', fill: 'currentColor' },
+      ['0', 'π', '2π', '3π', '4π'][i],
+    )
+  }
+  for (const v of [-a, 0, a]) {
+    const y = 118 - v * scale
+    add('path', {
+      d: 'M45 ' + y + 'h560',
+      stroke: v ? 'var(--rule)' : 'var(--muted)',
+      'stroke-dasharray': v ? '5 3' : 'none',
+    })
+    if (!v && a < 0.4) continue
+    add(
+      'text',
+      {
+        x: 38,
+        y: y + 5 + (a < 0.2 ? -Math.sign(v) * 5 : 0),
+        'text-anchor': 'end',
+        fill: 'currentColor',
+      },
+      v,
+    )
+  }
+  for (const base of [true, false]) {
+    const d = Array.from(
+      { length: 841 },
+      (_, i) =>
+        fmt(45 + (i * 2) / 3) +
+        ',' +
+        fmt(118 - scale * (base ? 1 : a) * Math.sin(((i * Math.PI) / 210) * (base ? 1 : w))),
+    )
+    add('path', {
+      d: 'M' + d.join(' '),
+      stroke: base ? 'var(--muted)' : 'var(--accent)',
+      'stroke-width': base ? 2 : 3,
+      'stroke-dasharray': base ? '5 4' : 'none',
+      fill: 'none',
+    })
+  }
+  view.append(
+    svg,
+    box(
+      'readout',
+      '振幅 ' +
+        a +
+        '　角频率 ' +
+        w +
+        '　周期 ≈ ' +
+        fmt((2 * Math.PI) / w) +
+        '　频率 ≈ ' +
+        fmt(w / (2 * Math.PI)),
+    ),
+  )
+  return view
+}
+function traceOverview({ steps, names, lines }, colorFor) {
+  const list = el('ol', 'trace-overview')
+  // Share the column count across steps, even as the number of items changes.
+  list.style.setProperty('--columns', Math.max(...steps.map((s) => s.values.length)))
+  steps.forEach(({ note, code, values, focus, line }, step) => {
+    if (lines) code = line + '  ' + lines[line - 1]
+    const caption = box('trace-caption', el('strong', '', note))
+    if (code) caption.append(el('code', '', code))
+    const cells = box('trace-values')
+    values.forEach((v, i) => {
+      const cell = box('trace-value', el('small', '', names?.[i] ?? '[' + i + ']'), el('b', '', v))
+      if (names && colorFor(names[i])) cell.firstChild.style.color = colorFor(names[i])
+      if (i === focus) cell.classList.add('focused')
+      cells.append(cell)
+    })
+    list.append(
+      el('li', '', el('span', 'trace-number', String(step + 1).padStart(2, '0')), caption, cells),
+    )
+  })
+  return list
+}
+// Each step is a complete snapshot. Rewinding or seeking never depends on
+// which frame was last painted, and source lines are only displayed as text.
+function linkedTrace(ctx, i) {
+  const { steps, lines, diagram, names } = ctx.lesson
+  const { note, line, block, code, values, focus } = steps[i]
+  const stage = box('sequence linked-trace')
+  stage.dataset.frames = steps.length
+  const panes = box('panes')
+  if (diagram) {
+    const view = nsView(diagram)
+    view.querySelector('[data-block="' + block + '"]').setAttribute('aria-current', 'step')
+    panes.append(view)
+  }
+  if (lines) {
+    const program = el('ol', 'program')
+    for (const [n, source] of lines.entries()) {
+      const item = el('li', '', el('small', '', n + 1), el('code', '', source))
+      item.dataset.line = n + 1
+      if (n + 1 === line) item.setAttribute('aria-current', 'step')
+      program.append(item)
+    }
+    panes.append(program)
+  }
+  if (panes.childElementCount) stage.append(panes)
+  if (code && !lines) stage.append(box('operation', el('code', '', code)))
+  const vars = box('variables')
+  const summary = []
+  values.forEach((value, n) => {
+    const name = names?.[n] ?? '[' + n + ']'
+    const cell = box('variable', el('code', '', name))
+    if (ctx.colorFor(name)) cell.firstChild.style.color = ctx.colorFor(name)
+    if (steps[i - 1] && steps[i - 1].values[n] !== value && n < steps[i - 1].values.length) {
+      cell.classList.add('changed')
+      cell.append(el('span', '', steps[i - 1].values[n] + ' → '))
+    }
+    if (n === focus) cell.classList.add('focused')
+    cell.append(el('b', '', value))
+    vars.append(cell)
+    summary.push(name + ' = ' + value)
+  })
+  stage.append(vars, box('note', note))
+  ctx.summary = [
+    line ? '第 ' + line + ' 行' : code,
+    block ? '图块 ' + block : '',
+    summary.join('，'),
+    note,
+  ]
+    .filter(Boolean)
+    .join('。')
+  return stage
+}
+
+function sequence(ctx) {
+  const { lesson: p, frame, state } = ctx
+  if (!ctx.sequence || ctx.input !== state.numbers) {
+    ctx.input = state.numbers
+    ctx.sequence = p.steps || steps(p.kind, state.numbers)
+  }
+  const seq = ctx.sequence
+  if (p.names || p.diagram || p.lines) return linkedTrace(ctx, Math.min(frame, seq.length - 1))
+  const { note, code, focus, peer, key, hole, values } = seq[Math.min(frame, seq.length - 1)]
+  const row = box('cells')
+  values.forEach((v, i) =>
+    row.append(
+      box(
+        'cell' +
+          (i === focus ? ' active' : '') +
+          (i === peer ? ' peer' : '') +
+          (i === hole ? ' hole' : ''),
+        el('b', '', v),
+        el('small', '', '[' + i + ']' + (i === hole ? ' 待写' : '')),
+      ),
+    ),
+  )
+  const head = box('operation', el('code', '', code || '第 ' + (frame + 1) + ' 步'))
+  if (['insertion', 'shell'].includes(p.kind)) head.append(el('strong', 'held', 'key = ' + (key ?? '—')))
+  const stage = box('sequence', head, row, box('note', note))
+  stage.dataset.frames = seq.length
+  ctx.summary =
+    '数组 [' +
+    values.join(', ') +
+    ']' +
+    (key === undefined ? '' : '，key = ' + key) +
+    (hole === undefined ? '' : '，待写下标 ' + hole) +
+    '。' +
+    (code || '') +
+    '。' +
+    note
+  return stage
+}
+export function render(ctx) {
+  const { root, lesson: p } = ctx
+  let view
+  if (everydayKinds.includes(p.kind)) view = everydayView(ctx)
+  else if (mathKinds.includes(p.kind)) view = mathView(ctx)
+  else if (systems.includes(p.kind)) view = systemsView(ctx)
+  else if (structures.includes(p.kind)) view = structureView(ctx)
+  else if (p.kind === 'sine') view = sine(ctx)
+  else if (softwareKinds.includes(p.kind)) view = softwareView(ctx)
+  else if (p.kind === 'ns') view = nsView(p)
+  else if (p.kind === 'matrix') {
+    view = box('matrix', ...p.rows.flat().map((v) => el('span', '', v)))
+    view.style.gridTemplateColumns = 'repeat(' + p.rows[0].length + ',minmax(24px,1fr))'
+  } else if (p.kind === 'quizSet') view = setView(ctx)
+  else if (p.kind === 'quiz') view = quiz(ctx)
+  else if (p.kind === 'trace' && ctx.spec.static) view = traceOverview(p, ctx.colorFor)
+  else view = sequence(ctx)
+  ctx.practiceView?.(view)
+  root.replaceChildren(view)
+}

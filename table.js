@@ -1,0 +1,83 @@
+const fields = ['kind', 'title', 'columns', 'rows']
+const text = (s, max) =>
+  typeof s === 'string' &&
+  s.length <= max &&
+  !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(s)
+const cell = (v) => v === null || typeof v === 'boolean' || Number.isFinite(v) || text(v, 500)
+
+// Retain the original ordering and complete records. Never shift a value to
+// a different column, fill a missing field with zero or export a partial row.
+export function tableData(item) {
+  const { title, columns, rows } = item || {}
+  if (
+    item?.kind !== 'table' ||
+    !Object.keys(item).every((key) => fields.includes(key)) ||
+    (title !== undefined && (!text(title, 160) || !title.trim())) ||
+    !Array.isArray(columns) ||
+    !columns.length ||
+    columns.length > 12 ||
+    !columns.every((c) => text(c, 80) && c.trim()) ||
+    new Set(columns.map((c) => c.trim())).size !== columns.length ||
+    !Array.isArray(rows) ||
+    !rows.length ||
+    rows.length > 200
+  )
+    throw Error('表格需要 1–12 个不同列名和 1–200 行数据')
+  const issues = []
+  const kept = rows.filter((row, i) => {
+    if (Array.isArray(row) && row.length === columns.length && row.every(cell)) return true
+    issues.push('第 ' + (i + 1) + ' 行列数或内容无效，已跳过')
+    return false
+  })
+  if (!kept.length) throw Error('表格缺少与列对应的有效数据')
+  return { rows: kept, issues }
+}
+
+export const checkTable = (item) => tableData(item).issues
+
+export function tableState(saved, count) {
+  const query = text(saved?.query, 120) ? saved.query.replace(/[\r\n]/g, '') : ''
+  const valid =
+    [1, -1].includes(saved?.order) &&
+    Number.isInteger(saved.column) &&
+    saved.column >= 0 &&
+    saved.column < count
+  return { query, column: valid ? saved.column : -1, order: valid ? saved.order : 0 }
+}
+
+const compare = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' }).compare
+const normalize = (v) =>
+  String(v ?? '')
+    .normalize('NFKC')
+    .trim()
+    .toLowerCase()
+function numeric(s) {
+  return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s) && Number.isFinite(Number(s))
+}
+export function visibleRows(rows, { query, column, order }) {
+  const term = normalize(query)
+  const visible = rows.filter((r) => !term || r.some((v) => normalize(v).includes(term)))
+  if (!order) return visible
+  return visible.sort((a, b) => {
+    const x = normalize(a[column])
+    const y = normalize(b[column])
+    // Missing values stay at the end in both directions. A stable sort
+    // keeps the source order of ties even after toggling directions.
+    if (!x || !y) return Number(!x) - Number(!y)
+    const first = numeric(x),
+      second = numeric(y)
+    if (first !== second) return first ? -1 : 1
+    return order * (first ? Number(x) - Number(y) : compare(x, y))
+  })
+}
+
+function escapeCSV(value) {
+  let s = String(value ?? '')
+  // Quoting protects commas and line breaks. It does not neutralize formulas.
+  // Also guard headings, leading invisible characters and full-width operators.
+  if (typeof value === 'string' && /^[\s\p{Cf}]*[=+@-]/u.test(s.normalize('NFKC'))) s = "'" + s
+  return '"' + s.replaceAll('"', '""') + '"'
+}
+export function exportRows(columns, rows) {
+  return '\ufeff' + [columns, ...rows].map((row) => row.map(escapeCSV).join(',')).join('\r\n') + '\r\n'
+}

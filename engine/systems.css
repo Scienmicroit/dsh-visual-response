@@ -1,0 +1,242 @@
+.systems {
+  font-variant-numeric: tabular-nums;
+  gap: 15px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  --purple: #7850ae;
+  --rose: #b34758;
+}
+.dark .systems {
+  --purple: #c5a9fc;
+  --rose: #ff9aa8;
+}
+.systems .operation strong {
+  font-size: 16px;
+}
+.line,
+.events {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.line .muted {
+  margin-right: 4px;
+}
+.chip,
+.pid {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 7px;
+  line-height: 1.5;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--muted) 8%, var(--bg));
+  color: var(--muted);
+  font-weight: 550;
+}
+.events .chip {
+  border: 1px solid transparent;
+}
+.past {
+  color: var(--accent);
+  background: var(--tint);
+}
+.systems .now,
+.miss {
+  color: var(--blue);
+  background: var(--secondary);
+  font-weight: 650;
+}
+.systems .chip.now {
+  border-color: currentColor;
+  outline: 1px solid currentColor;
+}
+.balance {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  text-align: center;
+  align-items: center;
+}
+.balance > div {
+  background: var(--tint);
+  border-radius: 10px;
+  padding: 13px 3px;
+}
+.balance b {
+  display: block;
+  color: var(--accent);
+  font-size: 26px;
+  font-weight: 620;
+}
+.delta {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.delta .muted {
+  font-size: 18px;
+}
+.systems .warn,
+.miss,
+.stall {
+  color: var(--amber);
+}
+.chip.warn,
+.miss,
+.stall {
+  background: color-mix(in srgb, var(--amber) 12%, var(--bg));
+  font-weight: 600;
+}
+.gantt {
+  display: grid;
+  gap: 4px;
+  padding: 4px 0;
+}
+.strip,
+.ticks {
+  display: grid;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+.strip > div {
+  padding: 9px 0;
+  min-width: 0;
+  border-right: 1px solid var(--bg);
+}
+.strip > div:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.strip > div:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.strip .future {
+  background: color-mix(in srgb, var(--rule) 65%, var(--bg));
+}
+.ticks {
+  margin-left: -5px;
+  margin-right: -5px;
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.ticks span {
+  float: right;
+}
+.here {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.systems :is(.p0, .p1, .p2, .p3, .p4, .p5, .p6, .p7, .idle, .IF, .ID, .EX, .MEM, .WB, .hold, .pass) {
+  background: color-mix(in srgb, currentColor 11%, var(--bg));
+  font-weight: 600;
+}
+.p0,
+.p5,
+.IF,
+.pass {
+  color: var(--accent);
+}
+.p1,
+.p6,
+.EX {
+  color: var(--blue);
+}
+.p2,
+.p7,
+.MEM {
+  color: var(--purple);
+}
+.p3,
+.ID {
+  color: var(--amber);
+}
+.p4,
+.WB {
+  color: var(--rose);
+}
+.hold,
+.idle {
+  color: var(--muted);
+}
+.sys-table {
+  width: 100%;
+  table-layout: fixed;
+  text-align: center;
+  border-spacing: 2px;
+  font-size: 13px;
+}
+.sys-table td,
+.sys-table th {
+  padding: 5px 1px;
+  border-radius: 4px;
+}
+.sys-table th {
+  font-weight: 500;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 7%, var(--bg));
+}
+.sys-table td:not([class]),
+.sys-table td[class=''] {
+  border-bottom: 1px solid var(--rule);
+}
+.sys-table:is(.pipe, .paging) :is(th, td):first-child {
+  width: 50px;
+}
+.sys-table:is(.pipe, .paging) td:first-child {
+  font-weight: 600;
+  color: var(--muted);
+}
+.isa {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 294px), 1fr));
+  gap: 6px 18px;
+}
+.inst {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.inst code {
+  font-size: 13px;
+  min-width: 0;
+}
+.inst strong {
+  color: var(--muted);
+  font-size: 12px;
+}
+.inst > :last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.system-tools select {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 490px) {
+  .systems {
+    padding-inline: 0;
+  }
+  .systems .chip,
+  .pid {
+    padding: 3px 5px;
+    font-size: 12px;
+  }
+  .balance {
+    gap: 4px;
+  }
+  .balance b {
+    font-size: 21px;
+  }
+  .sys-table {
+    font-size: 12px;
+  }
+  .ticks small {
+    font-size: 10px;
+  }
+  .systems .line,
+  .events {
+    gap: 5px;
+  }
+}

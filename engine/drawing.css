@@ -1,0 +1,36 @@
+.drawing {
+  min-width: 0;
+  color: var(--fg);
+}
+.drawing svg {
+  font-family: system-ui, sans-serif;
+  text-rendering: geometricPrecision;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.drawing text {
+  white-space: pre;
+}
+.drawing .shape {
+  fill: color-mix(in srgb, currentColor 10%, var(--bg));
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.drawing .node text {
+  fill: color-mix(in srgb, currentColor 48%, var(--fg));
+}
+.drawing .link-label text {
+  fill: color-mix(in srgb, currentColor 58%, var(--fg));
+}
+.drawing .link-label rect {
+  fill: var(--bg);
+}
+.drawing .partial {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid #c88437;
+  background: color-mix(in srgb, #c88437 8%, var(--bg));
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

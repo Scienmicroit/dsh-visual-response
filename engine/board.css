@@ -1,0 +1,107 @@
+.board {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.board-part {
+  min-width: 0;
+}
+.board h3 {
+  font: 600 15px/1.5 system-ui;
+  margin: 2px 0 9px;
+  white-space: pre-line;
+}
+.board .metrics,
+.board .comparison {
+  display: grid;
+  gap: 10px;
+}
+.board .metrics {
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+.board .metric,
+.board .alternative {
+  min-width: 0;
+  height: 100%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  white-space: pre-line;
+}
+.board .metric {
+  background: color-mix(in srgb, var(--tone) 7%, var(--bg));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.board .metric > span,
+.board .alternative > strong {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+}
+.board .metric > span:before,
+.board .alternative > strong:before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.board .metric-value {
+  font-size: clamp(21px, 4cqi, 30px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--tone) 72%, var(--fg));
+}
+.board .metric small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.board .metric-value small {
+  margin-left: 5px;
+  font-size: 14px;
+}
+.board .comparison {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+}
+.board .alternative {
+  border: 1px solid color-mix(in srgb, var(--tone) 20%, var(--rule));
+}
+.board ul {
+  padding: 0 0 0 18px;
+  margin: 8px 0 0;
+}
+.board li + li {
+  margin-top: 5px;
+}
+.board li::marker {
+  color: var(--tone);
+}
+.board .item-error {
+  padding: 10px 14px;
+  border-radius: 8px;
+  color: var(--muted);
+  background: color-mix(in srgb, #e69836 10%, var(--bg));
+  font-size: 13px;
+}
+@container (max-width:585px) {
+  .board .metrics {
+    grid-template-columns: repeat(min(2, var(--n)), minmax(0, 1fr));
+  }
+  .board .metric {
+    padding: 10px 12px;
+  }
+}
+@container (max-width:310px) {
+  .board .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

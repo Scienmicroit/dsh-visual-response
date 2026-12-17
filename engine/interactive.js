@@ -1,0 +1,47 @@
+import { sanitize } from './sanitize.js'
+import { evaluate } from './vm.js'
+
+export async function render({ root, spec, state, frame, dark, update }) {
+  const html = /^\s*</.test(spec.content)
+    ? spec.content
+    : // A model can use a local "const s" for a scene, shadowing the slider
+      // parameter. Keep local declarations in a separate lexical scope.
+      await evaluate(
+        '((s,frame,t,dark)=>{ "use strict"; {\n' +
+          spec.content +
+          '\n} })(' +
+          [JSON.stringify(state), frame, frame / (spec.fps || 1), dark].join(',') +
+          ')',
+      )
+  const clean = sanitize(html)
+  const elements = clean.querySelectorAll('*')
+  for (const node of elements) {
+    const key = node.dataset.action
+    const value = Number(node.dataset.value)
+    const valid = Boolean(
+      key &&
+      node.dataset.value?.trim() &&
+      Number.isFinite(value) &&
+      spec.controls?.some((control) => control.key === key),
+    )
+    if (node instanceof HTMLButtonElement) {
+      node.type = 'button'
+      node.disabled = node.disabled || !valid
+      if (!node.disabled) node.onclick = () => update(key, value)
+    } else if (valid) {
+      const fire = () => update(key, value)
+      node.setAttribute('role', 'button')
+      node.setAttribute('tabindex', '0')
+      node.onclick = fire
+      node.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          fire()
+        }
+      }
+    }
+  }
+  if (!clean.textContent.trim() && !elements.length) throw Error('演示没有返回可显示的内容。')
+  root.replaceChildren(clean)
+}
+export { png } from './snapshot.js'

@@ -1,0 +1,425 @@
+import { fitSvgBounds } from './svg-bounds.js'
+import { namedColors } from './palette.js'
+import { layoutGuard } from './layout.js'
+import { render, png } from 'renderer'
+const { spec, dark, token, draft, initial, bindings, standalone } = JSON.parse(
+  document.querySelector('#payload').textContent,
+)
+const $ = (s) => document.querySelector(s)
+const root = $('#root'),
+  controls = $('#controls')
+document.documentElement.classList.toggle('dark', dark)
+document.body.dataset.kind = spec.type
+const lesson = spec.type === 'lesson' ? JSON.parse(spec.content) : null
+const ctx = {
+  spec,
+  root,
+  dark,
+  colorFor: namedColors(spec, dark, bindings),
+  state: {},
+  frame: 0,
+  update,
+  lesson,
+  draw,
+  pause,
+}
+const restored = initial?.state || {}
+const validVector = (v, n) =>
+  Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x) && Math.abs(x) < 1e6)
+ctx.view = {}
+if (validVector(initial?.view?.camera, 6)) ctx.view.camera = initial.view.camera
+const zoom = initial?.view?.zoom
+if (validVector(zoom, 2) && zoom[0] >= 0 && zoom[1] <= 100 && zoom[0] < zoom[1]) ctx.view.zoom = zoom
+if (
+  Array.isArray(initial?.view?.hidden) &&
+  initial.view.hidden.length <= 32 &&
+  initial.view.hidden.every((x) => typeof x === 'string' && x.length <= 100)
+)
+  ctx.view.hidden = initial.view.hidden
+ctx.changed = publish
+const inputs = new Map()
+const send = (event, data) => parent.postMessage({ token, event, data }, '*')
+if (spec.type === 'board' && !draft && !standalone && !spec.static && parent !== window)
+  ctx.exportCSV = (csv) => send('csv', csv)
+ctx.grade = (correct, frame = ctx.frame) => {
+  if (!draft && parent !== window) send('grade', { correct, frame })
+}
+const stage = root.parentElement
+const footer = $('body > .panel > footer')
+const intrinsic = ['board', 'drawing', 'lesson', 'interactive', 'diagram', 'formula', 'svg'].includes(
+  spec.type,
+)
+// Standalone exports and fullscreen have a bounded viewport. In the conversation
+// the host can grow, so never feed its old height back into the measurement.
+let inline = false
+let requestedHeight = 0
+
+const guard = layoutGuard(root, footer, spec.type)
+let dirty = true
+function fitPage() {
+  if (!stage.clientWidth || !innerHeight) return
+  if (dirty && ['svg', 'interactive', 'diagram', 'drawing'].includes(spec.type)) fitSvgBounds(root)
+  guard(dirty)
+  dirty = false
+  const width = stage.clientWidth
+  const controlsHeight = footer.offsetHeight
+  const errorHeight = $('#error').offsetHeight
+  const available = Math.max(0, innerHeight - errorHeight)
+  const panelScale = Math.min(
+    1,
+    width / footer.scrollWidth,
+    inline ? 1 : (available * 0.5) / controlsHeight,
+  )
+  const panelHeight = Math.ceil(controlsHeight * panelScale)
+  footer.parentElement.style.height = panelHeight + 'px'
+  footer.style.transform = fitTransform(
+    footer.scrollWidth,
+    controlsHeight,
+    width,
+    panelHeight,
+    panelScale,
+  )
+
+  // Canvas renderers have no intrinsic height. Give the plot its own drawing
+  // area and add the actual height of its controls, including wrapped labels.
+  let contentHeight = spec.height || 376
+  if (intrinsic) {
+    const w = root.scrollWidth
+    const h = root.scrollHeight
+    const scale = Math.min(1, width / w, inline ? 1 : stage.clientHeight / h)
+    contentHeight = Math.ceil(h * scale)
+    root.style.transform = fitTransform(w, h, width, inline ? contentHeight : stage.clientHeight, scale)
+  }
+  const wanted = contentHeight + panelHeight + errorHeight
+  if (inline && (root.hasChildNodes() || errorHeight) && wanted !== requestedHeight) {
+    requestedHeight = wanted
+    send('size', wanted)
+  }
+}
+function fitTransform(w, h, width, height, scale) {
+  if (scale === 1 && width === w && height === h) return 'none'
+  const x = (width - w * scale) / 2
+  const y = (height - h * scale) / 2
+  return 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')'
+}
+const layout = new ResizeObserver(fitPage)
+layout.observe(document.body)
+layout.observe(footer)
+if (intrinsic) layout.observe(root)
+document.fonts.addEventListener('loadingdone', () => {
+  dirty = true
+  fitPage()
+})
+let total = spec.frames || (render.setup?.(ctx, restored, controls) ? 1 : 0),
+  syncLength
+let recovered = false,
+  busy = false,
+  again = false,
+  timer,
+  speed = [0.5, 1, 2, 4].includes(initial?.speed) ? initial.speed : 1,
+  last = -1
+let pendingQuestion = false
+function describe() {
+  pendingQuestion = false
+  publish()
+  const text =
+    ctx.summary ||
+    (['board', 'drawing', 'interactive', 'lesson', 'svg', 'diagram'].includes(spec.type)
+      ? root.innerText
+      : '')
+  send('summary', text.slice(0, 600))
+}
+function visibleText() {
+  if (
+    !['interactive', 'svg', 'diagram', 'lesson', 'surface'].includes(spec.type) ||
+    ['quiz', 'quizSet'].includes(lesson?.kind)
+  )
+    return ''
+  const result = []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let size = 0
+  for (let n = walker.nextNode(); n && size < 16000; n = walker.nextNode()) {
+    const value = n.textContent.trim()
+    const el = n.parentElement
+    if (
+      !value ||
+      el.closest('script,style,button,select,defs,textarea,[hidden],[aria-hidden=true],.katex-html') ||
+      !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    )
+      continue
+    result.push(value)
+    size += value.length
+  }
+  return (result.join(' · ') || ctx.summary || '').slice(0, 16000)
+}
+function publish() {
+  if (draft || parent === window) return
+  send('state', {
+    state: ctx.state,
+    frame: ctx.frame,
+    total,
+    speed,
+    view: ctx.view,
+    visible: visibleText(),
+  })
+}
+function pause() {
+  clearTimeout(timer)
+  timer = null
+  if ($('#play')) $('#play').textContent = '播放'
+}
+function report(error) {
+  pause()
+  pendingQuestion = false
+  recovered = true
+  const message = String(error?.message || error).slice(0, 400)
+  $('#error').textContent = message
+  send('failure', message)
+}
+async function draw() {
+  if (busy) {
+    again = true
+    return
+  }
+  busy = true
+  try {
+    $('#error').textContent = ''
+    const pending = render(ctx)
+    // Finish synchronous lessons and send state in the same turn, even on
+    // a quick tab switch. Diagram/rendering libraries may return promises.
+    if (pending?.then) await pending
+    const length = Number(root.firstElementChild?.dataset.frames)
+    if (syncLength && Number.isInteger(length) && length > 0 && length <= 3600 && total !== length)
+      syncLength(length)
+    if (last < 0 || recovered) send('ready')
+    recovered = false
+    last = ctx.frame
+    if (!again) {
+      if (pendingQuestion) describe()
+      else publish()
+    }
+  } catch (e) {
+    report(e)
+  } finally {
+    dirty = true
+    fitPage()
+    busy = false
+    if (again) {
+      again = false
+      requestAnimationFrame(draw)
+    }
+  }
+}
+function update(key, value) {
+  const input = inputs.get(key)
+  if (!input || !Number.isFinite(value)) return
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+}
+function roll(el, value) {
+  const before = el.textContent,
+    next = String(value)
+  el.textContent = next
+  if (before.length !== next.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const direction = Number(next) > Number(before) ? 1 : -1
+  el.replaceChildren(
+    ...Array.from(next, (c, i) => {
+      const digit = document.createElement('span')
+      digit.textContent = c
+      if (c !== before[i])
+        digit.animate(
+          [
+            { transform: 'translateY(' + direction * 65 + '%)', opacity: 0.1, filter: 'blur(2px)' },
+            { transform: 'translateY(' + direction * -9 + '%)', offset: 0.8 },
+            { transform: 'none', opacity: 1, filter: 'none' },
+          ],
+          { duration: 210, delay: i * 12, easing: 'ease-out' },
+        )
+      return digit
+    }),
+  )
+}
+for (const c of spec.controls || []) {
+  const label = document.createElement('label'),
+    range = document.createElement('input'),
+    out = document.createElement('output')
+  Object.assign(range, {
+    type: 'range',
+    min: c.min,
+    max: c.max,
+    step: c.step,
+    value: Number.isFinite(restored[c.key]) ? restored[c.key] : c.value,
+  })
+  range.setAttribute('aria-label', c.label)
+  label.append(c.label, range, out)
+  inputs.set(c.key, range)
+  out.value = range.value
+  ctx.state[c.key] = Number(range.value)
+  range.oninput = () => {
+    ctx.state[c.key] = Number(range.value)
+    roll(out, range.value)
+    draw()
+  }
+  controls.append(label)
+}
+if (spec.numbers) {
+  const form = document.createElement('div')
+  form.innerHTML =
+    '<label>初始数组<input aria-label="初始数组" type="text" maxlength="500" spellcheck="false"><button>应用</button></label>'
+  const field = form.querySelector('input')
+  const nums = restored.numbers
+  ctx.state.numbers =
+    Array.isArray(nums) &&
+    nums.length >= 1 &&
+    nums.length <= 50 &&
+    (lesson?.kind !== 'radix' || nums.every(Number.isSafeInteger)) &&
+    nums.every((n) => Number.isFinite(n) && Math.abs(n) <= 1e12)
+      ? nums
+      : spec.numbers
+  field.value = ctx.state.numbers.join(', ')
+  field.oninput = () => field.setCustomValidity('')
+  field.onkeydown = (e) => {
+    if (e.key === 'Enter') applyNumbers(e)
+  }
+  form.querySelector('button').onclick = applyNumbers
+  function applyNumbers(e) {
+    e.preventDefault()
+    const values = field.value
+      .trim()
+      .split(/[,，\s]+/)
+      .filter(Boolean)
+      .map(Number)
+    if (
+      !values.length ||
+      values.length > 50 ||
+      (lesson?.kind === 'radix' && !values.every(Number.isSafeInteger)) ||
+      values.some((n) => !Number.isFinite(n) || Math.abs(n) > 1e12)
+    ) {
+      field.setCustomValidity(
+        lesson?.kind === 'radix'
+          ? '基数排序需要 1 至 50 个整数。'
+          : '请输入 1 至 50 个以逗号或空格分隔的数字。',
+      )
+      field.reportValidity()
+      return
+    }
+    ctx.state.numbers = values
+    if (total) {
+      $('#seek').value = 0
+      $('#seek').dispatchEvent(new Event('input'))
+    } else draw()
+  }
+  controls.append(form)
+}
+if (total) {
+  const seek = $('#seek'),
+    play = $('#play')
+  seek.max = total - 1
+  const show = (value) => {
+    ctx.frame = Math.max(0, Math.min(total - 1, value))
+    seek.value = ctx.frame
+    $('#counter').textContent = ctx.frame + 1 + ' / ' + total
+  }
+  syncLength = (n) => {
+    $('#timeline').hidden = n <= 1
+    total = n
+    seek.max = n - 1
+    show(ctx.frame)
+  }
+  const savedFrame =
+    Number.isInteger(initial?.frame) && initial.frame >= 0 && initial.frame < 3600 ? initial.frame : 0
+  if (lesson || spec.numbers)
+    total =
+      Number.isInteger(initial?.total) && initial.total > 0 && initial.total <= 3600
+        ? initial.total
+        : total
+  syncLength(total)
+  show(savedFrame)
+  $('#speed').value = speed === 0.5 ? '.5' : String(speed)
+  const step = (n) => {
+    pause()
+    ctx.beforeMove?.()
+    show(n)
+    draw()
+  }
+  ctx.jump = (n, count) => {
+    if (count) syncLength(count)
+    step(n)
+  }
+  $('#prev').onclick = () => step(ctx.frame - 1)
+  $('#next').onclick = () => step(ctx.frame + 1)
+  seek.oninput = () => step(Number(seek.value))
+  $('#speed').onchange = (e) => {
+    speed = Number(e.target.value)
+    publish()
+  }
+  const tick = () => {
+    if (!busy) {
+      show(ctx.frame + 1)
+      draw()
+    }
+    if (ctx.frame >= total - 1) return pause()
+    timer = setTimeout(tick, 1000 / (spec.fps || 1) / speed)
+  }
+  play.onclick = () => {
+    if (timer) return pause()
+    if (ctx.state.practice) {
+      ctx.beforeMove?.()
+      draw()
+    }
+    if (ctx.frame === total - 1) show(-1)
+    play.textContent = '暂停'
+    if (ctx.frame === 0) draw()
+    timer = setTimeout(tick, 1000 / (spec.fps || 1) / speed)
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pause()
+  })
+}
+window.addEventListener('message', async (e) => {
+  if (e.source !== parent || e.data?.token !== token) return
+  if (e.data.event === 'inline' || e.data.event === 'fullscreen') {
+    inline = e.data.event === 'inline'
+    requestedHeight = 0
+    fitPage()
+  }
+  if (
+    draft &&
+    e.data.event === 'preview' &&
+    ['svg', 'chart', 'function'].includes(spec.type) &&
+    typeof e.data.data === 'string' &&
+    e.data.data.length <= 64000 &&
+    spec.content !== e.data.data
+  ) {
+    spec.content = e.data.data
+    draw()
+  }
+  if (e.data.event === 'question' && !draft) {
+    pause()
+    if (busy || again) {
+      pendingQuestion = true
+      return
+    }
+    describe()
+  }
+  if (
+    e.data.event === 'seek' &&
+    !draft &&
+    Number.isInteger(e.data.data) &&
+    e.data.data >= 0 &&
+    e.data.data < total
+  )
+    ctx.jump?.(e.data.data)
+  if (e.data.event === 'pause') pause()
+  if (e.data.event === 'png') {
+    try {
+      send('png', await png())
+    } catch (err) {
+      send('exportError', String(err))
+    }
+  }
+})
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') send('escape')
+})
+draw()

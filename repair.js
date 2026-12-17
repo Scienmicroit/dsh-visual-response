@@ -1,0 +1,177 @@
+import { randomUUID } from 'node:crypto'
+import { Worker } from 'node:worker_threads'
+import { parseInline } from './ui/inline.js'
+import { isId } from './spec.js'
+
+// Ignore examples inside other Markdown fences, quoted transcripts and reasoning.
+export function visualBlocks(text) {
+  const out = []
+  let open
+  for (const line of text.split(/\r?\n/)) {
+    if (open) {
+      const end = line.match(/^ {0,3}(`+|~+)[ \t]*$/)?.[1]
+      if (end && end[0] === open.mark[0] && end.length >= open.mark.length) {
+        if (open.lines) out.push(open.lines.join('\n').trim())
+        open = undefined
+      } else open.lines?.push(line)
+    } else {
+      const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+      if (match)
+        open = { mark: match[1], lines: /^dsh-vis(?:ual)?$/.test(match[2].trim()) ? [] : undefined }
+    }
+  }
+  if (open?.lines) out.push(open.lines.join('\n').trim())
+  return out
+}
+
+// Parse only. Never run a renderer, JS program or expression in the host.
+// A worker isolates the parser's mutable configuration, memory and time.
+export async function checkDiagrams(sources, signal) {
+  if (!sources.length || signal?.aborted) return []
+  return new Promise((resolve) => {
+    const worker = new Worker(new URL('./mermaid-check.js', import.meta.url), {
+      workerData: sources,
+      execArgv: [],
+      resourceLimits: { maxOldGenerationSizeMb: 96 },
+    })
+    let done = false
+    const stop = () => finish([])
+    const timer = setTimeout(stop, 900)
+    function finish(result) {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', stop)
+      worker.terminate().catch(() => {})
+      resolve(result)
+    }
+    signal?.addEventListener('abort', stop, { once: true })
+    worker.once('message', finish)
+    worker.once('error', stop)
+    worker.once('exit', stop)
+  })
+}
+
+export async function problems(text, signal) {
+  // DSH presents the last assistant step as the answer. Limit re-generation
+  // cost and never ask for a fragment that would displace the user's prose.
+  if (text.length > 16000 || !text.includes('dsh-vis')) return []
+  const errors = [],
+    diagrams = [],
+    indices = []
+  for (const [i, raw] of visualBlocks(text).slice(0, 16).entries()) {
+    if (isId(raw)) continue
+    const index = '第' + (i + 1) + '幅'
+    try {
+      const spec = parseInline(raw)
+      if (spec.type === 'diagram' && /^\s*(?:sequenceDiagram|flowchart|graph)\b/.test(spec.content)) {
+        diagrams.push(spec.content)
+        indices.push(index)
+      }
+      if (
+        spec.type === 'svg' &&
+        !/<(?:path|rect|circle|ellipse|line|polyline|polygon|text)\b/i.test(spec.content)
+      )
+        errors.push(index + ' SVG 缺少图元')
+    } catch (e) {
+      // No interpolated source, exception snippets or tool arguments in notices.
+      const hint =
+        e instanceof SyntaxError || /JSON/.test(e.message)
+          ? '检查 JSON 引号、转义与括号'
+          : /chart|series|labels/.test(e.message)
+            ? '核对图表类型、标签与每列数据的长度和数值'
+            : /domain|range/.test(e.message)
+              ? '检查范围和滑块初值'
+              : /svg/i.test(e.message)
+                ? '使用单个带 viewBox 的纯静态 SVG'
+                : '检查内置类型、必填字段、字段类型与下标'
+      errors.push(index + ' ' + hint)
+    }
+  }
+  const bad = await checkDiagrams(diagrams, signal).catch(() => [])
+  for (const i of bad) errors.push(indices[i] + ' 检查 Mermaid 语法、括号和连线，流程图可改用 drawing')
+  return errors
+}
+
+const plugin = 'dsh-visual-response'
+function lastAnswer(session, turn) {
+  const nodes = session.surface?.nodes
+  let response
+  for (let i = (nodes?.length || 0) - 1; i >= 0; i--) {
+    const ev = session.eventAt(nodes[i])
+    if (ev?.type === 'turn/start') break
+    if (ev?.type === 'user/message') {
+      const source = ev.data?.source
+      if (source?.kind === plugin || source?.kind === 'plugin:' + plugin || source?.plugin === plugin)
+        return
+      if (source?.kind === 'user') break
+    }
+    if (ev?.type !== 'assistant/message') continue
+    if (ev.data.turn !== turn) break
+    if (response !== undefined) continue
+    const { message, interrupted } = ev.data
+    if (
+      interrupted ||
+      ev.data.stream?.at(-1)?.chunk?.reason?.kind === 'max-tokens' ||
+      !Array.isArray(message?.content) ||
+      message.content.some((c) => c.type === 'tool-call')
+    )
+      return
+    response = message.content
+      .filter((c) => c.type === 'text')
+      .map((c) => c.text)
+      .join('')
+  }
+  return response
+}
+export function registerRepair(ctx, active, current) {
+  const attempted = new WeakMap()
+  ctx.on?.(
+    'agent/turn-stopping',
+    async ({ agent, turn, signal }) => {
+      try {
+        const session = agent?.session
+        const eligible = () =>
+          session &&
+          Number.isSafeInteger(turn) &&
+          !signal?.aborted &&
+          !session.header?.parentSession &&
+          session.header?.origin !== 'subagent' &&
+          !(session.header?.delegationDepth > 0) &&
+          !agent.inbox?.nextStep?.length &&
+          attempted.get(session) !== turn &&
+          current(agent)?.turn === turn &&
+          !current(agent).plain &&
+          active(agent)
+        if (!eligible()) return
+        const text = lastAnswer(session, turn)
+        if (!text) return
+        const errors = await problems(text, signal)
+        if (!errors.length || !eligible() || lastAnswer(session, turn) !== text) return
+        attempted.set(session, turn)
+        const source = {
+          form: 'notice',
+          summary: '图形校验未通过，正在修正',
+          ...(session.header?.version >= 4 ? { kind: 'plugin:' + plugin } : { kind: 'plugin', plugin }),
+        }
+        agent.steer({
+          id: randomUUID(),
+          role: 'user',
+          source,
+          content: [
+            {
+              type: 'text',
+              text:
+                '图形校验未通过。' +
+                errors.join('。') +
+                '。请完整重发当前最终回答，原位修正对应 dsh-visual 围栏，保留原讲解、数据及正确的图。不要调用工具或解释修复过程。',
+            },
+          ],
+        })
+      } catch {
+        ctx.logger?.warn?.('DSH Visual Response 未能执行图形校验，已保留原回答。')
+      }
+    },
+    { global: true },
+  )
+}

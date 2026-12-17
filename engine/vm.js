@@ -1,0 +1,38 @@
+// Only primitives cross the VM boundary. No browser functions are installed.
+import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
+import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core'
+const ready = newQuickJSWASMModuleFromVariant(variant)
+export async function evaluate(code) {
+  const engine = await ready
+  const vm = engine.newContext()
+  try {
+    vm.runtime.setMemoryLimit(12 * 1024 * 1024)
+    vm.runtime.setMaxStackSize(384 * 1024)
+    const deadline = performance.now() + 85
+    vm.runtime.setInterruptHandler(() => performance.now() > deadline)
+    const result = vm.evalCode(code)
+    if (result.error) {
+      result.error.dispose()
+      throw Error(
+        performance.now() >= deadline
+          ? '计算超时，请简化循环或降低采样量。'
+          : '脚本运行失败，请检查表达式、变量名和返回值。',
+      )
+    }
+    try {
+      if (vm.typeof(result.value) !== 'string') throw Error('请返回 HTML 或 SVG 字符串。')
+      const text = vm.getString(result.value)
+      if (text.length > 220000) throw Error('单帧内容过大。')
+      return text
+    } finally {
+      result.value.dispose()
+    }
+  } finally {
+    vm.dispose()
+  }
+}
+export function variables(state) {
+  return Object.entries(state)
+    .map(([k, v]) => 'const ' + k + '=' + JSON.stringify(v) + ';')
+    .join('\n')
+}

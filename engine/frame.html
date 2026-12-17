@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__TOKEN__' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--fg:#263440;--bg:white;--rule:#e5eaef;--muted:#566778;--accent:#08796d;color-scheme:light}
+.dark{--fg:#e0e8ef;--bg:#161b22;--rule:#303843;--muted:#acb8c3;--accent:#64d5c1;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:clip}
+.stage{min-height:0;flex:1;overflow:clip}
+.panel{flex:none;overflow:clip}
+main,footer{transform-origin:0 0}
+main{position:relative;height:100%}
+[data-kind=board] main,[data-kind=drawing] main,[data-kind=lesson] main,[data-kind=svg] main,[data-kind=interactive] main,[data-kind=formula] main,[data-kind=diagram] main{display:grid;height:auto;padding:12px}
+main svg{max-width:100%;height:auto;margin:auto;display:block}
+[data-kind=interactive] svg[viewBox],[data-kind=diagram] main>svg{width:100%}
+[data-kind=svg] main>svg{pointer-events:none}
+[data-action]{cursor:pointer}
+footer{padding:0 16px 8px}
+footer:has(label),footer:has(#timeline:not([hidden])){border-top:1px solid var(--rule);padding-top:8px}
+label,#timeline:not([hidden]){display:flex;align-items:center;gap:10px;padding:5px 0;font-size:13px}
+input[type=text]{border:1px solid var(--rule);background:var(--bg);color:var(--fg);border-radius:6px;padding:6px;cursor:text}
+input{min-width:40px;flex:1;accent-color:var(--accent);cursor:pointer}
+button,select{background:var(--bg);border:1px solid var(--rule);border-radius:7px;padding:4px 8px;color:inherit;font:inherit;cursor:pointer}
+button:hover,button:focus-visible{color:var(--accent);border-color:currentColor}
+output,#counter{font-variant-numeric:tabular-nums;min-width:4em;text-align:right;color:var(--accent)}
+output,#counter{white-space:nowrap}
+output span{display:inline-block}
+[data-kind=interactive] main{grid-template-columns:minmax(0,1fr)}
+#note{font-size:12px;color:var(--muted);text-align:center}
+#error:not(:empty){color:#c45142;padding:10px;overflow-wrap:anywhere}
+@media(max-width:420px){#timeline:not([hidden]){flex-wrap:wrap;gap:6px}#seek{order:-1;flex-basis:100%}#counter{margin-left:auto}}
+</style></head><body><div class="stage"><main id="root"></main></div><div id="error" role="alert"></div><div class="panel"><footer>
+<div id="note"></div><div id="controls"></div>
+<div id="timeline" hidden><button id="prev" aria-label="上一步">‹</button><button id="play">播放</button><button id="next" aria-label="下一步">›</button>
+<input type="range" id="seek" aria-label="播放进度" min="0" value="0"><span id="counter"></span>
+<select id="speed" aria-label="速度"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+</footer></div><script type="application/json" id="payload">__DATA__</script><script nonce="__TOKEN__">__RUNTIME__</script></body></html>
