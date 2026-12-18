@@ -1,5 +1,7 @@
 # DSH Visual Response · DSH可视化回答
 
+**简体中文** · [English](./README.en.md)
+
 在 DeepSeek Harness（DSH）的回答里穿插静态图、交互演示和公式。插件沿用当前会话的模型，无需另配 API 密钥。模型可以直接在正文配图，也可以调用 `visualize` 定制交互或修改已有图卡。
 
 ## 安装
