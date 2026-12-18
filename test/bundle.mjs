@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
@@ -25,6 +25,29 @@ const env = {
 const [bin, ...prefix] = process.env.DSH_CLI ? [process.execPath, resolve(process.env.DSH_CLI)] : ['dsh']
 const options = { env, cwd: home }
 const modes = ['可视化对话', '可视化学习']
+const custom = [
+  [
+    '自定义甲',
+    'vr-denied',
+    [{ id: 'root', name: '@deepseek-ai/dsh-tool-registry-native', config: { allow: [] } }],
+  ],
+  [
+    '自定义乙',
+    'vr-full',
+    [
+      {
+        id: 'role',
+        name: '@deepseek-ai/dsh-persona',
+        config: { prefix: 'Test', complete: true, includeRuntimeContext: false },
+      },
+    ],
+  ],
+  [
+    '自定义丙',
+    'vr-open',
+    [{ id: 'root', name: '@deepseek-ai/dsh-tool-registry-native', config: { allow: ['visualize'] } }],
+  ],
+]
 function changePackage(action) {
   const args = action === 'add' ? [archive, '--offline', '--ignore-scripts'] : [name]
   execFileSync(bin, [...prefix, 'plugin', '--profile', 'web', action, ...args], options)
@@ -60,7 +83,7 @@ async function check(stage, enabled) {
       .catch(() => {})
     const picker = page
       .locator('button[aria-haspopup=menu]:enabled')
-      .filter({ hasText: /标准模式|可视化对话|可视化学习/ })
+      .filter({ hasText: /标准模式|聊天模式|PTC 模式|极简模式|可视化对话|可视化学习|自定义[甲乙丙]/ })
       .first()
     await picker.waitFor()
     // Wait for the new workspace to finish loading before opening its mode menu.
@@ -88,11 +111,70 @@ async function check(stage, enabled) {
     await page.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
     if (enabled)
-      for (const mode of [...modes, '标准模式']) {
+      for (const mode of [
+        '聊天模式',
+        'PTC 模式',
+        '极简模式',
+        ...modes,
+        '自定义甲',
+        '自定义丙',
+        '自定义乙',
+        '标准模式',
+      ]) {
         await picker.click()
         await menu.getByText(mode, { exact: true }).click()
         await menu.waitFor({ state: 'hidden' })
         await picker.filter({ hasText: mode }).waitFor()
+        if (['聊天模式', '自定义甲', '自定义乙'].includes(mode)) {
+          await page.locator('.vr-mode').waitFor({ state: 'detached', timeout: 4500 })
+          if (mode !== '聊天模式') continue
+          await page.keyboard.press('ControlOrMeta+Alt+Comma')
+          const tab = page.getByRole('button', { name: '可视化偏好', exact: true })
+          await tab.click({ timeout: 5000 })
+          const defaults = page.locator('.vr-defaults')
+          await defaults.getByRole('heading', { name: '全局默认' }).waitFor()
+          assert.equal(await defaults.getByRole('button').count(), 2)
+          const visual = defaults.getByRole('button', { name: /^配图偏好/ })
+          const detail = defaults.getByRole('button', { name: /^回答详尽度/ })
+          async function select(button, target) {
+            await button.click()
+            const item = menu.getByText(target, { exact: true })
+            await item.waitFor()
+            if (stage === 'installed' && button === visual)
+              await page.screenshot({
+                animations: 'disabled',
+                path: join(output, 'visual-settings.png'),
+              })
+            await item.click()
+            await menu.waitFor({ state: 'hidden' })
+            await button.filter({ hasText: target }).waitFor()
+          }
+          // Settings stay accessible without a chat trigger. Changing one
+          // default must not reset the other one or modify a chat override.
+          const target = stage === 'installed' ? '关闭' : '自动'
+          const level = stage === 'installed' ? '详尽' : '适中'
+          await select(detail, level)
+          await select(visual, target)
+          await page.getByRole('button', { name: '通用设置', exact: true }).click()
+          await defaults.waitFor({ state: 'hidden' })
+          assert.equal(await page.getByRole('button', { name: '全局可视化偏好' }).count(), 0)
+          await tab.click()
+          await visual.filter({ hasText: target }).waitFor()
+          await detail.filter({ hasText: level }).waitFor()
+          await page.keyboard.press('Escape')
+          await tab.waitFor({ state: 'hidden' })
+          continue
+        }
+        await preferences
+          .filter({ hasText: stage === 'installed' ? '关闭' : '自动' })
+          .click({ timeout: 4500 })
+        await menu.waitFor()
+        const text = await menu.innerText()
+        assert(!text.includes('暂时无法确认'), mode)
+        assert.equal(text.includes('自适应讲解'), mode === '可视化学习', text)
+        assert.equal(text.includes('本会话工具'), modes.includes(mode), text)
+        await page.keyboard.press('Escape')
+        await menu.waitFor({ state: 'hidden' })
       }
     console.log('PASS', stage, enabled ? modes.join(' + ') : 'no visual presets', '/ default unchanged')
   } finally {
@@ -104,6 +186,14 @@ async function check(stage, enabled) {
 try {
   await check('before', false)
   changePackage('add')
+  // Isolated HOME only. Exercise real, differently named presets with the
+  // same picker and tool registry as the bundled presets.
+  const insert = custom.map(([name, id, plugins]) => ({
+    id: 'preset-' + id,
+    name: '@deepseek-ai/dsh-agent-preset',
+    config: { id, name, plugins },
+  }))
+  appendFileSync(join(profile, 'cordis.patch.yml'), '\n- ' + JSON.stringify({ insert }) + '\n')
   await check('installed', true)
   changePackage('add')
   await check('reinstalled', true)

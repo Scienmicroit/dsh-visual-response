@@ -96,19 +96,24 @@ export async function problems(text, signal, english = false) {
             )
           : e instanceof SyntaxError || /JSON/.test(e.message)
             ? say('检查 JSON 引号、转义与括号', 'Check JSON quoting, escapes and brackets')
-            : /chart|series|labels/.test(e.message)
+            : e.message === 'Invalid chart language'
               ? say(
-                  '核对图表类型、标签与每列数据的长度和数值',
-                  'Check chart type, labels, lengths and values',
+                  'language 只能填 "zh" 或 "en"，也可以省略',
+                  'Use "zh" or "en" for language, or omit it',
                 )
-              : /domain|range/.test(e.message)
-                ? say('检查范围和滑块初值', 'Check ranges and slider defaults')
-                : /svg/i.test(e.message)
-                  ? say('使用单个带 viewBox 的纯静态 SVG', 'Use one static SVG with a viewBox')
-                  : say(
-                      '检查内置类型、必填字段、字段类型与下标',
-                      'Check built-in types, required fields, data types and indices',
-                    )
+              : /chart|series|labels/.test(e.message)
+                ? say(
+                    '核对图表类型、标签与每列数据的长度和数值',
+                    'Check chart type, labels, lengths and values',
+                  )
+                : /domain|range/.test(e.message)
+                  ? say('检查范围和滑块初值', 'Check ranges and slider defaults')
+                  : /svg/i.test(e.message)
+                    ? say('使用单个带 viewBox 的纯静态 SVG', 'Use one static SVG with a viewBox')
+                    : say(
+                        '检查内置类型、必填字段、字段类型与下标',
+                        'Check built-in types, required fields, data types and indices',
+                      )
       errors.push(index + ' ' + hint)
     }
   }

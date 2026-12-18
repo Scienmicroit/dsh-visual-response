@@ -18,12 +18,13 @@ export const toolEN =
   exampleEN +
   '\nCall visualize only for a revision or custom code beyond built-in capabilities. Correct rejected arguments and retry visualize. Embed its returned ID fence once.'
 export const preferencesEN = {
-  off: 'Visuals are disabled. Answer in Markdown. Do not use visualize, dsh-visual fences or other drawing tools.',
+  off: 'Visuals are disabled. Answer in Markdown. Do not use visualize, dsh-visual fences or other drawing tools. If asked to draw, briefly explain how to enable visuals in preferences and answer the underlying question in words. Do not substitute HTML, scripts, ASCII art or external instructions unless the user asks for source code.',
   simple: 'Favor prose with simple illustrations where useful. Follow explicit requests.',
   rich: 'Illustrate the main visual ideas throughout the answer in separate dsh-visual cards. Multi-part lessons often benefit from 3–5 figures or more if useful. Use static snapshots for comparison and interactive demonstrations for changes, without quotas. Tables and code do not replace figures. Respect the requested scope and number. Avoid redundant illustrations.',
 }
 export const depthEN = {
-  brief: 'Be concise. Give the answer, essential conditions and one key reason.',
+  brief:
+    'Be concise. Usually give the answer, essential conditions and one key reason in two or three sentences. Skip extra examples and recaps.',
   normal:
     'Give the result and reasoning with one representative example or sequence. Skip repetitive summaries.',
   detailed:

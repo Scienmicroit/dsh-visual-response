@@ -12,7 +12,7 @@ To install from the command line, launch DSH once to initialize it, then quit th
 
 ```sh
 dsh plugin --profile desktop add dsh-visual-response
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.0.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.1.tgz
 ```
 
 ## Usage
@@ -30,6 +30,10 @@ Menus, controls and the default names and descriptions of **Visual Chat** and **
 Replies and charts normally follow the question. You can request different languages, for example “Explain insertion sort in English with Chinese labels.” Switching the interface preserves previous replies and chart text. Built-in explanations use the language saved on each card, or the interface language for untagged cards.
 
 Click the line chart icon in the message composer to change settings for the **current conversation** (当前会话) or set **global defaults** (全局默认). Changes take effect on your next request.
+
+The button hides when the selected mode's tool permissions or prompt configuration prevent visual responses. Existing cards and saved preferences stay intact. Choosing Off keeps the button available so you can turn visuals back on. Global defaults are also available under **Settings → Visual preferences**. If support for a custom mode is uncertain, the menu shows a notice.
+
+Both PTC and Minimal support visual preferences and answer detail. The model can embed built-in charts directly. When a tool call is needed, PTC calls `tools.visualize` through `run_code`, while Minimal calls `visualize` directly. Preferences leave DSH tool permissions unchanged.
 
 - **Visual preference** (配图偏好) offers Auto, Rich, Minimal, and Off. Depending on the question, the model can use static diagrams, interactive demos, or both, and split them across multiple cards.
 - **Answer detail** (回答详尽度) controls how much explanation you get, independently of reasoning effort. Use the DSH model menu to adjust reasoning effort.

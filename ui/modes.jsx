@@ -22,6 +22,15 @@ const endpoint = '/api/dsh-visual-response/preferences'
 const changes = new EventTarget()
 const noSessions = () => null
 
+export function watchPresets(ctx) {
+  const refresh = () => changes.dispatchEvent(new Event('presets'))
+  ctx.on?.('connection/reset', refresh)
+  ctx.effect(
+    () => ctx.get?.('remote')?.$on?.('settings/document-updated', refresh),
+    'dsh-visual-response.preset-updates',
+  )
+}
+
 const icons = {
   inherit: IconFollowsystemOutlineRegular,
   auto: IconEnhanceOutlineRegular,
@@ -60,8 +69,85 @@ function choices(group, labels, selected, select, { fallback, hints, disabled } 
   })
 }
 
-export function Modes({ session = null, sessionId, useSessions = noSessions }) {
+export function Modes({
+  session,
+  sessionId,
+  useSessions = noSessions,
+  useAgentPresetSeat = noSessions,
+}) {
+  const id = sessionId ?? session ?? null
+  const projected = useSessions((state) => state.byId[id]?.projectionValues?.agentPreset)
+  const current = useAgentPresetSeat((state) => state.current)
+  const preset = current || projected
+  // Replacing the boundary also closes open portals and isolates late reads.
+  return <ModeGate key={JSON.stringify([id, preset])} session={id} preset={preset} />
+}
+
+function ModeGate({ session, preset }) {
   useLanguage()
+  const [caps, set] = useState(null)
+  useEffect(() => {
+    let pending
+    const query = preset ? '?preset=' + encodeURIComponent(preset) : ''
+    async function refresh() {
+      pending?.abort()
+      const abort = (pending = new AbortController())
+      try {
+        const res = await fetch('/api/dsh-visual-response/capabilities' + query, {
+          cache: 'no-store',
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(4000)]),
+        })
+        if (!res.ok) throw Error()
+        const next = await res.json()
+        if (!['enabled', 'hidden', 'unknown'].includes(next?.status)) throw Error()
+        if (!abort.signal.aborted) set(next)
+      } catch {
+        if (!abort.signal.aborted) set({ status: 'unknown' })
+      }
+    }
+    refresh()
+    changes.addEventListener('presets', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      pending?.abort()
+      changes.removeEventListener('presets', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [preset])
+  if (!caps)
+    return (
+      <button
+        type="button"
+        className="vr-mode"
+        disabled
+        aria-busy="true"
+        title={t('checkingPreset')}
+        aria-label={t('checkingPreset')}
+      >
+        {t('visuals')}
+      </button>
+    )
+  if (caps.status === 'hidden') return null
+  return <PreferenceMenu session={session} preset={preset} caps={caps} />
+}
+
+export function PreferenceIcon({ size = 16 }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      aria-hidden="true"
+    >
+      <path d="M3 4v16h18M6 14l5-6 4 5 6-8" />
+    </svg>
+  )
+}
+
+function preferenceLabels() {
   const labels = { auto: t('auto'), rich: t('rich'), simple: t('simple'), off: t('off') }
   const tips = {
     auto: t('autoTip'),
@@ -81,35 +167,16 @@ export function Modes({ session = null, sessionId, useSessions = noSessions }) {
     normal: t('normalTip'),
     detailed: t('detailedTip'),
   }
-  const webLabels = { off: t('offline'), auto: t('webAuto'), on: t('webOn') }
-  const webTips = {
-    off: t('offlineTip'),
-    auto: t('webAutoTip'),
-    on: t('webOnTip'),
-  }
+  return { labels, tips, detailLabels, detailTips }
+}
 
-  const preset = useSessions((state) => state.byId[sessionId ?? session]?.projectionValues?.agentPreset)
-  const teaching = preset === 'visual-learning'
-
+function usePreferences(session, global) {
   const [data, update] = useState(null),
     [busy, wait] = useState(false),
     [error, fail] = useState('')
 
-  const trigger = useRef(null)
   const seq = useRef(0)
   const writing = useRef(false)
-  const [open, setOpen] = useState(false)
-  const [global, setGlobal] = useState(!session)
-  // A save can finish after dismissal or after a different menu has been opened.
-  const menuId = useRef(0)
-  const close = useCallback(() => {
-    menuId.current++
-    setOpen(false)
-  }, [])
-  const local = open && !global && !!session
-  const hasTools = teaching || preset === 'visual-chat'
-  const access = useAccess(session, preset, local && hasTools)
-  const learning = useLearning(session, data?.mode, local && teaching)
 
   async function sync(change) {
     if (writing.current) return
@@ -134,15 +201,16 @@ export function Modes({ session = null, sessionId, useSessions = noSessions }) {
       )
       if (!res.ok) throw Error()
       const next = await res.json()
+      // A settings page may close while its write is still in flight.
+      if (change) changes.dispatchEvent(new CustomEvent('mode', { detail: seq }))
       if (seq.current !== serial) return
-      if (change && global) {
+      if (change && global && session) {
         next.override = data.override
         next.mode = next.override ?? next.global
         next.overrideDetail = data.overrideDetail
         next.detail = next.overrideDetail ?? next.globalDetail
       }
       update(next)
-      if (change) changes.dispatchEvent(new CustomEvent('mode', { detail: seq }))
       return true
     } catch {
       if (serial === seq.current) fail(true)
@@ -155,9 +223,7 @@ export function Modes({ session = null, sessionId, useSessions = noSessions }) {
   }
   useEffect(() => {
     writing.current = false
-    close()
     update(null)
-    setGlobal(!session)
     sync()
     const refresh = (e) => {
       if (e.detail !== seq) sync()
@@ -169,11 +235,126 @@ export function Modes({ session = null, sessionId, useSessions = noSessions }) {
       changes.removeEventListener('mode', refresh)
       window.removeEventListener('focus', refresh)
     }
-  }, [session, close])
+  }, [session])
+  return { data, busy, error, sync }
+}
+
+// Use the same Menu and anchor layout as DSH's Settings preference rows.
+function SettingsSelect({ title, labels, hints, value, busy, onChange }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef(null)
+  const close = useCallback(() => setOpen(false), [])
+  const selected = labels[value] ?? '…'
+  return (
+    <div className="vr-defaults-row">
+      <div className="vr-defaults-text">
+        <div>{title}</div>
+        <div className="vr-defaults-note">{hints[value]}</div>
+      </div>
+      <Menu
+        open={open}
+        onClose={close}
+        items={Object.entries(labels).map(([id, label]) => ({ id, label }))}
+        selectedId={value}
+        onSelect={(id) => {
+          trigger.current?.focus({ preventScroll: true })
+          close()
+          if (!busy && id !== value) onChange(id)
+        }}
+        align="end"
+        portal
+        anchor={
+          <button
+            type="button"
+            className="vr-defaults-selector"
+            ref={trigger}
+            disabled={!value}
+            aria-disabled={busy || !value}
+            aria-label={title + ' · ' + selected}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => !busy && setOpen((v) => !v)}
+          >
+            {selected}
+            <IconChevronDownOutlineRegular aria-hidden="true" />
+          </button>
+        }
+      />
+    </div>
+  )
+}
+
+export function GlobalPreferences() {
+  useLanguage()
+  const { labels, tips, detailLabels, detailTips } = preferenceLabels()
+  const { data, busy, error, sync } = usePreferences(null, true)
+  return (
+    <section className="vr-defaults">
+      <h2>{t('preferences')}</h2>
+      <h3>{t('global')}</h3>
+      <div className="vr-defaults-card" aria-busy={busy}>
+        <SettingsSelect
+          title={t('visualPreference')}
+          labels={labels}
+          hints={tips}
+          value={data?.global}
+          busy={busy}
+          onChange={(mode) => sync({ mode })}
+        />
+        <SettingsSelect
+          title={t('detail')}
+          labels={detailLabels}
+          hints={detailTips}
+          value={data?.globalDetail}
+          busy={busy}
+          onChange={(detail) => sync({ detail })}
+        />
+      </div>
+      <div className="vr-defaults-note">{t('globalHint')}</div>
+      {error && (
+        <div role="alert">
+          {t('syncError')}
+          <button type="button" className="vr-defaults-selector" onClick={() => sync()}>
+            {t('retry')}
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function PreferenceMenu({ session, preset, caps }) {
+  useLanguage()
+  const { labels, tips, detailLabels, detailTips } = preferenceLabels()
+  const webLabels = { off: t('offline'), auto: t('webAuto'), on: t('webOn') }
+  const webTips = {
+    off: t('offlineTip'),
+    auto: t('webAutoTip'),
+    on: t('webOnTip'),
+  }
+
+  const teaching = caps.adaptive
+
+  const trigger = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [global, setGlobal] = useState(!session)
+  const { data, busy, error, sync } = usePreferences(session, global)
+  // A save can finish after dismissal or after a different menu has been opened.
+  const menuId = useRef(0)
+  const close = useCallback(() => {
+    menuId.current++
+    setOpen(false)
+  }, [])
+  const local = open && !global && !!session
+  const hasTools = caps.web || caps.files
+  const access = useAccess(session, preset, local && hasTools)
+  const learning = useLearning(session, data?.mode, local && teaching)
+
   const disabled = busy || !data
   const mode = global ? data?.global : (data?.override ?? 'inherit')
   const detail = global ? data?.globalDetail : (data?.overrideDetail ?? 'inherit')
   const items = [
+    ...(caps.status === 'unknown' ? [{ type: 'label', id: 'unknown', text: t('unknownPreset') }] : []),
     { type: 'label', id: 'scope', text: global ? t('globalVisual') : t('sessionVisual') },
     ...choices('mode', labels, mode, (mode) => sync({ mode }), {
       fallback: !global && data?.global,
@@ -209,7 +390,7 @@ export function Modes({ session = null, sessionId, useSessions = noSessions }) {
     items.push({
       id: 'tools',
       icon: <IconGlobeOutlineRegular />,
-      label: line(t('tools'), { note: error ? t('retry') : webLabels[state?.web] }),
+      label: line(t('tools'), { note: error ? t('retry') : caps.web && webLabels[state?.web] }),
       disabled: busy && !state,
       select: () => {
         sync()
@@ -217,18 +398,26 @@ export function Modes({ session = null, sessionId, useSessions = noSessions }) {
       submenu: error
         ? undefined
         : [
-            { type: 'label', id: 'web', text: t('web') },
-            ...choices('web', webLabels, state?.web, (web) => sync({ ...state, web }), {
-              hints: webTips,
-              disabled: busy || !state,
-            }),
-            { type: 'separator', id: 'local' },
-            {
-              id: 'files',
-              label: line(t('read'), { checked: state?.files }),
-              disabled: busy || !state,
-              select: () => sync({ ...state, files: !state.files }),
-            },
+            ...(caps.web
+              ? [
+                  { type: 'label', id: 'web', text: t('web') },
+                  ...choices('web', webLabels, state?.web, (web) => sync({ ...state, web }), {
+                    hints: webTips,
+                    disabled: busy || !state,
+                  }),
+                ]
+              : []),
+            ...(caps.web && caps.files ? [{ type: 'separator', id: 'local' }] : []),
+            ...(caps.files
+              ? [
+                  {
+                    id: 'files',
+                    label: line(t('read'), { checked: state?.files }),
+                    disabled: busy || !state,
+                    select: () => sync({ ...state, files: !state.files }),
+                  },
+                ]
+              : []),
           ],
     })
   }
@@ -326,17 +515,7 @@ export function Modes({ session = null, sessionId, useSessions = noSessions }) {
             sync()
           }}
         >
-          <svg
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
-          >
-            <path d="M3 4v16h18M6 14l5-6 4 5 6-8" />
-          </svg>
+          <PreferenceIcon />
           <span>{labels[data?.mode] || t('visuals')}</span>
           <IconChevronDownOutlineRegular className="vr-chevron" aria-hidden="true" />
         </button>

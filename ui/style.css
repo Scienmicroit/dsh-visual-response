@@ -379,6 +379,87 @@
   border-radius: 8px;
   padding: 8px;
 }
+.vr-defaults {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0;
+  color: var(--dsw-alias-label-primary);
+  container-type: inline-size;
+}
+.vr-defaults > h2 {
+  margin: 0 0 24px;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}
+.vr-defaults > h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.vr-defaults-card {
+  padding: 0 16px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+.vr-defaults-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 0;
+}
+.vr-defaults-row:not(:last-child) {
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+.vr-defaults-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-inline-end: 48px;
+  font-size: 14px;
+  line-height: 22px;
+}
+@container (max-width: 460px) {
+  .vr-defaults-text {
+    padding-inline-end: 0;
+  }
+}
+.vr-defaults-note {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.vr-defaults > .vr-defaults-note {
+  margin-top: 10px;
+}
+.vr-defaults-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-module-platform);
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vr-defaults-selector > svg {
+  flex: none;
+}
+@media (hover: hover) {
+  .vr-defaults-selector:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
 .vr-mode {
   display: inline-flex;
   align-items: center;
@@ -397,9 +478,15 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.vr-mode:hover {
+.vr-defaults-selector[aria-disabled='true'],
+.vr-mode:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.vr-mode:enabled:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
+.vr-defaults-selector:focus-visible,
 .vr-mode:focus-visible {
   outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }

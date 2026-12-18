@@ -1,5 +1,5 @@
 import { turnScenes, ordinary, sceneText, illustration } from './scenes.js'
-import { currentPreset, isLearningSession } from './adaptive.js'
+import { currentPreset } from './adaptive.js'
 import { instructions, turnLanguage } from './guidance.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -128,6 +128,8 @@ export function preferences(root, onDisable) {
   return { get, set, setDetail, request, learningEnabled, setLearning }
 }
 
+export const supportsInline = (preset) => ['visual-chat', 'visual-learning'].includes(preset)
+
 export function registerVisual(ctx, tool, prefs) {
   const current = turnScenes(ctx)
   const setting = (scope) => {
@@ -139,27 +141,86 @@ export function registerVisual(ctx, tool, prefs) {
   }
   function inlineOnly(scope) {
     const preset = currentPreset(ctx, scope?.session?.id, scope)
-    return (
-      ['visual-chat', 'visual-learning'].includes(preset) &&
-      ordinary(current(scope), preset === 'visual-learning')
-    )
+    return supportsInline(preset) && ordinary(current(scope), preset === 'visual-learning')
   }
-  const offersTool = (scope) => setting(scope).mode !== 'off' && !inlineOnly(scope)
-  const active = (scope) =>
-    setting(scope).mode !== 'off' && (inlineOnly(scope) || ctx.tools.get(tool.name, scope) === tool)
+  // Inspect only a cold preset lease, never a live agent. Let DSH apply the real
+  // tool registry and masks without mistaking our own off switch for a ban.
+  const probes = new WeakSet()
+  function available(key) {
+    if (!key || key.session) throw Error('Expected a preset scope')
+    probes.add(key)
+    try {
+      return ctx.tools.get(tool.name, key) === tool
+    } finally {
+      probes.delete(key)
+    }
+  }
+  const offersTool = (scope) =>
+    probes.has(scope) || (setting(scope).mode !== 'off' && !inlineOnly(scope))
+  // DSH reserves run_code for the PTC root. This tests a route, not a
+  // permission grant: the host still owns the bindings and call guards.
+  function route(scope) {
+    if (inlineOnly(scope)) return 'inline'
+    if (ctx.tools.get(tool.name, scope) === tool) return 'direct'
+    if (ctx.tools.get('run_code', scope)) return 'ptc'
+  }
+  const active = (scope) => setting(scope).mode !== 'off' && !!route(scope)
   ctx.tools.include({
     get: (name, scope) => (name === tool.name && offersTool(scope) ? tool : undefined),
     getAll: (scope) => (offersTool(scope) ? [tool] : []),
   })
+  const presetOf = (scope) => currentPreset(ctx, scope?.session?.id, scope)
+  function guidance(scope, preset) {
+    const { mode, detail } = setting(scope)
+    const path = route(scope)
+    if (mode !== 'off' && (!path || (preset === 'minimal' && path !== 'direct'))) return ''
+    return instructions(
+      current(scope),
+      preset,
+      path === 'inline',
+      tool.guidance.text,
+      mode,
+      detail,
+      path === 'ptc',
+    )
+  }
+  function components(scope, preset) {
+    const scene = current(scope)
+    if (!scene) return ''
+    const { mode } = setting(scope)
+    if (mode === 'off') return ''
+    const path = route(scope)
+    if (!path) return ''
+    const learning = preset === 'visual-learning'
+    const compact = preset === 'minimal' || path === 'ptc'
+    return [
+      sceneText(scene, path === 'inline', learning, mode, compact),
+      illustration(scene, mode, learning),
+      turnLanguage(scene, mode),
+    ]
+      .filter(Boolean)
+      .join('\n')
+  }
   ctx.systemPrompt.section({
     name: 'tool:visualize',
     order: ctx.systemPrompt.getSectionOrder(tool.guidance.order),
     retirement: tool.guidance.retirement,
     text: ({ scope }) => {
-      const { mode, detail } = setting(scope)
-      if (mode !== 'off' && !active(scope)) return ''
-      const preset = currentPreset(ctx, scope?.session?.id, scope)
-      return instructions(current(scope), preset, inlineOnly(scope), tool.guidance.text, mode, detail)
+      const preset = presetOf(scope)
+      return preset === 'minimal' ? '' : guidance(scope, preset)
+    },
+  })
+  // Keep the complete minimal persona intact. DSH delivers operational
+  // settings through a separate context even with optional contexts off.
+  ctx.systemPrompt.context?.({
+    name: 'dsh-visual-response.preferences',
+    order: ctx.systemPrompt.getSectionOrder(tool.guidance.order),
+    required: true,
+    interpolate: false,
+    text: ({ scope }) => {
+      if (presetOf(scope) !== 'minimal') return ''
+      const text = guidance(scope, 'minimal')
+      return text && [text, components(scope, 'minimal')].filter(Boolean).join('\n')
     },
   })
   ctx.systemPrompt.context?.({
@@ -167,18 +228,9 @@ export function registerVisual(ctx, tool, prefs) {
     order: ctx.systemPrompt.getSectionOrder(tool.guidance.order),
     interpolate: false,
     text: ({ scope }) => {
-      const scene = current(scope)
-      if (!scene || !active(scope)) return ''
-      const learning = isLearningSession(ctx, scope?.session?.id, scope)
-      const { mode } = setting(scope)
-      return [
-        sceneText(scene, inlineOnly(scope), learning, mode),
-        illustration(scene, mode, learning),
-        turnLanguage(scene, mode),
-      ]
-        .filter(Boolean)
-        .join('\n')
+      const preset = presetOf(scope)
+      return preset === 'minimal' ? '' : components(scope, preset)
     },
   })
-  return { current, active }
+  return { current, active, available }
 }

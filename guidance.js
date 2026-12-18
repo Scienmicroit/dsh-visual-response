@@ -27,7 +27,7 @@ export function guidanceForPreference(base, selected, en = false) {
     return [base, preferencesEN[selected]].filter(Boolean).join('\n')
   }
   if (selected === 'off')
-    return '当前会话已关闭可视化回答。用 Markdown 回答，不调用 visualize，不输出 dsh-visual 围栏或改用其他工具绘图。'
+    return '当前会话已关闭可视化回答。用 Markdown 回答，不调用 visualize，不输出 dsh-visual 围栏或改用其他工具绘图。遇到绘图请求，简要说明可在配图偏好重新开启，直接用文字回答核心问题。除非用户明确索要源码，不用 HTML、脚本、字符画或外部操作教程替代图卡。'
   if (selected === 'rich')
     return (
       base +
@@ -39,7 +39,8 @@ export function guidanceForPreference(base, selected, en = false) {
 }
 
 const responseDepth = {
-  brief: '回答详尽度「简短」。直答要点，保留必要条件和一条关键依据。',
+  brief:
+    '回答详尽度「简短」。通常用两三句话直答要点，保留必要条件和一条关键依据，省去扩展举例、分节和重复总结。',
   normal: '回答详尽度「适中」。给出结论及关键解释，用一个有代表性的例子或步骤，省去重复总结。',
   detailed:
     '回答详尽度「详尽」。正文先直答，再写清依据、关键步骤及原因，带入具体例子，核对结果和易错边界。图旁说明怎么看、得到什么结论。无需在正文复述内部思考。',
@@ -47,20 +48,59 @@ const responseDepth = {
 export function detailGuidance(value, en = false) {
   if (en)
     return Object.hasOwn(depthEN, value)
-      ? depthEN[value] + ' Depth and visuals are independent. The current request takes precedence.'
+      ? depthEN[value] + ' Depth and visuals are independent. Follow explicit requests about length.'
       : ''
   return Object.hasOwn(responseDepth, value)
-    ? responseDepth[value] + ' 详略只控制最终正文，配图偏好独立，本轮明确要求优先。'
+    ? responseDepth[value] + ' 详略只控制最终正文，配图偏好独立，本轮明确的篇幅要求优先。'
     : ''
 }
 
-export function instructions(scene, preset, inline, toolText, mode, detail) {
+// PTC publishes the TypeScript binding as unknown. Minimal drops the usual
+// system sections. Give both an explicit, small wire format, without copying
+// the tool catalog or the question into the prompt.
+function compactGuide(en, ptc) {
+  const base = en
+    ? 'Use visuals where helpful. For built-ins, including sliders, put one JSON object in a ```dsh-visual fence in the answer, without a tool call. Include title, language (only "en" or "zh"), type, optional controls and content (object for function/chart/lesson/board/drawing, string for diagram/svg/formula/surface). Do not search, inspect files or write code to discover the format. For explicit tool requests, revisions or custom programs use visualize. Tool content must be a string. Embed only the returned id in a dsh-visual fence once.'
+    : '按需配图。内置图（含滑块）直接在正文用 ```dsh-visual 围栏，下一行一个 JSON，末行 ```，无需工具。顶层写 title、language（仅 "zh" 或 "en"）、type、可选 controls、content（function/chart/lesson/board/drawing 用对象，diagram/svg/formula/surface 用字符串）。无需搜索、读文件或运行代码探查格式。用户明确要求调用工具、修订或自定义程序时用 visualize，工具的 content 必须是字符串。成功后用 dsh-visual 围栏单独引用返回的 id 一次。'
+  if (!ptc) return base
+  const call = 'inspect(await tools.visualize(spec))'
+  return (
+    base +
+    '\n' +
+    (en
+      ? 'In run_code define spec, JSON.stringify only object content, then call ' +
+        call +
+        '. Keep controls at the top level. Pass existing strings unchanged. No probe or preview needed.'
+      : '在 run_code 中定义 spec，仅对对象型 content 做 JSON.stringify，同一次调用内执行 ' +
+        call +
+        '。controls 留在顶层，原本是字符串的 content 直接传入，无需试调用或预览。')
+  )
+}
+
+export function instructions(scene, preset, inline, toolText, mode, detail, ptc = false) {
   const en = !!scene?.english
   const roles = en ? rolesEN : rolesZH
-  const base = inline ? (en ? inlineEN : inlineGuidance) : en ? toolEN : toolText
+  const compact = ptc || preset === 'minimal'
+  const base = compact
+    ? compactGuide(en, ptc)
+    : inline
+      ? en
+        ? inlineEN
+        : inlineGuidance
+      : en
+        ? toolEN
+        : toolText
   return [
     Object.hasOwn(roles, preset) && roles[preset],
     guidanceForPreference(base, mode, en),
+    compact &&
+      mode === 'auto' &&
+      (en
+        ? 'Visuals: Auto. Choose static, interactive, both or neither as useful.'
+        : '当前会话选择「自动」。按需决定是否配图，可用静态图、交互图或两者结合。'),
+    compact &&
+      detail === 'auto' &&
+      (en ? 'Answer detail: Auto. Match the question.' : '回答详尽度「自动」。按问题决定正文深度。'),
     detailGuidance(detail, en),
   ]
     .filter(Boolean)

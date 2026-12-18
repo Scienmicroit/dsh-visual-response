@@ -161,7 +161,12 @@ export const parameters = {
       enum: ['zh', 'en'],
       description: 'Language of generated chart explanations. Keep author text unchanged.',
     },
-    type: { type: 'string', enum: kinds },
+    type: {
+      type: 'string',
+      enum: kinds,
+      description:
+        'Prefer built-ins. A curve with live sliders uses function plus controls. Use interactive only for custom JS beyond the built-ins.',
+    },
     actions: {
       type: 'array',
       items: { type: 'string', enum: Object.keys(intents) },
@@ -173,7 +178,7 @@ export const parameters = {
     content: {
       type: 'string',
       description:
-        'Custom interactive: JS body returning one HTML/SVG string using s.key, frame, t and dark. No DOM, imports, network or scripts. Other types: prefer inline dsh-visual. Tool content is a string (JSON-encode board, drawing, lesson, chart and function).',
+        'String. JSON-encode board, drawing, lesson, chart and function. For function use {"x":[-4,4],"curves":[{"name":"y","expr":"b*x"}]} with b in top-level controls. Only custom interactive uses a JS body returning one HTML/SVG string using s.key, frame, t and dark. No DOM, imports, network or scripts.',
     },
     palette: {
       type: 'array',
@@ -275,7 +280,15 @@ export function validate(v) {
     kinds.includes(v.type) && string(v.title) && string(v.content, 64000),
     'Require type, title and nonempty content (max 64000 chars)',
   )
-  check(v.language === undefined || v.language === 'zh' || v.language === 'en', 'Invalid chart language')
+  // Inline answers sometimes use a locale tag. Keep the stored and rendered
+  // value canonical without treating arbitrary text as a default language.
+  if (v.language !== undefined && v.language !== 'zh' && v.language !== 'en') {
+    const tag =
+      typeof v.language === 'string' &&
+      /^(zh|en)(?:[-_](?:Hans|Hant|Latn))?(?:[-_](?:[a-z]{2}|[0-9]{3}))?$/i.exec(v.language)
+    check(tag, 'Invalid chart language')
+    v = { ...v, language: tag[1].toLowerCase() }
+  }
   if (v.actions !== undefined) checkActions(v.actions)
   if (v.palette !== undefined)
     check(

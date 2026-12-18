@@ -62,6 +62,16 @@ for (const type of kinds) {
   }
   await writeFile('dist/' + type + '.js', code)
 }
+// The host exposes preset declarations as YAML. Keep the reader on the server.
+await writeFile(
+  'dist/capabilities.js',
+  await bundle({
+    entryPoints: ['capabilities.js'],
+    format: 'esm',
+    // Select yaml's ESM export so this module also loads without CommonJS require.
+    platform: 'neutral',
+  }),
+)
 const client = await bundle({
   entryPoints: ['ui/client.jsx'],
   external: ['react', '@deepseek-ai/dsh-client-ui-primitives/client'],
@@ -81,7 +91,9 @@ for (const root of [...packages].sort()) {
   if (!files.length) throw new Error('Missing third-party notice for ' + name)
   if (name === 'echarts') files.push('licenses/LICENSE-d3')
   if (name === 'elkjs')
-    notices.push(`elkjs ${version} source (Eclipse Public License 2.0) – https://github.com/kieler/elkjs`)
+    notices.push(
+      `elkjs ${version} source (Eclipse Public License 2.0) – https://github.com/kieler/elkjs`,
+    )
   for (const file of files) {
     const content = await readFile(resolve(root, file), 'utf8')
     notices.push(`${name} ${version} ${file}\n${content}`)

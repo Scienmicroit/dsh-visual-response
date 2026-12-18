@@ -5,6 +5,28 @@ import { parseInline, inlineSpec } from '../ui/inline.js'
 
 const fence = (raw) => '\n```dsh-visual\n' + raw + '\n```\n'
 const broken = fence('{"title":"do-not-copy","type":"chart","content":{}}')
+test('regional chart language tags normalize before repair, without accepting arbitrary strings', async () => {
+  const chart = {
+    title: 'y = ax²',
+    type: 'function',
+    controls: [{ key: 'a', label: 'a', min: -2, max: 2, step: 0.1, value: 1 }],
+    content: { x: [-4, 4], y: [-8, 8], curves: [{ name: 'y = ax²', expr: 'a*x**2' }] },
+  }
+  for (const [language, code] of [
+    ['zh-CN', 'zh'],
+    ['zh_Hant_TW', 'zh'],
+    ['EN-us', 'en'],
+  ]) {
+    const raw = JSON.stringify({ ...chart, language })
+    assert.deepEqual(parseInline(raw), inlineSpec({ ...chart, language: code }))
+    assert.deepEqual(await problems(fence(raw)), [])
+  }
+  for (const language of ['fr-FR', 'zh-', 'zh-CN<script>', 'en_US\n', ['zh'], null]) {
+    const raw = JSON.stringify({ ...chart, language })
+    assert.throws(() => parseInline(raw), /Invalid chart language/)
+    assert.match((await problems(fence(raw)))[0], /language.*"zh".*"en"/)
+  }
+})
 test('local punctuation recovery and per-series fallback keep valid data without forging values', () => {
   const item = {
     type: 'chart',

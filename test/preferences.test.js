@@ -6,6 +6,96 @@ import { tmpdir } from 'node:os'
 import { preferences, registerVisual } from '../preferences.js'
 import { createStore, createTool } from '../index.js'
 import { validate, storedFigures } from '../spec.js'
+import { sceneFor, sceneText } from '../scenes.js'
+import { inlineSpec } from '../ui/inline.js'
+
+test('compact slider examples pass the correct wire format without changing permissions', () => {
+  for (const [q, tool] of [
+    ['请调用 visualize 工具画一张带滑块的函数图', true],
+    ['Use visualize to plot y = a*x', true],
+    ['画一张 y = b*x 的可交互函数图', false],
+    ['不要调用 visualize，画函数图', false],
+  ]) {
+    const scene = sceneFor(q)
+    const hints = sceneText(scene, false, false, 'auto', true)
+    const line = hints.split('\n').find((x) => x.includes('{"title":"y = b·x"'))
+    const sample = JSON.parse(line.slice(line.indexOf('{"title"')))
+    assert.equal(typeof sample.content, tool ? 'string' : 'object')
+    const valid = tool ? validate(sample) : inlineSpec(sample)
+    assert.equal(valid.type, 'function')
+    assert.equal(valid.controls[0].key, 'b')
+    assert.equal(JSON.parse(valid.content).curves[0].expr, 'b*x')
+  }
+})
+
+test('PTC and minimal use separate channels with independent, reversible visual and detail preferences', () => {
+  let section, source, claim, pref
+  const contexts = []
+  const tool = createTool({})
+  const ctx = {
+    get: () => ({ presetForSession: (s) => s.id }),
+    on: (_, fn) => (claim = fn),
+    tools: {
+      include: (r) => (source = r),
+      get: (name, scope) => (scope.session.id === 'ptc' ? name === 'run_code' : source.get(name, scope)),
+    },
+    systemPrompt: {
+      section: (s) => (section = s),
+      context: (c) => contexts.push(c),
+      getSectionOrder: () => 1,
+    },
+  }
+  const { active } = registerVisual(ctx, tool, { get: () => pref })
+  for (const id of ['ptc', 'minimal']) {
+    const scope = { session: { id } }
+    const ask = (text) =>
+      claim({
+        agent: scope,
+        turn: 1,
+        message: { source: { kind: 'user' }, content: [{ type: 'text', text }] },
+      })
+    const text = () => [section, ...contexts].map((c) => c.text({ scope })).join('\n')
+    const minimal = id === 'minimal'
+    ask('画可调斜率的函数图')
+    for (const [mode, label] of Object.entries({
+      rich: '图文并茂',
+      simple: '简洁',
+      off: '已关闭',
+      auto: '自动',
+    })) {
+      for (const [detail, depth] of Object.entries({
+        brief: '简短',
+        normal: '适中',
+        detailed: '详尽',
+        auto: '自动',
+      })) {
+        pref = { mode, detail }
+        const prompt = text()
+        assert(prompt.includes(label))
+        assert(prompt.includes('回答详尽度「' + depth + '」'))
+        assert.equal(prompt.match(/回答详尽度「/g).length, 1)
+        assert.equal(!!contexts.find((c) => c.required).text({ scope }), minimal)
+        assert.equal(!!section.text({ scope }), !minimal)
+        assert.equal(active(scope), mode !== 'off')
+        assert.equal(source.getAll(scope).length, Number(mode !== 'off'))
+        assert.equal(prompt.includes('tools.visualize'), !minimal && mode !== 'off')
+        assert.equal(prompt.includes('交互图内联格式示例'), mode !== 'off')
+        assert.equal(prompt.includes('除非用户明确索要源码'), mode === 'off')
+        assert.equal(prompt.includes('两三句话'), detail === 'brief')
+        assert.doesNotMatch(prompt, /局部按原式重采样|本轮自适应讲解/)
+      }
+    }
+    ask('画出无限振荡函数的局部草图')
+    assert.match(text(), /局部按原式重采样/)
+    ask('Plot the function y = b*x with an interactive slider.')
+    assert.match(text(), /Inline slider example/)
+    assert.doesNotMatch(text(), /[一-龥]/)
+    pref = { mode: 'off', detail: 'brief' }
+    assert.match(text(), /unless the user asks for source code.*two or three sentences/s)
+    assert.doesNotMatch(text(), /Inline slider example|tools\.visualize/)
+  }
+})
+
 test('global, session and inherited settings persist and control the tool and prompt together', async () => {
   const root = await mkdtemp(join(tmpdir(), 'vr-modes-'))
   const p = preferences(root),

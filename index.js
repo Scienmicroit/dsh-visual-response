@@ -2,7 +2,7 @@ import { registerRepair } from './repair.js'
 import { registerAccess } from './access.js'
 import { visualGuidance } from './guidance.js'
 import { createAdaptive, registerAdaptive, isLearningSession } from './adaptive.js'
-import { preferences, registerVisual } from './preferences.js'
+import { preferences, registerVisual, supportsInline } from './preferences.js'
 import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -71,7 +71,7 @@ export function createTool(store) {
         'The visualize tool is unavailable. Its inline visualization guidance no longer applies.',
     },
     description:
-      'Use for custom programs or revisions of a saved visual. For built-in visualizations including playback prefer a dsh-visual JSON fence directly in your answer using the built-in types below, without calling this tool. Explain the key idea first. Never invent data. Use only the returned ID fence for each tool result.',
+      'Use when explicitly requested, for custom programs or revisions. Otherwise embed built-ins (including sliders and playback) in a dsh-visual JSON fence without calling this tool. Arguments: title, type, optional controls, content (JSON string for structured types). Never invent data. Embed the returned id once in a dsh-visual fence.',
     async execute(args, exec) {
       return store.save(args, exec.agent?.session?.id, exec.signal, exec.agent?.session)
     },
@@ -114,13 +114,27 @@ export function apply(ctx) {
   const learning = createAdaptive(prefs, Date.now, (id) => isLearningSession(ctx, id))
   const store = createStore(root)
   const tool = createTool(store)
-  const { current, active } = registerVisual(ctx, tool, prefs)
+  const { current, active, available } = registerVisual(ctx, tool, prefs)
   registerAdaptive(ctx, tool, learning, active)
   registerRepair(ctx, active, current)
   const access = registerAccess(ctx, root, current)
-  ctx.inject(['connection'], (web) => mountRoutes(web, store, prefs, learning, access))
+  let capabilities
+  let revision = 0
+  const invalidate = () => {
+    revision++
+  }
+  ctx.on('tools/change', invalidate, { global: true })
+  ctx.on('system-prompt/change', invalidate, { global: true })
+  ctx.inject(['connection'], (web) =>
+    mountRoutes(web, store, prefs, learning, access, async (req) => {
+      capabilities ??= import('./dist/capabilities.js').then(({ createCapabilities }) =>
+        createCapabilities(ctx, available, supportsInline, () => revision),
+      )
+      return (await capabilities)(req)
+    }),
+  )
 }
-function mountRoutes(ctx, store, prefs, learning, access) {
+function mountRoutes(ctx, store, prefs, learning, access, capabilities) {
   const route = (path, fetch, methods = ['GET']) =>
     ctx.connection.fetch.register({
       path: '/api/' + name + '/' + path,
@@ -130,6 +144,7 @@ function mountRoutes(ctx, store, prefs, learning, access) {
     })
   ctx.effect(() => {
     const stops = [
+      route('capabilities', capabilities),
       route('tools', access.request, ['GET', 'POST']),
       route('learning', learning.request, ['GET', 'POST']),
       route('preferences', prefs.request, ['GET', 'POST']),

@@ -9,7 +9,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react'
 import template from '../engine/frame.html'
 import { figureWidth } from './figure-width.js'
 import css from './style.css'
-import { Modes } from './modes.jsx'
+import { GlobalPreferences, Modes, PreferenceIcon, watchPresets } from './modes.jsx'
 import { isId, storedFigures, svgViewBox } from '../spec.js'
 import { resultId, missingIds } from './tail.js'
 import { parseInline, draftSpec, svgDraft, maxInlineLength, savedPlot } from './inline.js'
@@ -898,6 +898,17 @@ export const plugin = {
   apply(ctx) {
     ctx.effect(() => connectLocale(ctx.locale), 'dsh-visual-response.locale')
     installPresetNames(ctx)
+    watchPresets(ctx)
+    const id = 'dsh-visual-response'
+    ctx.slots.inject('settings.section', () =>
+      ctx.slots.register(
+        { name: 'settings.section', id, order: 1, label: () => t('preferences') },
+        GlobalPreferences,
+      ),
+    )
+    ctx.slots.inject('settings.section.icon', () =>
+      ctx.slots.register({ name: 'settings.section.icon', id }, PreferenceIcon),
+    )
     const fence = 'conversation.chat.markdown.fence',
       tool = 'tool.call.toolview'
     ctx.effect(() => {
@@ -942,7 +953,18 @@ export const plugin = {
         {
           name: left,
           id: 'dsh-visual-response/mode',
-          inject: (session) => ({ session }),
+          inject(session) {
+            // Share the native picker's read-only store. It also knows the
+            // staged selection before a new chat has a preset projection.
+            const picker = ctx.slots
+              .entries?.(left)
+              .find(
+                (entry) =>
+                  entry.options.id === 'agent-preset' && entry.locale === 'settings.agentPreset',
+              )
+            const agentPresetSeat = picker?.inject?.(session)?.hooks?.agentPresetSeat
+            return { session, ...(agentPresetSeat && { hooks: { agentPresetSeat } }) }
+          },
         },
         Modes,
       ),

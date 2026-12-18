@@ -191,6 +191,18 @@ export function sceneFor(text, previous, image = false) {
         : '',
     plain,
     ...language,
+    // Choose the example format only. Never infer permission to call a tool.
+    toolExample:
+      !/(?:不要|不用|不必|无需|禁止|别|do not|don['’]t|without|never|avoid).{0,18}\bvisualize\b/i.test(
+        q,
+      ) &&
+      /(?:调用|使用|通过|用|\b(?:call|use|invoke|with))\s*[`“"']?(?:tools\.)?visualize\b|\bvisualize\b[`”"']?\s*(?:工具|tool)/i.test(
+        q,
+      ),
+    mathDetail:
+      /局部|放大|草图|细节|差异|极限|趋近|振荡|震荡|重叠|渐近|zoom|inset|sketch|oscillat|asymptot|limit|overlap/i.test(
+        q,
+      ),
     noMathDetail:
       /(?:无需|不要|别|不用|不需要|禁止).{0,5}(?:草图|局部放大|附图)|(?:仅|只)(?:要|看|画)原图|\b(?:(?:no|without|skip|avoid|do not|don['’]t) (?:(?:show|include|add|a|any) ){0,2}(?:sketch(?:es)?|zoom|insets?|close[ -]?ups?)|original (?:plot|graph) only)\b/i.test(
         q,
@@ -273,7 +285,27 @@ function complements(scene, mode) {
   return hints
 }
 
-export function sceneText(scene, inline = false, learning = false, mode = 'auto') {
+function sliderExample(scene) {
+  const plot = { x: [-4, 4], curves: [{ name: 'y', expr: 'b*x' }] }
+  const prefix = scene.toolExample
+    ? scene.english
+      ? 'For an explicit visualize call, adapt these arguments. The built-in slider needs no JS or SVG: '
+      : '明确调用 visualize 时按此格式传参，按题意替换。内置滑块会自动重绘，无需编写 JS 或 SVG。'
+    : scene.english
+      ? 'Inline slider example, adapt to the question: '
+      : '交互图内联格式示例，按题意替换参数和范围。'
+  return (
+    prefix +
+    JSON.stringify({
+      title: 'y = b·x',
+      type: 'function',
+      controls: [{ key: 'b', label: 'b', min: -3, max: 3, step: 0.1, value: 1 }],
+      content: scene.toolExample ? JSON.stringify(plot) : plot,
+    })
+  )
+}
+
+export function sceneText(scene, inline = false, learning = false, mode = 'auto', compact = false) {
   const h = hintsFor(scene)
   if (!scene || scene.plain || mode === 'off') return ''
   const { keys } = scene
@@ -286,7 +318,11 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
   }
   if (!scene.noMathDetail && keys.some((k) => ['algebra', 'chord', 'incline'].includes(k)))
     hints.push(h.geometry)
-  if (!scene.noMathDetail && (keys.includes('curve') || keys.includes('calculus'))) hints.push(h.zoom)
+  if (
+    !scene.noMathDetail &&
+    (keys.includes('calculus') || (keys.includes('curve') && (!compact || scene.mathDetail)))
+  )
+    hints.push(h.zoom)
   if (
     keys.some((k) =>
       ['plan', 'decision', 'budget', 'table', 'board', 'calendar', 'gantt'].includes(k),
@@ -318,7 +354,9 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
   }
   if (keys.includes('system')) hints.push(h.events)
   if (inline && keys.includes('curve')) hints.push(scene.english ? exampleEN : functionExample)
-  if (keys.includes('curve') && !scene.fixed) hints.push(h.slider)
+  if (keys.includes('curve') && !scene.fixed) {
+    hints.push(compact ? sliderExample(scene) : h.slider)
+  }
   if (
     keys.some((k) =>
       ['calculus', 'algebra', 'chord', 'incline', 'plan', 'decision', 'budget'].includes(k),

@@ -180,7 +180,7 @@ page.on('request', (req) => {
 })
 const picker = page
   .locator('button[aria-haspopup=menu]:enabled')
-  .filter({ hasText: /标准模式|可视化对话|可视化学习/ })
+  .filter({ hasText: /标准模式|可视化对话|可视化学习|PTC 模式|极简模式/ })
   .first()
 const box = page.locator('[data-composer-input]').first()
 const {
@@ -281,6 +281,56 @@ async function disableVisuals() {
   await page.locator('.vr-mode').filter({ hasText: '关闭' }).first().waitFor()
 }
 
+async function verifyRoutes(mode) {
+  await choose(mode)
+  const program = mode === 'PTC 模式'
+  for (const [visual, depth] of [
+    ['图文并茂', '适中'],
+    ['关闭', '简短'],
+    ['简洁', '详尽'],
+    ['关闭', '自动'],
+    ['自动', '自动'],
+    ['跟随全局', '跟随全局'],
+  ]) {
+    await openPreferences()
+    assert.doesNotMatch(await preferences.innerText(), /暂时无法确认|本会话工具|自适应讲解/)
+    await saveOption(preferences, visual)
+    await saveOption(await openPreferences('回答详尽度'), depth)
+    const start = requests.length
+    const prompt = '画一张函数图，让我用滑块改变直线的斜率。' + start
+    const answer = '验证完成' + start
+    pending = { prompt, answer, title: mode }
+    await box.fill(prompt)
+    await box.press('Enter')
+    await page.getByText(answer, { exact: true }).first().waitFor()
+    assert.equal(requests.length, start + 1)
+    const { names, instructions, recent } = requests.at(-1)
+    const off = visual === '关闭'
+    if (program) assert.deepEqual(names, ['run_code'])
+    else assert.equal(names.includes('visualize'), !off)
+    // Prior turns remain in the request. Check the newest setting and
+    // current component snapshot separately from the durable history.
+    const latest = (re) => instructions.match(re)?.at(-1)
+    if (off) {
+      assert.match(instructions, /当前会话已关闭可视化回答/)
+      assert.doesNotMatch(recent, /曲线用 function/)
+    } else {
+      assert.match(instructions, /曲线用 function/)
+      assert.match(instructions, /交互图内联格式示例/)
+      if (program) assert.match(instructions, /inspect\(await tools\.visualize/)
+      assert.equal(
+        latest(/当前会话选择「[^」]+」/g),
+        '当前会话选择「' + (visual === '跟随全局' ? '自动' : visual) + '」',
+      )
+    }
+    assert.equal(
+      latest(/回答详尽度「[^」]+」/g),
+      '回答详尽度「' + (depth === '跟随全局' ? '自动' : depth) + '」',
+    )
+    console.log('PASS request', mode, visual, depth)
+  }
+}
+
 try {
   await page.goto(url)
   await page
@@ -288,6 +338,8 @@ try {
     .first()
     .click({ timeout: 3000 })
     .catch(() => {})
+  await verifyRoutes('PTC 模式')
+  await verifyRoutes('极简模式')
   await choose(chat)
   await send(chat, budget)
   await shot('chat')
@@ -654,6 +706,14 @@ try {
     const settings = other.getByRole('button', { name: 'Agent presets', exact: true })
     await settings.first().waitFor()
     assert.equal(await settings.count(), 1)
+    await other.getByRole('button', { name: 'Visual preferences', exact: true }).click()
+    const defaults = other.locator('.vr-defaults')
+    await defaults.getByRole('heading', { name: 'Global defaults' }).waitFor()
+    await defaults.getByRole('button', { name: /^Answer detail/ }).click()
+    await menu.getByText('Detailed', { exact: true }).waitFor()
+    await other.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+    await defaults.getByRole('button', { name: /^Visuals/ }).waitFor()
     await settings.click()
     await other
       .getByRole('button', { name: /Visual Chat/ })

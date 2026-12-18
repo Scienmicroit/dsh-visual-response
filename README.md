@@ -12,7 +12,7 @@
 
 ```sh
 dsh plugin --profile desktop add dsh-visual-response
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.0.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.1.tgz
 ```
 
 ## 使用
@@ -30,6 +30,10 @@ dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.0.tgz
 回答和配图默认跟随提问语言，也可以分别指定，例如「用中文讲解插入排序，图表用英文」。切换界面语言不会翻译历史回答和图中文字。已标记语言的图卡保留原讲解语言，未标记的内置讲解跟随界面。
 
 点击输入区的折线图按钮调整「当前会话」或「全局默认」，设置从下次请求生效。
+
+插件会根据当前模式的工具权限和提示词配置判断是否显示按钮。切换到不支持配图的模式时，按钮自动隐藏，历史图卡和已保存的偏好保留。手动关闭配图后仍可用原按钮重新开启。也可以随时在 DSH 的「设置 → 可视化偏好」调整全局默认值。遇到无法识别的自定义模式时，菜单会提示尚未确认支持情况。
+
+PTC 模式和极简模式都支持配图偏好与回答详尽度。普通图表可以直接嵌入回答。需要调用工具时，PTC 通过 `run_code` 调用 `tools.visualize`，极简模式直接调用 `visualize`。偏好不会改变 DSH 的工具权限。
 
 - **配图偏好**可选自动、图文并茂、简洁或关闭。模型按问题选择静态图、交互图或两者组合，可拆成多张图卡。
 - **回答详尽度**控制正文长短，独立于推理强度。推理强度由 DSH 原生模型菜单管理。
