@@ -10,7 +10,7 @@
 
 ```sh
 dsh plugin --profile desktop add dsh-visual-response
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.1.0.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.1.1.tgz
 ```
 
 ## 使用

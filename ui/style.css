@@ -3,7 +3,7 @@
   width: 100%;
   max-width: var(--vr-measured-width, none);
   min-width: 0;
-  margin: 14px 0;
+  margin: 14px auto;
   container-type: inline-size;
   text-align: left;
   white-space: normal;
@@ -488,7 +488,7 @@ strong[data-vr-step]::after {
 /* Keep simple read-only figures in the text flow. The slot is also the
    motion anchor, so expanding a figure never resizes its source. */
 .vr-slot[data-figure] {
-  margin: 8px 0 12px;
+  margin-block: 8px 12px;
 }
 .vr-card .vr-follow {
   display: flex;

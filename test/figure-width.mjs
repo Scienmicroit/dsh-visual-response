@@ -6,6 +6,14 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
   const desktop = { width: 896, height: 900 }
   const narrow = { width: 380, height: 680 }
   const width = () => frame.locator('#root').evaluate(() => innerWidth)
+  const checkCentered = async () => {
+    const [left, right] = await card.evaluate((el) => {
+      const column = el.closest('main').getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      return [box.left - column.left, column.right - box.right]
+    })
+    assert(left >= -1 && Math.abs(left - right) <= 1, `Card margins: ${left}px / ${right}px`)
+  }
   // Changing the exercise sends a width request, then another height
   // message after the host applies that width. Wait for both, with a bound.
   const arraySize = async (target, greater) => {
@@ -23,6 +31,7 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
       { target, greater },
     )
     await naturalHeight()
+    await checkCentered()
   }
   const show = async (title, type, content, extra = {}) => {
     await stream(JSON.stringify({ type, title, content, ...extra }), false)
@@ -30,6 +39,7 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     await frame.locator('#root > *').first().waitFor()
     await page.locator('.vr-loading').waitFor({ state: 'hidden' })
     await naturalHeight()
+    await checkCentered()
     return width()
   }
   const checkRows = async () => {
@@ -74,6 +84,25 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     assert.equal(events.at(-1), 'ready')
     assert(events.includes('size') && events.includes('width'), events.join(', '))
     assert(await frame.locator('#root').evaluate(() => innerHeight > 376))
+    for (const chart of [
+      { kind: 'bar', labels: ['甲', '乙'], series: [{ name: '订单数', data: [0, 0] }] },
+      {
+        kind: 'scatter',
+        series: [
+          {
+            name: '通勤',
+            data: [
+              [42, 52],
+              [55, 72],
+              [61, 44],
+            ],
+          },
+        ],
+      },
+    ]) {
+      const w = await show(chart.kind, 'chart', chart, { static: true })
+      assert(w < 600)
+    }
     const seq = await show(
       '连接时序',
       'diagram',
@@ -93,12 +122,15 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     await button('退出全屏').click()
     await page.locator('.vr-card:not([data-modal])').waitFor()
     await naturalHeight()
+    await checkCentered()
     assert.equal(await width(), seq)
     await page.setViewportSize(narrow)
     await naturalHeight()
+    await checkCentered()
     assert((await width()) < seq)
     await page.setViewportSize(desktop)
     await naturalHeight()
+    await checkCentered()
     assert.equal(await width(), seq)
 
     assert((await show('短公式', 'formula', 'a^2+b^2=c^2')) < 480)
