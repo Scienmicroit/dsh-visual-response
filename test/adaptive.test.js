@@ -87,7 +87,7 @@ test('adapts to follow-ups and distinct answers without copying text into contex
   assert.match(ask('还是没明白'), /换例拆解/)
   assert.match(ask('深入一点，严格推导'), /深入拓展/)
   assert.equal((await grade(false)).status, 204)
-  assert.match(ask('这一步为什么要这样做？'), /辨析错因.*信号量第2步/)
+  assert.match(ask('这一步为什么要这样做？'), /辨析错因.*信号量第2次操作/)
   assert.doesNotMatch(ask('为什么？', 'b'), /信号量/)
   assert.equal((await grade(false, 2)).status, 204)
   assert.match(ask('请接着讲'), /换例拆解/)
@@ -180,7 +180,7 @@ test('DSH context consumes accepted user input only, keeps tool steps and skips 
 test('changing subjects drops previous errors, follow-ups get the matching reading strategy', async () => {
   const { ask, grade } = await fixture()
   await grade(false)
-  assert.match(ask('信号量为什么要减一？'), /信号量第2步/)
+  assert.match(ask('信号量为什么要减一？'), /信号量第2次操作/)
   assert.doesNotMatch(ask('E-R 图中这一步为什么要这样画？'), /信号量/)
   assert.match(ask('还是没看懂'), /逐一读基数/)
   assert.equal(ask('盒图里的循环条件写在哪里？'), '')

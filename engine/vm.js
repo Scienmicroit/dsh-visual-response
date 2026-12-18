@@ -1,8 +1,9 @@
 // Only primitives cross the VM boundary. No browser functions are installed.
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
 import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core'
+import { ExpressionError } from '../math.js'
 const ready = newQuickJSWASMModuleFromVariant(variant)
-export async function evaluate(code) {
+export async function evaluate(code, { expression = false } = {}) {
   const engine = await ready
   const vm = engine.newContext()
   try {
@@ -13,11 +14,9 @@ export async function evaluate(code) {
     const result = vm.evalCode(code)
     if (result.error) {
       result.error.dispose()
-      throw Error(
-        performance.now() >= deadline
-          ? '计算超时，请简化循环或降低采样量。'
-          : '脚本运行失败，请检查表达式、变量名和返回值。',
-      )
+      if (performance.now() >= deadline) throw Error('计算超时，请简化循环或降低采样量。')
+      if (expression) throw new ExpressionError('请检查括号、运算符和变量名，乘法请显式写 *。')
+      throw Error('脚本运行失败，请检查表达式、变量名和返回值。')
     }
     try {
       if (vm.typeof(result.value) !== 'string') throw Error('请返回 HTML 或 SVG 字符串。')

@@ -10,6 +10,7 @@ export async function render({ root, dark, spec, state, view, changed }) {
         'JSON.stringify(Array.from({length:4225},(_,i)=>{const x=i%65/6.4-5,y=5-Math.floor(i/65)/6.4;return (' +
         spec.content +
         ')}))',
+      { expression: true },
     ),
   )
   if (

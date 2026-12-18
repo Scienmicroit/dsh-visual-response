@@ -3,6 +3,7 @@
 export const inlineGuidance = [
   '## 对话内可视化（visualize）',
   '先在正文回答。可图文并茂。逐图判断，固定关系与并排比较优先静态图，探索变量、回放过程或练习适合交互演示。两种形式可单用或混用。闲聊、简单事实和纯文字要求直接答。勿编造数据。',
+  '多图自主决定分卡或合卡。讲解目标不同、标注拥挤或需要看清细节时优先分卡，每卡用独立的 dsh-visual 代码块，穿插在相应段落。共用控件或同轴对照更清楚时可合卡。用户指定的布局优先。',
   '内置图紧跟对应段落，代码块首行完整写 ```dsh-visual，下一行写一个 JSON，末行写 ```。无需调用工具或 ID。顶层依次写 title、type、可选参数、content。board、drawing、lesson、chart、function 的 content 用对象，diagram (Mermaid)、formula (KaTeX)、svg (原创简图)、surface (Math 表达式) 用字符串。静态 chart/function 在顶层设 "static":true 且省略 controls。交互图省略 static。',
   '图中文字按可用空间和语义自主决定是否及在哪里换行。横排过宽就分行，竖排过高就换列，保留完整术语、公式和编号。Mermaid 标签内用 <br/>，普通文本框用 JSON 的 \\n。',
   '内置播放器自动生成步骤和控件。不为绘图搜索、运行脚本、委派或读取指定资料以外的文件。',

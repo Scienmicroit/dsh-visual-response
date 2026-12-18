@@ -1,13 +1,16 @@
 import { boardItems } from '../board.js'
 import { normalizeDrawing } from '../drawing.js'
 import { geography } from '../geography.js'
-import { compile, lessonControls } from '../math.js'
-import { linear, sorts, validOp } from '../lessons.js'
+import { compile, lessonControls, detailNote, sketchWarning, restoreDetail } from '../math.js'
+import { linear, sorts } from '../lessons.js'
+import { systems, checkSystem } from '../systems.js'
+import { progress as positionLabel, shownFrame } from '../timeline.js'
+import { systemFrames, systemState, systemSummary } from '../engine/systems.js'
 import { calendarSelection, scheduleData } from '../schedule.js'
 import { tableData, tableState, visibleRows } from '../table.js'
-import { chartRanges } from '../engine/range.js'
-import { steps } from '../engine/steps.js'
-import { graphTrace, linearSteps, treeTrace } from '../engine/traversal.js'
+import { chartRanges, pieNotice } from '../engine/range.js'
+import { sortRun, sortRows, sortStage, sortTotal, validSortInput } from '../engine/steps.js'
+import { graphTrace, linearSteps, treeTrace, structureState } from '../engine/traversal.js'
 
 const lines = (...parts) => parts.filter(Boolean).join('\n')
 const step = (i, n) => '第 ' + (i + 1) + ' / ' + n + ' 步'
@@ -92,7 +95,7 @@ function curve({ name, expr }, values) {
   }
 }
 
-function plot(type, p, { hidden = [], zoom }, values) {
+function plot(type, p, { hidden = [], zoom, visibleX }, values) {
   const shown = ({ name }) => !hidden.includes(name)
   if (
     !Array.isArray(zoom) ||
@@ -116,7 +119,13 @@ function plot(type, p, { hidden = [], zoom }, values) {
   if (p.kind === 'scatter') {
     const xs = series.flatMap((s) => s.data.map(([x]) => x))
     const [lo, hi] = chartRanges(p).x ?? [Math.min(...xs), Math.max(...xs)]
-    const [a, b] = (zoom ?? [0, 100]).map((n) => (n === 100 ? hi : lo + (n / 100) * (hi - lo)))
+    const [a, b] =
+      Array.isArray(visibleX) &&
+      visibleX.length === 2 &&
+      visibleX.every(Number.isFinite) &&
+      visibleX[0] <= visibleX[1]
+        ? visibleX
+        : (zoom ?? [0, 100]).map((n) => (n === 100 ? hi : lo + (n / 100) * (hi - lo)))
     const points = series.map((s) => {
       const shown = s.data.filter(([x]) => a <= x && x <= b)
       return shown.length && s.name + '  ' + shown.map(([x, y]) => '(' + x + ', ' + y + ')').join('、')
@@ -135,6 +144,7 @@ function plot(type, p, { hidden = [], zoom }, values) {
   return lines(
     unit,
     window,
+    p.kind === 'pie' && rows.length && pieNotice(p, hidden),
     rows.length ? table(['类别', ...series.map((s) => s.name)], rows) : '没有显示的数据',
   )
 }
@@ -187,21 +197,38 @@ function quiz(p, state) {
 }
 
 function lesson(spec, p, state, frame, fallback) {
+  if (spec.static) state = {}
   if (p.kind === 'matrix') return lines(...p.rows.map((row) => '[ ' + row.join('  ') + ' ]'))
   if (p.kind === 'ns') return blocks(p.blocks)
   if (p.kind === 'quiz' || p.kind === 'quizSet') return quiz(p, state)
+  if (systems.includes(p.kind)) {
+    // A failed preview can supply an incomplete scenario. Bound the workload
+    // before attempting to recover the transcript from the saved data.
+    checkSystem(
+      p,
+      () => {},
+      (ok, message) => {
+        if (!ok) throw Error(message)
+      },
+    )
+    const s = systemState(p, state)
+    const seq = systemFrames(p, s)
+    const i = shownFrame(spec, frame, seq.length)
+    return lines(positionLabel(p.kind, i, seq.length), systemSummary(p, s, seq[i]))
+  }
   if (p.kind === 'tree' || p.kind === 'graph') {
-    const order = state.order ?? p.order
-    const tree = p.kind === 'tree' && treeTrace(p.nodes, order ?? 'preorder')
+    const { order, start } = structureState(p, state)
+    const tree = p.kind === 'tree' && treeTrace(p.nodes, order)
     const nodes = tree ? tree.nodes.map((n) => n.value) : p.nodes
     const edges = tree ? tree.edges : p.edges
-    const visits = tree
-      ? tree.visits
-      : graphTrace(p, order ?? 'bfs', state.start ?? p.start ?? 0).map((v) => v.current)
-    const position = Math.min(frame, visits.length)
+    const visits = tree ? tree.visits : graphTrace(p, order, start).map((v) => v.current)
+    const position = shownFrame(spec, frame, visits.length + 1)
     const visited = visits.slice(0, position).map((i) => nodes[i])
     return lines(
-      step(position, visits.length + 1),
+      positionLabel(p.kind, position, visits.length + 1),
+      tree
+        ? { preorder: '前序', inorder: '中序', postorder: '后序', level: '层序' }[order] + '遍历'
+        : order.toUpperCase() + ' · 起点 ' + nodes[start],
       '节点 ' + nodes.join('、'),
       edges
         .map(([a, b]) => {
@@ -210,52 +237,61 @@ function lesson(spec, p, state, frame, fallback) {
         })
         .join('，'),
       visited.length ? '已访问 ' + visited.join(' → ') : '尚未访问',
+      position === visits.length &&
+        position < nodes.length &&
+        '另有 ' + (nodes.length - position) + ' 个不可达',
     )
   }
   // A failed initial frame may still have untrusted progress from local
   // storage. Keep the same limits as the player before generating steps.
-  let sequence
-  if (sorts.includes(p.kind)) {
+  let sequence, run
+  if (spec.static && (sorts.includes(p.kind) || p.kind === 'trace')) {
+    sequence = sortRows(spec, p) ?? p.steps
+  } else if (sorts.includes(p.kind)) {
     const a = state.numbers
-    const valid =
-      Array.isArray(a) &&
-      a.length > 0 &&
-      a.length <= 50 &&
-      a.every((n) => Number.isFinite(n) && Math.abs(n) <= 1e12) &&
-      (p.kind !== 'radix' || a.every(Number.isSafeInteger))
-    sequence = steps(p.kind, valid ? a : spec.numbers)
+    run = sortRun(p.kind, validSortInput(p.kind, a) ? a : spec.numbers)
+    sequence = run.frames
   } else if (linear.includes(p.kind)) {
-    const ops = state.ops
-    const valid = Array.isArray(ops) && ops.length <= 100 && ops.every((op) => validOp(p.kind, op))
-    sequence = linearSteps(p, valid ? ops : (p.ops ?? []))
+    sequence = linearSteps(p, structureState(p, state).ops)
   } else if (p.kind === 'trace') sequence = p.steps
   if (!sequence) return
-  function describe({ values, note, key, hole, op }, i) {
+  function describe({ values, note, key, hole, op, badge, executed }, i) {
     const text = p.names
       ? values.map((v, k) => p.names[k] + ' = ' + v).join('，')
       : '[' + values.join(', ') + ']'
     return lines(
-      step(i, sequence.length),
+      sortStage(p.kind, sequence, i),
+      badge ??
+        (spec.static ? '' : (positionLabel(p.kind, i, sequence.length) ?? step(i, sequence.length))),
       op,
       text,
       key != null && 'key = ' + key,
       hole != null && '待写下标 ' + hole,
       note,
+      executed < i && '已执行 ' + executed + ' 次，未执行 ' + (i - executed) + ' 次。',
     )
+  }
+  if (spec.static && linear.includes(p.kind)) {
+    const last = shownFrame(spec, frame, sequence.length)
+    return lines(positionLabel(p.kind, last, sequence.length), describe(sequence[last], last))
   }
   if (spec.static || fallback) {
     if (!spec.static && sequence.length > 80) {
       const last = sequence.length - 1
       return lines(
         describe(sequence[0], 0),
-        '共 ' + sequence.length + ' 步，此处列出初始和最终状态。',
+        '共 ' + sequence.length + ' 个画面，此处列出初始和最终状态。',
         describe(sequence[last], last),
       )
     }
     return sequence.map(describe).join('\n\n')
   }
   const i = Math.min(frame, sequence.length - 1)
-  return lines(p.diagram && blocks(p.diagram.blocks), describe(sequence[i], i))
+  return lines(
+    p.diagram && blocks(p.diagram.blocks),
+    run?.count && sequence[i].phase !== 'complete' && sortTotal(run),
+    describe(sequence[i], i),
+  )
 }
 
 function flowText(content) {
@@ -342,12 +378,18 @@ export function figureText(spec, snapshot = {}, visible = '', fallback = false) 
   const state = snapshot?.state || {}
   const frame = Number.isInteger(snapshot?.frame) && snapshot.frame >= 0 ? snapshot.frame : 0
   let text,
+    detail,
     sliders = spec.controls || [],
     progress = total ? step(frame, total) : ''
   const value = (c) => (Number.isFinite(state[c.key]) ? state[c.key] : c.value)
   try {
     if (['board', 'chart', 'function', 'drawing', 'lesson'].includes(spec.type)) {
       const p = typeof spec.content === 'string' ? JSON.parse(spec.content) : spec.content
+      if (spec.type === 'function' || spec.type === 'lesson') {
+        const selected = !spec.static && restoreDetail(p, view.detail)
+        if (selected?.mode !== 'original' && !(visible && ['chord', 'incline'].includes(p.kind)))
+          detail = detailNote(selected ? { ...p.detail, ...selected } : p.detail)
+      }
       if (spec.type === 'board')
         text = boardItems(p)
           .filter((e) => e.item)
@@ -376,5 +418,13 @@ export function figureText(spec, snapshot = {}, visible = '', fallback = false) 
     // A partial or invalid spec may reach the text-only fallback.
   }
   const controls = sliders.map((c) => c.label + ' = ' + value(c))
-  return lines(spec.title, progress, controls.join('，'), text || visible, spec.description).trim()
+  const body = text || visible
+  return lines(
+    spec.title,
+    progress,
+    controls.join('，'),
+    body,
+    !body.includes(sketchWarning) && detail,
+    spec.description,
+  ).trim()
 }

@@ -1,3 +1,6 @@
+import { inspectMath } from './inspect-math.mjs'
+import { replay } from './replay.mjs'
+import { fullscreenMotion } from './motion.mjs'
 import { svgBounds } from './svg-bounds.mjs'
 import { reading, proportions } from './reading.mjs'
 import { schedule } from './schedule.mjs'
@@ -10,10 +13,13 @@ import { wrapping } from './wrapping.mjs'
 import { paletteTests } from './palette.mjs'
 import { coaching } from './coaching.mjs'
 import { textbook } from './textbook.mjs'
+import { nsLayout } from './ns-layout.mjs'
+import { figureWidths } from './figure-width.mjs'
 import { freeSvg } from './free-svg.mjs'
 import { software } from './software.mjs'
 import { systemLessons } from './systems.mjs'
 import { labs } from './labs.mjs'
+import { mathDetail } from './math-detail.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { build } from 'esbuild'
@@ -118,9 +124,11 @@ await page.route('**/*', async (route) => {
   return route.fulfill({ contentType: 'text/plain', body: await fs.readFile('dist/' + name + '.js') })
 })
 try {
+  await replay({ browser, base, bootstrap })
   await page.goto(base)
   await page.addScriptTag({ content: bootstrap })
   await page.addScriptTag({ path: 'client.js' })
+  await fullscreenMotion(page, figure)
   const card = page.locator('.vr-card')
   const frame = page.frameLocator('iframe')
   const show = async (i) => {
@@ -166,6 +174,15 @@ try {
     assert.doesNotMatch(await card.innerText(), /DSH Visual Response/)
   }
   const naturalHeight = async () => {
+    // A viewport or content change can send a width message and then a
+    // second height message after reflow. Do not sample the previous frame.
+    await frame.locator('#root').evaluate(async (root, maxWidth) => {
+      const footer = document.querySelector('body > .panel > footer')
+      for (let i = 0; i < 30; i++) {
+        await new Promise(requestAnimationFrame)
+        if (innerWidth <= maxWidth && innerHeight === root.scrollHeight + footer.offsetHeight) return
+      }
+    }, page.viewportSize().width)
     await checkFit()
     const result = await frame.locator('#root').evaluate((root) => {
       const footer = document.querySelector('body > .panel > footer')
@@ -298,6 +315,18 @@ try {
       assert(expanded > page.viewportSize().height)
       await change.click()
       assert.equal(await naturalHeight(), compact)
+      await button('全屏').click()
+      await button('退出全屏').waitFor()
+      // A frame locator can report a stable button while its parent is
+      // still translating. Click only after the shell is at the target.
+      await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      await change.click()
+      assert.equal(await frame.getByRole('slider').inputValue(), '1')
+      await button('退出全屏').click()
+      await button('全屏').waitFor()
+      assert.equal(await naturalHeight(), expanded)
+      await change.click()
+      assert.equal(await naturalHeight(), compact)
     }
     if (spec === insertion) {
       await checkHeader(true)
@@ -386,6 +415,49 @@ try {
       await offline.goto('file://' + path)
       await offline.frameLocator('iframe').locator('circle').waitFor({ timeout: 5000 })
       await offline.close()
+    }
+    if (spec === figure) {
+      // DSH updates the root inset when its native window enters or exits fullscreen.
+      const initial = page.viewportSize()
+      await page.setViewportSize({ width: 1280, height: 820 })
+      const setInset = (value) =>
+        page.evaluate(
+          (v) => document.documentElement.style.setProperty('--dsh-frame-overlay-top', v),
+          value,
+        )
+      await setInset('calc(48px + 20px)')
+      await button('全屏').click()
+      await button('退出全屏').waitFor()
+      await card.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
+      for (const [value, top] of [
+        ['68px', 68],
+        ['20px', 20],
+        ['', 16],
+      ]) {
+        await setInset(value)
+        assert.deepEqual(await card.boundingBox(), {
+          x: 16,
+          y: top,
+          width: 1248,
+          height: 820 - top - 16,
+        })
+        assert.equal(await card.evaluate((el) => getComputedStyle(el).webkitAppRegion), 'no-drag')
+        await checkFit()
+      }
+      await setInset('68px')
+      for (const action of await card.locator('.vr-actions button').all()) {
+        assert((await action.boundingBox()).y >= 68)
+        await action.click({ trial: true })
+      }
+      await button('查看源码').click()
+      await card.locator('.vr-source').waitFor()
+      await button('退出全屏').click()
+      await button('全屏').waitFor()
+      await button('查看源码').click()
+      await setInset('')
+      await page.setViewportSize(initial)
+      await naturalHeight()
+      console.log('PASS fullscreen controls clear DSH window chrome and restore inline layout')
     }
     if (spec.numbers) {
       await frame.getByLabel('初始数组').fill('9,3,6,1')
@@ -554,7 +626,7 @@ try {
   assert.equal(await frame.getByRole('slider', { name: '振幅' }).inputValue(), '1')
   for (const s of [figure, ...examples.filter((x) => !['interactive', 'function'].includes(x.type))]) {
     await stream(JSON.stringify(s), false)
-    await page.getByText(s.title, { exact: true }).waitFor()
+    await card.getByText(s.title, { exact: true }).waitFor()
     await page.locator('.vr-loading').waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.vr-alert').count(), 0)
     assert(await button('PNG').isEnabled())
@@ -640,6 +712,8 @@ try {
   await systemLessons({ page, frame, card, stream, button, naturalHeight })
   await software({ page, frame, card, stream, button, naturalHeight })
   await textbook({ page, frame, card, stream, button, naturalHeight })
+  await nsLayout({ page, frame, card, stream, button, naturalHeight })
+  await figureWidths({ page, frame, card, stream, button, naturalHeight })
   await coaching({ page, frame, card, stream, naturalHeight, button })
   await paletteTests({ page, frame, card, stream, naturalHeight, button })
   await board({ page, frame, stream, naturalHeight, card })
@@ -651,6 +725,8 @@ try {
   await wrapping({ page, frame, stream, naturalHeight, card })
   await freeSvg({ page, frame, card, stream, button, naturalHeight })
   await labs({ page, frame, card, stream, button, naturalHeight })
+  await mathDetail({ page, frame, card, stream, button, naturalHeight })
+  await inspectMath({ page, frame, card, stream, button, naturalHeight })
   // Reproduce a freshly mounted frame returning zero SVG metrics for two frames.
   await page.addInitScript(() => {
     if (window === window.parent) return

@@ -1,27 +1,10 @@
+import { frameFor, progress } from '../timeline.js'
+export { frameFor }
 // DSH exposes a fenced-block slot but no inline step/link slot. Enhance only
 // deliberate bold phrases in the prose following that block. Leave React's
 // text, anchors, selection and all other turns untouched.
 const pages = new WeakMap()
 const boundary = '[data-text-interaction-source], [data-chat-node-key]'
-const pattern = /^第\s*([1-9]\d{0,3})\s*(步|拍|次访问|次操作)\s*[·｜]\s*\S/u
-const clock = /^(?:时刻\s*|t\s*=\s*)(0|[1-9]\d{0,2})\s*[·｜]\s*\S/u
-export function frameFor(text, kind, cues) {
-  const label = text.trim()
-  const exact = cues?.find((c) => c.text === label)
-  if (exact) return exact.step - 1
-  const m = label.match(pattern)
-  if (m) {
-    if (m[2] === '步') return Number(m[1]) - 1
-    if (
-      (m[2] === '拍' && kind === 'pipeline') ||
-      (m[2] === '次访问' && ['paging', 'tree', 'graph'].includes(kind)) ||
-      (m[2] === '次操作' && ['pv', 'stack', 'queue', 'linked'].includes(kind))
-    )
-      return Number(m[1])
-  }
-  const t = kind === 'schedule' && label.match(clock)
-  return t ? Number(t[1]) : null
-}
 // The same frame number can tell a different story after editing the data.
 // Never let a caption silently point at the user's modified experiment.
 export function modifiedScene(spec, p, state) {
@@ -73,12 +56,16 @@ function register(root) {
       if (index === null || index < 0 || index >= owner.total) continue
       keep.add(node)
       const old = links.get(node)
-      if (old?.card === owner && old.index === index) continue
-      links.set(node, { card: owner, index })
+      if (old?.card === owner && old.index === index && old.total === owner.total) continue
+      links.set(node, { card: owner, index, total: owner.total })
       node.setAttribute('role', 'button')
       node.tabIndex = 0
       node.dataset.vrStep = String(index + 1)
-      node.title = '跳到「' + owner.title + '」第 ' + (index + 1) + ' 步'
+      node.title =
+        '跳到「' +
+        owner.title +
+        '」' +
+        (progress(owner.kind, index, owner.originalLength) || '播放第 ' + (index + 1) + ' 步')
       paint(node, owner, index)
     }
     for (const node of links.keys()) if (!keep.has(node)) remove(node)

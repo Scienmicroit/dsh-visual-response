@@ -127,6 +127,10 @@ try {
   await frame.getByLabel('餐饮金额').fill('400')
   assert.match(await frame.locator('.ev-live').innerText(), /结余\s*639.46/)
   await snapshot('budget')
+  for (const [name] of budget.items) await frame.getByLabel(name + '金额').fill('0')
+  assert.doesNotMatch(await frame.locator('.everyday').innerText(), /0\.0%|NaN|Infinity/)
+  await frame.getByLabel('交通金额').fill('1')
+  assert.match(await frame.locator('.everyday').innerText(), /100\.0%/)
   for (const content of [plan, choice, budget]) {
     await page.setViewportSize({ width: 310, height: 1000 })
     await open(content, undefined, true)

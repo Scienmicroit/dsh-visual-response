@@ -1,6 +1,8 @@
 import { linear, treeOrders, graphOrders, validOp } from '../lessons.js'
-import { linearSteps, treeTrace, graphTrace } from './traversal.js'
+import { linearSteps, treeTrace, graphTrace, structureState } from './traversal.js'
 import { el, box, drawing } from './view.js'
+import { textSpan } from './measure.js'
+import { shownFrame } from '../timeline.js'
 
 const names = {
   stack: '栈',
@@ -37,14 +39,11 @@ function input(name, value) {
 }
 export function structureControls(ctx, restored, controls) {
   const { state, lesson: p } = ctx
+  Object.assign(state, structureState(p, ctx.spec.static ? {} : restored))
+  if (ctx.spec.static) return
   const panel = box('tools')
   controls.append(panel)
   if (linear.includes(p.kind)) {
-    const ops = restored.ops
-    state.ops =
-      Array.isArray(ops) && ops.length <= 100 && ops.every((op) => validOp(p.kind, op))
-        ? ops
-        : p.ops || []
     const value = input('元素值', ''),
       index = input('下标', '0')
     function run(action) {
@@ -101,7 +100,6 @@ export function structureControls(ctx, restored, controls) {
     panel.append(el('small', '', '手动操作会从当前步继续，替换后续步骤。'))
   } else {
     const orders = p.kind === 'tree' ? treeOrders : graphOrders
-    state.order = orders.includes(restored.order) ? restored.order : p.order || orders[0]
     for (const order of orders) {
       const b = button(names[order], () => {
         state.order = order
@@ -116,10 +114,6 @@ export function structureControls(ctx, restored, controls) {
       const select = el('select', '')
       select.setAttribute('aria-label', '起点')
       p.nodes.forEach((v, i) => select.add(new Option(String(v), String(i))))
-      state.start =
-        Number.isInteger(restored.start) && p.nodes[restored.start] !== undefined
-          ? restored.start
-          : (p.start ?? 0)
       select.value = state.start
       select.onchange = () => {
         state.start = Number(select.value)
@@ -133,9 +127,16 @@ export function structureControls(ctx, restored, controls) {
 function linearView(ctx) {
   const { state, lesson: p } = ctx
   const seq = linearSteps(p, state.ops)
-  const { op, values, note, focus } = seq[Math.min(ctx.frame, seq.length - 1)]
+  const i = shownFrame(ctx.spec, ctx.frame, seq.length)
+  const { op, values, note, focus, executed } = seq[i]
+  const status = executed === i ? '' : '已执行 ' + executed + ' 次，未执行 ' + (i - executed) + ' 次。'
   const stack = p.kind === 'stack',
     linked = p.kind === 'linked'
+  // Keep the player stable while stepping through the sequence. Manual
+  // edits rebuild the sequence, so a longer queue can still use more space.
+  const rowWidth = ({ values }) =>
+    values.reduce((w, v) => w + Math.max(86, textSpan(v, 11) + 42) + (linked ? 18 : 0), linked ? 98 : 54)
+  ctx.preferredWidth = stack ? 480 : Math.max(500, ...seq.map(rowWidth))
   const row = box('rail ' + p.kind)
   for (const [i, v] of values.entries()) {
     const role = stack
@@ -164,10 +165,10 @@ function linearView(ctx) {
     box(
       'operation',
       el('strong', '', names[p.kind] + ' · ' + values.length + ' 个元素'),
-      el('code', '', op),
+      el('code', '', ctx.spec.static && i ? '第 ' + i + ' 次操作 · ' + op : op),
     ),
     row,
-    box('note', note),
+    box('note', note + status),
   )
   view.dataset.frames = seq.length
   ctx.summary =
@@ -179,7 +180,8 @@ function linearView(ctx) {
     ' [' +
     values.join(', ') +
     ']。' +
-    note
+    note +
+    status
   return view
 }
 function layout(p, order) {
@@ -236,13 +238,15 @@ function traversal(ctx) {
   const tree = p.kind === 'tree'
   const { nodes, edges, width, height, steps } = layout(p, order)
   const seq = tree ? steps : graphTrace(p, order, start)
-  const frame = Math.min(ctx.frame, seq.length)
+  const frame = shownFrame(ctx.spec, ctx.frame, seq.length + 1)
   const visited = seq.slice(0, frame)
   const ids = visited.map((s) => s.current)
   const current = visited.at(-1)?.current
   const label = (i) => nodes[i].value
   const { image, add } = drawing(width, height, names[order] + '遍历')
-  image.style.maxWidth = Math.min(width * 1.25, 760) + 'px'
+  const natural = Math.min(width * 1.25, 760)
+  image.style.maxWidth = natural + 'px'
+  ctx.preferredWidth = Math.max(500, natural + 36)
   const active = ([a, b]) =>
     visited.some(
       (s) => (s.from === a && s.current === b) || (!p.directed && s.from === b && s.current === a),
@@ -314,10 +318,14 @@ function traversal(ctx) {
   })
   const orderText = ids.map(label).join(' → ') || '尚未访问'
   const hint = tree ? rules[order] : '从 ' + label(start) + ' 出发，按结点列表顺序选择邻居'
-  let note = frame ? '访问 ' + label(current) + '。' : '点击下一步开始。'
-  if (!tree && frame)
+  let note = ctx.spec.static
+    ? '共访问 ' + ids.length + ' 个节点。'
+    : frame
+      ? '访问 ' + label(current) + '。'
+      : '点击下一步开始。'
+  if (!ctx.spec.static && !tree && frame)
     note +=
-      (order === 'bfs' ? '待访问队列' : '递归栈') +
+      (order === 'bfs' ? '待访问队列' : '访问时的递归栈') +
       ' [' +
       visited.at(-1).frontier.map(label).join(', ') +
       ']。'
@@ -334,7 +342,8 @@ function traversal(ctx) {
     box('note', note),
   )
   view.dataset.frames = seq.length + 1
-  ctx.summary = names[order] + '遍历。' + hint + '。已访问 ' + orderText + '。' + note
+  ctx.summary =
+    names[order] + '遍历。' + hint + '。' + (frame ? '已访问 ' : '') + orderText + '。' + note
   return view
 }
 export function structureView(ctx) {

@@ -200,8 +200,11 @@ export function softwareLayout(p, available, measure) {
     layout(g)
     const { width, height } = g.graph()
     const scale = Math.min(1, available / width)
-    // Favour readable labels, then a compact drawing at that scale.
-    const score = scale * 1000 - Math.max(0, height * scale - 380) * 0.34 - height * 0.04
+    // At a comparable text scale prefer a balanced diagram over a strip.
+    // A long vertical chain is just as costly as a horizontal one.
+    const strip = Math.max(0, width - 2.8 * height, height - 2.8 * width)
+    const score =
+      scale * 1000 - Math.max(0, height * scale - 380) * 0.34 - height * 0.04 - strip * scale * 0.2
     return { g, width, height, score, rankdir }
   }
   const vertical = edges.some((e) => e.type === 'inheritance' || e.type === 'realization') ? 'BT' : 'TB'

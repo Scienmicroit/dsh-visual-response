@@ -1,16 +1,56 @@
+import { sortNames, sorts } from '../lessons.js'
+
+export function validSortInput(kind, input) {
+  return (
+    sorts.includes(kind) &&
+    Array.isArray(input) &&
+    input.length > 0 &&
+    input.length <= 50 &&
+    input.every(
+      (x) => Number.isFinite(x) && Math.abs(x) <= 1e12 && (kind !== 'radix' || Number.isSafeInteger(x)),
+    )
+  )
+}
+
 // Keep actual memory snapshots. A move copies a value and leaves a duplicate
 // until the saved key is written into its destination.
-export function steps(kind, input) {
+export function sortRun(kind, input) {
+  if (!validSortInput(kind, input)) throw Error('Invalid sort input')
   const a = [...input],
-    result = []
+    frames = [],
+    stages = []
+  const run = { kind, unit: unit(kind), count: 0, stages, frames }
   const push = (note, code, focus, key, hole, peer) =>
-    result.push({ values: a.slice(), note, code, focus, key, hole, peer })
+    frames.push({ values: a.slice(), note, code, focus, key, hole, peer })
+
+  // Close a logical stage at the actual algorithm boundary. It owns a
+  // contiguous range of frames, including operations leaving values unchanged.
+  let from = 0
+  function close(phase, note, facts = {}) {
+    const to = frames.length - 1
+    if (from > to) throw Error('Empty sorting stage')
+    if (phase === 'pass') run.count++
+    const pass = run.count
+    for (let i = from; i <= to; i++) {
+      frames[i].phase = phase
+      frames[i].pass = pass
+    }
+    stages.push({ phase, pass, from, to, note, values: frames[to].values, ...facts })
+    from = to + 1
+  }
+  function start(...args) {
+    push(...args)
+    close('initial', a.length === 1 ? '已有序，0 ' + run.unit : '原始数组')
+  }
   function swap(i, j) {
     ;[a[i], a[j]] = [a[j], a[i]]
   }
+  if (a.length === 1) {
+    start('数组只有一个元素，已经有序。', '结束')
+    return run
+  }
   if (kind === 'insertion') {
-    if (a.length === 1) return [{ values: a, note: '数组只有一个元素，已经有序。', code: '结束' }]
-    push('第一个元素单独有序。从第二个元素开始，依次向左寻找插入位置。', 'i = 1', 0)
+    start('第一个元素单独有序。从第二个元素开始，依次向左寻找插入位置。', 'i = 1', 0)
     for (let i = 1; i < a.length; i++) {
       let j = i
       const key = a[i]
@@ -44,9 +84,10 @@ export function steps(kind, input) {
         j,
         key,
       )
+      close('pass', '插入 ' + key, { shifts: i - j, destination: j })
     }
   } else if (kind === 'selection') {
-    push('每轮从未排序区找到最小元素，放到这一轮的起点。', '选择排序')
+    start('每轮从未排序区找到最小元素，放到这一轮的起点。', '选择排序')
     for (let i = 0; i < a.length - 1; i++) {
       let min = i
       for (let j = i + 1; j < a.length; j++) {
@@ -70,9 +111,10 @@ export function steps(kind, input) {
       }
       swap(i, min)
       push('下标 ' + i + ' 已归位，前 ' + (i + 1) + ' 个元素已有序。', 'swap(' + i + ', ' + min + ')', i)
+      close('pass', '选出 ' + a[i], { comparisons: a.length - i - 1, swaps: Number(i !== min) })
     }
   } else if (kind === 'shell') {
-    push('按间隔分组，每组分别进行插入排序。间隔最终缩小为 1。', '希尔排序')
+    start('按间隔分组，每组分别进行插入排序。间隔最终缩小为 1。', '希尔排序')
     for (let gap = Math.floor(a.length / 2); gap; gap = Math.floor(gap / 2)) {
       for (let i = gap; i < a.length; i++) {
         let j = i
@@ -92,9 +134,13 @@ export function steps(kind, input) {
         a[j] = key
         push('将暂存值 ' + key + ' 写入下标 ' + j + '。', 'gap = ' + gap, j, key)
       }
+      close('pass', 'gap = ' + gap, { gap })
     }
   } else if (kind === 'quick') {
-    push('选区间最右端的元素作枢轴。左边收集不大于枢轴的元素，右边保留较大元素。', '快速排序 · 单向分区')
+    start(
+      '选区间最右端的元素作枢轴。左边收集不大于枢轴的元素，右边保留较大元素。',
+      '快速排序 · 单向分区',
+    )
     function partition(lo, hi) {
       if (lo >= hi) return
       const pivot = a[hi],
@@ -111,12 +157,13 @@ export function steps(kind, input) {
       }
       swap(i, hi)
       push('枢轴 ' + pivot + ' 归位到下标 ' + i + '，分治处理两侧。', title, i)
+      close('pass', title, { lo, hi, destination: i })
       partition(lo, i - 1)
       partition(i + 1, hi)
     }
     partition(0, a.length - 1)
   } else if (kind === 'merge') {
-    push('反复平分区间，直到每段只有一个元素，再两两归并。', '归并排序')
+    start('反复平分区间，直到每段只有一个元素，再两两归并。', '归并排序')
     function merge(lo, hi) {
       if (lo >= hi) return
       const mid = Math.floor((lo + hi) / 2)
@@ -150,10 +197,11 @@ export function steps(kind, input) {
         undefined,
         hi,
       )
+      close('pass', title, { lo, mid, hi })
     }
     merge(0, a.length - 1)
   } else if (kind === 'heap') {
-    push('从最后一个非叶结点向前调整为大根堆，再反复取出堆顶。', '堆排序')
+    start('从最后一个非叶结点向前调整为大根堆，再反复取出堆顶。', '堆排序')
     function sift(i, n) {
       while (2 * i + 1 < n) {
         let j = 2 * i + 1
@@ -168,6 +216,7 @@ export function steps(kind, input) {
       }
     }
     for (let i = Math.floor(a.length / 2) - 1; i >= 0; i--) sift(i, a.length)
+    close('build', '建成大根堆')
     for (let i = a.length - 1; i > 0; i--) {
       swap(0, i)
       push(
@@ -179,9 +228,10 @@ export function steps(kind, input) {
         0,
       )
       sift(0, i)
+      close('pass', '取出 ' + a[i], { heapSize: i })
     }
   } else if (kind === 'radix') {
-    push('从个位开始，按带符号的数位稳定分桶，再从 −9 到 9 依次收集。', '基数排序 · LSD')
+    start('从个位开始，按带符号的数位稳定分桶，再从 −9 到 9 依次收集。', '基数排序 · LSD')
     const max = Math.max(...a.map(Math.abs))
     for (let place = 1; place <= Math.max(1, max); place *= 10) {
       const buckets = Array.from({ length: 19 }, () => [])
@@ -193,22 +243,23 @@ export function steps(kind, input) {
           '位权 = ' + place,
           i,
         )
-        result.at(-1).place = place
+        frames.at(-1).place = place
       }
       a.splice(0, a.length, ...buckets.flat())
       push('按桶号从小到大收集，桶内保持进入顺序。', '位权 = ' + place)
+      close('pass', '位权 = ' + place, { place })
     }
   } else if (kind === 'bubble') {
-    push('从左到右比较相邻元素，每轮把最大值送到未排序区的末尾。', 'i = 0')
+    start('从左到右比较相邻元素，每轮把最大值送到未排序区的末尾。', 'i = 0')
     for (let end = a.length - 1; end > 0; end--) {
-      let changed = false
+      let swaps = 0
       for (let j = 0; j < end; j++) {
         const left = a[j],
           right = a[j + 1]
         if (left > right) {
           a[j] = right
           a[j + 1] = left
-          changed = true
+          swaps++
         }
         push(
           left +
@@ -219,9 +270,89 @@ export function steps(kind, input) {
           j + 1,
         )
       }
-      if (!changed) break
+      close('pass', '比较 ' + end + ' 对，' + (swaps ? '归位 ' + a[end] : '无交换，结束'), {
+        comparisons: end,
+        swaps,
+      })
+      if (!swaps) break
     }
   }
   push('排序完成，所有元素按从小到大的顺序排列。', '结束')
-  return result
+  close('complete', '排序完成')
+  return run
+}
+
+export function steps(kind, input) {
+  return sortRun(kind, input).frames
+}
+
+function unit(kind) {
+  if (kind === 'quick') return '次分区'
+  if (kind === 'merge') return '次归并'
+  if (kind === 'heap') return '次取顶'
+  return '趟'
+}
+
+export function sortStage(kind, sequence, index) {
+  const { phase, pass } = sequence[index]
+  if (!phase) return ''
+  if (phase === 'initial')
+    return sequence[index].values.length === 1 ? '初始已有序 · 0 ' + unit(kind) : '初始状态'
+  if (phase === 'build') return '建堆'
+  return (phase === 'complete' ? '共 ' : '第 ') + pass + ' ' + unit(kind)
+}
+
+export function sortTotal(run) {
+  return '共 ' + run.count + ' ' + run.unit
+}
+
+function overview(run) {
+  return run.stages
+    .filter((s) => s.phase !== 'complete')
+    .map(({ phase, from, values, note }) => ({
+      badge: phase === 'initial' ? '初始' : sortStage(run.kind, run.frames, from),
+      note,
+      values,
+    }))
+}
+
+export function sortOverview(kind, input) {
+  return overview(sortRun(kind, input))
+}
+
+// For older hand-authored traces, require one named algorithm and verify
+// every boundary, including repeated states. Never rewrite the original trace.
+export function verifiedSort(spec, p) {
+  if (spec.numbers && sorts.includes(p.kind)) return sortRun(p.kind, spec.numbers)
+  if (
+    !spec.static ||
+    p.kind !== 'trace' ||
+    p.names ||
+    p.lines ||
+    !/^(初始|原始|排序前)/.test(p.steps[0].note)
+  )
+    return
+  const matches = sorts.filter((k) => spec.title.includes(sortNames[k]))
+  if (matches.length !== 1) return
+  const input = p.steps[0].values
+  const kind = matches[0]
+  if (!validSortInput(kind, input)) return
+  const run = sortRun(kind, input)
+  const rows = overview(run)
+  if (
+    rows.length === p.steps.length &&
+    rows.every(
+      ({ values }, i) =>
+        values.length === p.steps[i].values.length && values.every((v, j) => v === p.steps[i].values[j]),
+    )
+  )
+    return run
+}
+
+export function sortRows(spec, p) {
+  const run = verifiedSort(spec, p)
+  if (!run) return
+  const rows = overview(run)
+  if (p.kind !== 'trace') return rows
+  return p.steps.map((row, i) => ({ ...row, badge: rows[i].badge }))
 }

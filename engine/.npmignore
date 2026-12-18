@@ -1,0 +1,5 @@
+# Host checks reuse the same simulations as the bundled players.
+*
+!steps.js
+!systems.js
+!traversal.js

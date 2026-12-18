@@ -64,7 +64,7 @@ for (const type of kinds) {
 }
 const client = await bundle({
   entryPoints: ['ui/client.jsx'],
-  external: ['react'],
+  external: ['react', '@deepseek-ai/dsh-client-ui-primitives/client'],
   loader: { '.html': 'text', '.css': 'text' },
   globalName: 'VR',
   jsx: 'transform',

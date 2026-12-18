@@ -1,16 +1,51 @@
 import { el, box, svg } from './view.js'
 
-// Size nested branches by leaf count, not by the number of siblings.
-function lanes(blocks) {
-  return Math.max(
-    1,
-    ...blocks.map((b) => {
-      if (typeof b === 'string' || b.call) return 1
-      if (b.if) return lanes(b.then) + lanes(b.else || [])
-      if (b.cases) return b.cases.reduce((sum, [, children]) => sum + lanes(children), 0)
-      return lanes(b.body)
-    }),
-  )
+// A width hint in CSS pixels. Respect authored line breaks; let very long
+// labels wrap instead of stretching all the other rows to fit one string.
+function labelWidth(text, padding = 28) {
+  const lines = text.split('\n').map((line) => line.replace(/[^\x00-\x7f]/gu, 'xx').length)
+  return Math.min(480, Math.max(...lines) * 8 + padding)
+}
+
+// Stacked statements share space. Only parallel arms and loop gutters add
+// width. Track the leaf count separately for the narrow-screen minimum.
+function measure(blocks = []) {
+  let width = 188
+  let lanes = 1
+  for (const b of blocks) {
+    if (typeof b === 'string' || b.call) {
+      width = Math.max(width, b.call ? labelWidth(b.call, 80) : labelWidth(b))
+    } else if (b.body) {
+      const body = measure(b.body)
+      width = Math.max(width, labelWidth(b.label ?? b.while ?? b.until ?? b.for, 100), body.width + 44)
+      lanes = Math.max(lanes, body.lanes)
+    } else {
+      const arms = branches(b)
+      width = Math.max(
+        width,
+        labelWidth(b.if ?? b.switch, 64),
+        arms.reduce((n, arm) => n + arm.width, 0),
+      )
+      lanes = Math.max(
+        lanes,
+        arms.reduce((n, arm) => n + arm.lanes, 0),
+      )
+    }
+  }
+  return { width, lanes }
+}
+
+function branches(b) {
+  if (b.if) return [measure(b.then), measure(b.else)]
+  return b.cases.map(([label, children]) => {
+    const arm = measure(children)
+    return { ...arm, width: Math.max(arm.width, labelWidth(label)) }
+  })
+}
+
+export function nsSize(blocks) {
+  const { width, lanes } = measure(blocks)
+  return { width: Math.max(368, width), minWidth: lanes * 46 }
 }
 function diagonals(left, right = left) {
   const lines = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': true })
@@ -45,8 +80,9 @@ export function nsView(p) {
         list.append(target)
       } else if (b.if) {
         const [t, f] = b.labels ?? p.labels ?? (book ? ['T', 'F'] : ['是', '否'])
-        const yes = { name: t, cls: 'yes', content: structure(b.then), size: lanes(b.then) }
-        const no = { name: f, cls: 'no', content: structure(b.else), size: lanes(b.else || []) }
+        const [yesArm, noArm] = branches(b)
+        const yes = { name: t, cls: 'yes', content: structure(b.then), size: yesArm.width }
+        const no = { name: f, cls: 'no', content: structure(b.else), size: noArm.width }
         const [left, right] =
           (b.trueSide ?? p.trueSide ?? (book ? 'right' : 'left')) === 'left' ? [yes, no] : [no, yes]
         const split = (100 * left.size) / (left.size + right.size)
@@ -61,7 +97,7 @@ export function nsView(p) {
         list.append(box('branch', target, halves))
       } else if (b.switch) {
         const columns = box('cases')
-        const widths = b.cases.map(([, items]) => lanes(items))
+        const widths = branches(b).map((arm) => arm.width)
         columns.style.gridTemplateColumns = widths.map((w) => 'minmax(0,' + w + 'fr)').join(' ')
         for (const [label, items] of b.cases)
           columns.append(box('case', box('case-title', label), structure(items)))
@@ -91,6 +127,8 @@ export function nsView(p) {
     return list
   }
   const view = box(book ? 'ns textbook' : 'ns', structure(p.blocks))
-  view.style.minWidth = lanes(p.blocks) * 46 + 'px'
+  const { width, minWidth } = nsSize(p.blocks)
+  view.style.minWidth = minWidth + 'px'
+  view.style.setProperty('--ns-width', width + 'px')
   return view
 }

@@ -32,16 +32,33 @@ export async function labs({ page, frame, card, stream, button, naturalHeight })
       { kind },
       { numbers: [3, 1, 4, 3, -1] },
     )
+    const stage = frame.locator('.sort-stage')
+    const total = frame.locator('.sort-total')
+    assert.equal(await stage.innerText(), '初始状态')
+    const originalTotal = await total.innerText()
     await next()
+    assert.match(await stage.innerText(), kind === 'heap' ? /^建堆$/ : /^第 1 /)
     if (kind === 'quick') {
       await next()
       await shot(kind)
     }
     await last()
+    assert.equal(await stage.innerText(), originalTotal)
+    assert.equal(await total.count(), 0)
     assert.deepEqual(await frame.locator('.cell b').allTextContents(), ['-1', '1', '3', '3', '4'])
     await frame.getByLabel('初始数组').fill('9, 0, 5')
     await frame.getByText('应用').click()
+    assert.equal(await stage.innerText(), '初始状态')
+    const totals = {
+      quick: '1 次分区',
+      merge: '2 次归并',
+      heap: '2 次取顶',
+      radix: '1 趟',
+      shell: '1 趟',
+    }
+    assert.equal(await total.innerText(), '共 ' + (totals[kind] ?? '2 趟'))
     await last()
+    assert.equal(await stage.innerText(), '共 ' + (totals[kind] ?? '2 趟'))
     assert.deepEqual(await frame.locator('.cell b').allTextContents(), ['0', '5', '9'])
   }
   for (const [kind, add, remove] of [
@@ -54,6 +71,7 @@ export async function labs({ page, frame, card, stream, button, naturalHeight })
     if (kind === 'linked') await frame.getByLabel('下标').fill('1')
     await frame.getByLabel('元素值').fill('C')
     await frame.getByText(add, { exact: true }).click()
+    assert.equal(await frame.locator('#counter').textContent(), '操作 1 / 1')
     await shot(kind)
     await frame.getByText(remove, { exact: true }).click()
     assert.deepEqual(
@@ -66,9 +84,11 @@ export async function labs({ page, frame, card, stream, button, naturalHeight })
     await frame.getByText(add, { exact: true }).click()
     assert.equal(await frame.locator('.unit').count(), 4)
     assert.equal(await seek.getAttribute('max'), '2')
+    assert.equal(await seek.getAttribute('aria-valuetext'), '操作 2 / 2')
   }
   const tree = { kind: 'tree', nodes: ['A', 'B', 'C', 'D', 'E', null, 'F'] }
   await show('二叉树 · 对比四种遍历顺序', tree)
+  assert.equal(await frame.locator('#counter').textContent(), '访问 0 / 6')
   await frame.getByText('中序', { exact: true }).click()
   await last()
   assert.equal(await frame.locator('.visit').textContent(), 'D → B → E → A → C → F')
@@ -92,6 +112,7 @@ export async function labs({ page, frame, card, stream, button, naturalHeight })
   await shot('graph')
   await frame.getByText('深度优先 DFS').click()
   await last()
+  assert.equal(await frame.locator('#counter').textContent(), '访问 5 / 5')
   assert.equal(await frame.locator('.visit').textContent(), 'A → B → D → E → C')
   await button('追问').click()
   assert.match(await page.getByLabel('追问内容').inputValue(), /A → B → D → E → C/)
@@ -212,8 +233,60 @@ export async function labs({ page, frame, card, stream, button, naturalHeight })
   await show('绝对值的尖点', { kind: 'derivative', expr: 'abs(x)', at: 0 }, { static: true })
   await frame.getByText('无法确认').waitFor()
   assert.equal(await frame.getByRole('slider').count(), 0)
+  const math = frame.locator('.math')
+  const hole = math.locator('circle[fill="var(--bg)"]')
+  const tangent = math.locator('line[stroke="var(--blue)"]')
+  const oscillation = { kind: 'limit', expr: 'cos(2*pi*1e-4/x)', at: 0, k: 5 }
+  await show('重合的十进取样', oscillation)
+  const note = math.locator('.note')
+  assert.match(await note.innerText(), /无法确认极限/)
+  assert.match(await note.innerText(), /约为 -1/)
+  assert.equal(await hole.count(), 0)
+  const curve = math.locator('svg path').first()
+  assert.equal(await curve.getAttribute('stroke-width'), '1.8')
+  assert.equal(await curve.getAttribute('vector-effect'), 'non-scaling-stroke')
+  assert(
+    await math.locator('svg text').evaluateAll((labels) =>
+      labels.every((label) => {
+        const r = label.getBBox()
+        return r.x >= 0 && r.x + r.width <= 620
+      }),
+    ),
+  )
+  const initialPath = await curve.getAttribute('d')
+  await frame.getByRole('slider').last().press('ArrowRight')
+  assert.notEqual(await curve.getAttribute('d'), initialPath)
+  assert.equal(await hole.count(), 0)
+  await button('追问').click()
+  assert.match(await page.getByLabel('追问内容').inputValue(), /无法确认极限/)
+  await button('关闭').click()
+  await show('稳定空心点', { kind: 'limit', expr: 'sin(x)/x', at: 0, k: 5 }, { static: true })
+  assert.equal(await hole.count(), 1)
+  assert.match(await note.innerText(), /有限取样不能证明/)
+  for (const [expr, warning] of [
+    ['abs(x)*cos(500000*pi*x)', /差商/],
+    ['1e12+x', /精度/],
+  ]) {
+    await show('可疑切线 ' + expr, { kind: 'derivative', expr, at: 0, h: 1 }, { static: true })
+    assert.equal(await tangent.count(), 0)
+    assert.equal(await math.locator('line[stroke="var(--amber)"]').count(), 1)
+    assert.match(await note.innerText(), warning)
+    assert.match(await math.locator('.results').innerText(), /无法确认/)
+  }
+  await show('水平切线', { kind: 'derivative', expr: 'x^2', at: 0, h: 0 }, { static: true })
+  assert.equal(await tangent.count(), 1)
+  assert.equal(await tangent.getAttribute('stroke-width'), '1.5')
+  assert.match(await note.innerText(), /有限取样不能证明可导/)
+  console.log('PASS oscillatory limit, marker, dynamic zoom, follow-up and derivative uncertainty')
   const viewport = page.viewportSize()
   await page.setViewportSize({ width: 375, height: 770 })
+  await show('窄屏正弦演示', { kind: 'sine', a: 2, w: 1 })
+  const wave = frame.locator('.wave svg path[stroke="var(--accent)"]')
+  assert.equal(await wave.getAttribute('stroke-width'), '1.8')
+  assert.equal(await wave.getAttribute('vector-effect'), 'non-scaling-stroke')
+  await show('窄屏极限', oscillation)
+  assert.equal(await curve.getAttribute('stroke-width'), '1.8')
+  assert.equal(await hole.count(), 0)
   for (const [title, p] of examples) await show(title, p)
   await shot('narrow')
   await page.setViewportSize(viewport)

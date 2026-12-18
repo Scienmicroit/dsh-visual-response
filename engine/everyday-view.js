@@ -78,13 +78,12 @@ function plan(ctx) {
       )
     let j = 0
     ctx.summary =
-      '计划进度 ' +
-      n +
-      '/' +
-      done.length +
-      '。' +
+      (fixed ? '行动计划，共 ' + done.length + ' 项。' : '计划进度 ' + n + '/' + done.length + '。') +
       p.stages
-        .map((s) => s.name + ' ' + s.tasks.map((t) => (done[j++] ? '✓ ' : '□ ') + t).join('、'))
+        .map(
+          (s) =>
+            s.name + ' ' + s.tasks.map((t) => (fixed ? t : (done[j++] ? '✓ ' : '□ ') + t)).join('、'),
+        )
         .join('。')
   }
   update()
@@ -225,7 +224,7 @@ function budget(ctx) {
     )
     for (let i = 1; i < amounts.length; i++) {
       const part = spent ? amounts[i] / spent : 0
-      shares[i].textContent = (part * 100).toFixed(1) + '%'
+      shares[i].textContent = spent ? (part * 100).toFixed(1) + '%' : '—'
       segments.children[i - 1].style.width = part * 100 + '%'
     }
     ctx.summary =

@@ -1,8 +1,52 @@
 import { createTool } from '../index.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseInline, inlineSpec, draftSpec } from '../ui/inline.js'
+import { parseInline, inlineSpec, draftSpec, savedPlot } from '../ui/inline.js'
+import { evaluate, variables } from '../engine/vm.js'
 import { examples, tangent } from './examples.js'
+test('recover complete diagram wrappers and preserve unambiguous direction on static traversal', () => {
+  const title = '从 A 出发的有向图 BFS'
+  const graph = { kind: 'graph', nodes: ['A', 'B'], edges: [[0, 1]] }
+  const load = (content, label = title) =>
+    inlineSpec({ type: 'lesson', title: label, static: true, content })
+  const directed = (...args) => JSON.parse(load(...args).content).directed
+  assert.equal(directed(graph), true)
+  assert.equal(directed({ ...graph, directed: false }), false)
+  assert.equal(directed(graph, '有向图与无向图对比'), undefined)
+  assert.equal(directed(graph, '从 A 出发'), undefined)
+  const nested = { kind: 'diagram', content: 'flowchart LR\nA --> B' }
+  assert.equal(load(nested).type, 'diagram')
+  assert.throws(() => load({ ...nested, code: 'secret' }))
+  assert.throws(() => load({ ...nested, content: 'flowchart LR\nclick A "https://bad.example"' }))
+})
+
+test('repeated built-in subtypes can be normalized without trusting unknown or conflicting input', () => {
+  for (const [type, data] of [
+    ['lesson', { kind: 'paging', slots: 1, refs: [0, 0, 1, 0], policy: 'fifo' }],
+    ['lesson', { kind: 'pipeline', instructions: ['LW R1, 0(R2)', 'ADD R3, R1, R4'], forwarding: true }],
+    ['lesson', { kind: 'tree', nodes: ['A', null, 'B'] }],
+    ['lesson', { kind: 'queue', ops: [['dequeue']] }],
+    ['chart', { kind: 'pie', labels: ['甲', '乙'], series: [{ name: '订单', data: [0, 0] }] }],
+  ])
+    for (const content of [data, JSON.stringify(data)]) {
+      const input = { type: data.kind, title: '示例', content }
+      const expected = inlineSpec({ ...input, type })
+      assert.deepEqual(parseInline(JSON.stringify(input)), expected)
+      assert.deepEqual(inlineSpec(input), expected)
+      assert.equal(input.type, data.kind)
+      assert.throws(() => inlineSpec({ ...input, previous: 'a'.repeat(32) }))
+    }
+  for (const [type, content] of [
+    ['paging', { kind: 'pipeline', instructions: ['I1'] }],
+    ['interactive', { kind: 'interactive' }],
+    ['unknown', { kind: 'unknown' }],
+    ['paging', { kind: 'paging', slots: 0, refs: [0] }],
+    ['queue', { kind: 'queue', ops: [['pop']] }],
+    ['pipeline', { kind: 'pipeline', instructions: ['I1'], code: 'untrusted()' }],
+    ['scatter', { kind: 'scatter', series: [{ name: '数据', data: [0, 1] }] }],
+  ])
+    assert.throws(() => inlineSpec({ type, content, title: '示例' }))
+})
 
 test('inline quiz keeps the explanation without guessing how to map incomplete feedback', () => {
   const quiz = {
@@ -63,6 +107,76 @@ test('inline specs never load arbitrary engines, programs or revisions', () => {
     )
   }
   assert.throws(() => parseInline(' '.repeat(80001)))
+})
+
+test('temperature curves accept math calls without mutating labels or the original response', async () => {
+  const name = 'p = exp(−Δ/T)'
+  const controls = [{ key: 'T', label: '温度 T', min: 0.2, max: 5, step: 0.1, value: 1 }]
+  const data = { x: [0, 6], curves: [{ name, expr: 'exp(-x/T)' }] }
+  const input = { type: 'function', title: '接受概率', content: data, controls }
+  const saved = { ...input, content: JSON.stringify(data) }
+  const expected = { name, expr: 'Math.exp(-x/T)' }
+  for (const spec of [inlineSpec(input), parseInline(JSON.stringify(saved)), savedPlot(saved)]) {
+    assert.deepEqual(JSON.parse(spec.content).curves, [expected])
+    assert.deepEqual(spec.controls, controls)
+  }
+  assert.equal(data.curves[0].expr, 'exp(-x/T)')
+  const expr = JSON.parse(inlineSpec(input).content).curves[0].expr
+  const value = await evaluate(variables({ T: 2 }) + 'const x=2;JSON.stringify(' + expr + ')')
+  assert.ok(Math.abs(Number(value) - Math.exp(-1)) < 1e-12)
+})
+
+test('oscillation cards accept standalone pi without changing identifiers or allowing property access', async () => {
+  const curve = (expr, controls) =>
+    JSON.parse(
+      inlineSpec({
+        type: 'function',
+        title: '振荡',
+        controls,
+        content: { curves: [{ name: 'pi', expr }] },
+      }).content,
+    ).curves[0]
+  for (const name of ['pi', 'PI', 'π', 'Math.PI']) {
+    const f = curve('cos(2*' + name + '*0.0001/x)')
+    assert.deepEqual(f, { name: 'pi', expr: 'Math.cos(2*Math.PI*0.0001/x)' })
+    const value = await evaluate('const x=0.0002;JSON.stringify(' + f.expr + ')')
+    assert(Math.abs(Number(value) + 1) < 1e-12)
+  }
+  const slider = [{ key: 'pi', label: '系数', min: 0, max: 1, step: 0.1, value: 1 }]
+  assert.equal(curve('pi*x+π', slider).expr, 'pi*x+Math.PI')
+  for (const expr of ['pi(x)', 'pi.constructor', 'π.toString()', 'pie', '2π', 'pi x', 'Math.pi'])
+    assert.throws(() => curve(expr))
+})
+
+test('math aliases are limited to named calls and declared variables retain precedence', () => {
+  const surface = (content, controls) =>
+    inlineSpec({ type: 'surface', title: '曲面', content, controls })
+  assert.equal(
+    surface('exp(−x) + ln (sqrt(x*x+y*y))').content,
+    'Math.exp(-x) + Math.log (Math.sqrt(x*x+y*y))',
+  )
+  assert.equal(
+    surface('sin(x)*cos(y) + log(1e-4) + Math.pow(x,2)').content,
+    'Math.sin(x)*Math.cos(y) + Math.log(1e-4) + Math.pow(x,2)',
+  )
+  const slider = [{ key: 'exp', label: '系数', min: 0, max: 1, step: 0.1, value: 1 }]
+  assert.equal(surface('exp*Math.exp(x)', slider).content, 'exp*Math.exp(x)')
+  for (const expr of [
+    'exp',
+    'exp(x/T)',
+    'exp.call(x)',
+    'random()',
+    'sin(x);x',
+    'obj.exp(x)',
+    'exp(−−x)',
+    'exp(x)/*comment*/',
+    'exp(x)+'.repeat(120) + 'x',
+  ]) {
+    assert.throws(() => surface(expr))
+  }
+  const custom = { type: 'surface', title: '工具', content: 'x < 0 ? 0 : x' }
+  assert.equal(savedPlot(custom), custom)
+  assert.throws(() => inlineSpec(custom))
 })
 
 test('streaming preview never fills in partial data or executes program text', () => {

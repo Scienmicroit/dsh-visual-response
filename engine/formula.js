@@ -1,6 +1,7 @@
 import katex from 'katex'
 export { png } from './snapshot.js'
-export function render({ root, spec }) {
+export async function render(ctx) {
+  const { root, spec } = ctx
   katex.render(spec.content, root, {
     displayMode: true,
     trust: false,
@@ -8,4 +9,8 @@ export function render({ root, spec }) {
     maxSize: 20,
     throwOnError: true,
   })
+  const formula = root.querySelector('.katex-display')
+  formula.style.justifySelf = 'center'
+  await document.fonts.ready
+  ctx.preferredWidth = formula.scrollWidth + 56
 }

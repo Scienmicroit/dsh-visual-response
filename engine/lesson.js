@@ -4,13 +4,14 @@ import { everydayView } from './everyday-view.js'
 import { softwareKinds } from '../software.js'
 import { softwareView, watchSoftware } from './software-view.js'
 import { setupPractice, setupQuiz, quiz } from './practice.js'
-import { steps } from './steps.js'
+import { sortRun, sortRows, sortStage, sortTotal } from './steps.js'
 import css from './lesson.css'
 export { png } from './snapshot.js'
 
 import { el, box } from './view.js'
 import { nsView } from './ns.js'
 import { linear, timed } from '../lessons.js'
+import { progress } from '../timeline.js'
 import { systems } from '../systems.js'
 import { setupSystems, systemsView } from './systems-view.js'
 import { structureControls, structureView } from './structures.js'
@@ -28,7 +29,7 @@ render.setup = (ctx, restored, controls) => {
     setupQuiz(ctx, restored)
     return false
   }
-  if (p.kind === 'trace' && ctx.spec.static) return false
+  if (ctx.spec.static && (p.kind === 'trace' || ctx.spec.numbers)) return false
   if (everydayKinds.includes(p.kind)) {
     Object.assign(ctx.state, everydayState(p, ctx.spec.static ? {} : restored))
     return false
@@ -40,7 +41,7 @@ render.setup = (ctx, restored, controls) => {
   else for (const { key, value } of sliders) ctx.state[key] = value
   if (systems.includes(p.kind)) setupSystems(ctx, restored, controls)
   if (structures.includes(p.kind)) structureControls(ctx, restored, controls)
-  if (!timed.includes(p.kind)) return false
+  if (ctx.spec.static || !timed.includes(p.kind)) return false
   setupPractice(ctx, restored)
   return true
 }
@@ -102,7 +103,8 @@ function sine({ lesson, state }) {
     add('path', {
       d: 'M' + d.join(' '),
       stroke: base ? 'var(--muted)' : 'var(--accent)',
-      'stroke-width': base ? 2 : 3,
+      'stroke-width': base ? 1.35 : 1.8,
+      'vector-effect': 'non-scaling-stroke',
       'stroke-dasharray': base ? '5 4' : 'none',
       fill: 'none',
     })
@@ -123,24 +125,31 @@ function sine({ lesson, state }) {
   )
   return view
 }
+function emptySequence() {
+  return el('span', 'empty-sequence', '[] 空序列')
+}
 function traceOverview({ steps, names, lines }, colorFor) {
   const list = el('ol', 'trace-overview')
+  if (steps[0].badge) list.classList.add('sort-overview')
   // Share the column count across steps, even as the number of items changes.
-  list.style.setProperty('--columns', Math.max(...steps.map((s) => s.values.length)))
-  steps.forEach(({ note, code, values, focus, line }, step) => {
+  list.style.setProperty('--columns', Math.max(1, ...steps.map((s) => s.values.length)))
+  steps.forEach(({ note, code, values, focus, line, badge }) => {
     if (lines) code = line + '  ' + lines[line - 1]
     const caption = box('trace-caption', el('strong', '', note))
     if (code) caption.append(el('code', '', code))
     const cells = box('trace-values')
+    if (!values.length) cells.append(emptySequence())
     values.forEach((v, i) => {
       const cell = box('trace-value', el('small', '', names?.[i] ?? '[' + i + ']'), el('b', '', v))
       if (names && colorFor(names[i])) cell.firstChild.style.color = colorFor(names[i])
       if (i === focus) cell.classList.add('focused')
       cells.append(cell)
     })
-    list.append(
-      el('li', '', el('span', 'trace-number', String(step + 1).padStart(2, '0')), caption, cells),
-    )
+    // A selection of snapshots may skip operations, include setup, or
+    // combine many events. Only the simulation can supply a step badge.
+    const row = el('li', '', caption, cells)
+    if (badge) row.prepend(el('span', 'trace-number', badge))
+    list.append(row)
   })
   return list
 }
@@ -171,6 +180,10 @@ function linkedTrace(ctx, i) {
   if (code && !lines) stage.append(box('operation', el('code', '', code)))
   const vars = box('variables')
   const summary = []
+  if (!values.length) {
+    vars.append(emptySequence())
+    summary.push('空序列 []')
+  }
   values.forEach((value, n) => {
     const name = names?.[n] ?? '[' + n + ']'
     const cell = box('variable', el('code', '', name))
@@ -200,12 +213,18 @@ function sequence(ctx) {
   const { lesson: p, frame, state } = ctx
   if (!ctx.sequence || ctx.input !== state.numbers) {
     ctx.input = state.numbers
-    ctx.sequence = p.steps || steps(p.kind, state.numbers)
+    ctx.sort = p.steps ? null : sortRun(p.kind, state.numbers)
+    ctx.sequence = p.steps || ctx.sort.frames
   }
   const seq = ctx.sequence
   if (p.names || p.diagram || p.lines) return linkedTrace(ctx, Math.min(frame, seq.length - 1))
-  const { note, code, focus, peer, key, hole, values } = seq[Math.min(frame, seq.length - 1)]
+  const columns = p.steps ? Math.max(...p.steps.map((s) => s.values.length)) : state.numbers.length
+  ctx.preferredWidth = Math.max(500, columns * 102 + 36)
+  const index = Math.min(frame, seq.length - 1)
+  const { note, code, focus, peer, key, hole, values } = seq[index]
+  const label = sortStage(p.kind, seq, index)
   const row = box('cells')
+  if (!values.length) row.append(emptySequence())
   values.forEach((v, i) =>
     row.append(
       box(
@@ -218,11 +237,22 @@ function sequence(ctx) {
       ),
     ),
   )
-  const head = box('operation', el('code', '', code || '第 ' + (frame + 1) + ' 步'))
+  const head = box(
+    'operation',
+    el('code', '', code || progress(p.kind, index, seq.length) || '第 ' + (index + 1) + ' 步'),
+  )
+  const total = ctx.sort?.count && seq[index].phase !== 'complete' ? sortTotal(ctx.sort) : ''
+  if (label) {
+    const position = box('sort-progress', el('strong', 'sort-stage', label))
+    if (total) position.append(el('small', 'sort-total', total))
+    head.prepend(position)
+  }
   if (['insertion', 'shell'].includes(p.kind)) head.append(el('strong', 'held', 'key = ' + (key ?? '—')))
   const stage = box('sequence', head, row, box('note', note))
   stage.dataset.frames = seq.length
   ctx.summary =
+    (label ? label + '，' : '') +
+    (total ? total + '，' : '') +
     '数组 [' +
     values.join(', ') +
     ']' +
@@ -249,8 +279,12 @@ export function render(ctx) {
     view.style.gridTemplateColumns = 'repeat(' + p.rows[0].length + ',minmax(24px,1fr))'
   } else if (p.kind === 'quizSet') view = setView(ctx)
   else if (p.kind === 'quiz') view = quiz(ctx)
-  else if (p.kind === 'trace' && ctx.spec.static) view = traceOverview(p, ctx.colorFor)
-  else view = sequence(ctx)
+  else if (ctx.spec.static && (p.kind === 'trace' || ctx.spec.numbers)) {
+    const rows = sortRows(ctx.spec, p) ?? p.steps
+    view = traceOverview({ ...p, steps: rows }, ctx.colorFor)
+    ctx.preferredWidth = Math.max(520, 200 + 96 * Math.max(...rows.map((s) => s.values.length)))
+  } else view = sequence(ctx)
   ctx.practiceView?.(view)
   root.replaceChildren(view)
+  if (p.kind === 'matrix') ctx.preferredWidth = view.scrollWidth + 56
 }

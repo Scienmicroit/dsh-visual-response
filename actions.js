@@ -1,4 +1,5 @@
 import { boardItems } from './board.js'
+import { progress } from './timeline.js'
 // The model selects an intent. Button wording, prompt and data boundaries
 // belong to the host. There are no callbacks, URLs or model-defined commands.
 export const intents = {
@@ -41,8 +42,11 @@ export function actionPrompt(action, { spec, id, version }, snapshot, summary) {
   if (!actionsFor(spec).includes(action) || !Object.hasOwn(intents, action)) throw Error('无效追问操作')
   const { state = {}, total, frame } = snapshot || {}
   const data = { action, title: spec.title, type: spec.type, version, id }
-  if (Number.isInteger(total) && Number.isInteger(frame) && total > 0 && frame >= 0 && frame < total)
-    data.step = frame + 1
+  if (Number.isInteger(total) && Number.isInteger(frame) && total > 0 && frame >= 0 && frame < total) {
+    const label = spec.type === 'lesson' && progress(JSON.parse(spec.content).kind, frame, total)
+    if (label) data.progress = label
+    else data.step = frame + 1
+  }
   const controls = spec.controls?.filter((c) => Number.isFinite(state[c.key]))
   if (controls?.length) data.values = Object.fromEntries(controls.map((c) => [c.key, state[c.key]]))
   if (spec.type === 'board') {

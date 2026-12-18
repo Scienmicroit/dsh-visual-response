@@ -1,6 +1,16 @@
 import { systems } from './systems.js'
 // The same vocabulary is used by tool validation and the offline lesson player.
-export const sorts = ['insertion', 'bubble', 'selection', 'shell', 'quick', 'merge', 'heap', 'radix']
+export const sortNames = {
+  insertion: '插入排序',
+  bubble: '冒泡排序',
+  selection: '选择排序',
+  shell: '希尔排序',
+  quick: '快速排序',
+  merge: '归并排序',
+  heap: '堆排序',
+  radix: '基数排序',
+}
+export const sorts = Object.keys(sortNames)
 export const linear = ['stack', 'queue', 'linked']
 export const treeOrders = ['preorder', 'inorder', 'postorder', 'level']
 export const graphOrders = ['bfs', 'dfs']

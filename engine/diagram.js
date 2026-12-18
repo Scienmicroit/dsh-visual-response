@@ -186,7 +186,8 @@ function sequence(svg, colors, background, colorFor) {
     text.style.strokeLinejoin = 'round'
   }
 }
-export async function render({ root, spec, dark, colorFor }) {
+export async function render(ctx) {
+  const { root, spec, dark, colorFor } = ctx
   await waitForText()
   const colors = dark ? night : light
   const bg = dark ? '#161b22' : '#ffffff'
@@ -275,4 +276,8 @@ export async function render({ root, spec, dark, colorFor }) {
   if (chart.classList.contains('flowchart')) flow(chart, colors, colorFor, bg)
   root.replaceChildren(chart)
   if (chart.getAttribute('aria-roledescription') === 'sequence') sequence(chart, colors, bg, colorFor)
+  // Use the final SVG after note expansion. A percentage width would simply
+  // report the chat column and a narrow viewport must not become a permanent cap.
+  const width = chart.viewBox.baseVal.width
+  if (width > 0) ctx.preferredWidth = width + 24
 }

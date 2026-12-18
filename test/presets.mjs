@@ -1,5 +1,6 @@
 // Exercise the real DSH preset picker and actual outbound model requests.
 // Only the loopback provider is simulated. Replies below are rendering fixtures.
+import { preferenceMenu } from './preferences.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
@@ -182,10 +183,18 @@ const picker = page
   .filter({ hasText: /标准模式|可视化对话|可视化学习/ })
   .first()
 const box = page.locator('[data-composer-input]').first()
-const button = (name) => page.getByRole('button', { name, exact: true }).first()
-const dialog = page.locator('.vr-preferences[open]')
+const {
+  preferences,
+  submenu,
+  option,
+  section,
+  openPreferences,
+  saveOption,
+  checkOption,
+  closePreferences,
+} = preferenceMenu(page)
 const shot = async (name) => {
-  await page.mouse.move(2, 2)
+  if (!(await submenu.isVisible())) await page.mouse.move(2, 2)
   await page.screenshot({ animations: 'disabled', path: '.local/shots/preset-' + name + '.png' })
 }
 async function settled(f) {
@@ -268,9 +277,8 @@ async function send(mode, item) {
 }
 
 async function disableVisuals() {
-  await dialog.locator('.vr-option').filter({ hasText: '关闭' }).click()
-  await dialog.locator('.vr-option[aria-pressed=true]:enabled').filter({ hasText: '关闭' }).waitFor()
-  await button('关闭设置').click()
+  await saveOption(await openPreferences(), '关闭')
+  await page.locator('.vr-mode').filter({ hasText: '关闭' }).first().waitFor()
 }
 
 try {
@@ -288,7 +296,6 @@ try {
     prompt: '今天有点累。',
     answer: '今天已经辛苦了。现在想聊一聊，还是先休息一会儿？',
   })
-  await button('会话可视化偏好').click()
   await disableVisuals()
   await send(chat, {
     title: '关闭配图',
@@ -355,10 +362,10 @@ try {
           await f.getByText('预测下一步', { exact: true }).click()
           await f.locator('.answers button').first().click()
           await f.locator('.grade').waitFor()
-          await button('会话可视化偏好').click()
-          await dialog.locator('.vr-option:enabled').first().waitFor()
-          assert.equal(await dialog.getByRole('switch', { name: '自适应讲解' }).count(), 0)
-          await button('关闭设置').click()
+          await openPreferences()
+          await section('本会话工具').waitFor()
+          assert.equal(await section('自适应讲解').count(), 0)
+          await closePreferences()
         }
       }
       if (i === 2) {
@@ -371,6 +378,80 @@ try {
         assert.equal(await vertical.inputValue(), '2')
       }
     }
+    await choose(mode)
+    const detail = await send(mode, {
+      title: '原点附近的振荡',
+      prompt: '为什么 sin(1/x) 在原点附近没有极限？',
+      names: [],
+      answer:
+        '沿不同数列靠近原点时，正弦值可以分别取到 1 和 −1。' +
+        figure('原点附近的代表取样', {
+          kind: 'limit',
+          expr: 'sin(1/x)',
+          at: 0,
+          k: 2,
+          detail: { mode: 'both', focus: 'oscillation', bounds: [-1, 1] },
+        }),
+      selector: '.detail-sketch svg',
+    })
+    assert.match(requests.at(-1).recent, /局部按原式重采样.*oscillation/)
+    assert.equal(await detail.locator('.detail-zoom svg').count(), 1)
+    assert.match(await detail.locator('.detail-warning').innerText(), /可能有误.*正式函数图像/)
+    await shot(mode === learning ? 'detail-learning' : 'detail-chat')
+    await choose(mode)
+    const wave = { kind: 'limit', expr: 'cos(2*pi*1e-4/x)', at: 0, k: 3 }
+    const first = '横轴太宽时，靠近原点的起伏会挤在一个像素内。'
+    const second = '在更小的区间里，可以看见两侧的波谷。'
+    const third = '越靠近原点，起伏越密。下图省略了重复的起伏。'
+    await send(mode, {
+      title: '主图和局部图分卡',
+      prompt: '为什么 cos(2*pi*1e-4/x) 的图像看着像直线，它在原点有极限吗？',
+      names: [],
+      answer:
+        first +
+        figure('余弦在原点附近的变化', wave) +
+        second +
+        figure('放大原点两侧', { ...wave, detail: { mode: 'zoom', only: true } }, { static: true }) +
+        third +
+        figure(
+          '振荡趋势示意',
+          {
+            ...wave,
+            detail: { mode: 'sketch', focus: 'oscillation', only: true },
+          },
+          { static: true },
+        ),
+    })
+    assert.match(requests.at(-1).instructions, /自主决定分卡或合卡/)
+    assert.match(requests.at(-1).recent, /独立卡沿用原式和参数/)
+    const cards = page.locator('.vr-card')
+    for (const [i, selector] of ['.math > svg', '.detail-zoom svg', '.detail-sketch svg'].entries()) {
+      const card = cards.nth(i)
+      await card.scrollIntoViewIfNeeded()
+      const f = card.frameLocator('iframe')
+      await f.locator(selector).waitFor()
+      await settled(f)
+      assert.equal(await f.locator('svg').count(), 1)
+      assert.equal(await f.locator('.detail-warning').count(), i === 2 ? 1 : 0)
+      assert.equal(await f.getByRole('slider').count(), i === 0 ? 2 : 0)
+      assert.equal(await f.locator('#error').innerText(), '')
+      const paragraph = page.getByText([first, second, third][i], { exact: true }).first()
+      assert(
+        await card.evaluate(
+          (el, para) => !!(para.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+          await paragraph.elementHandle(),
+        ),
+      )
+      if (mode === learning) {
+        // The host's composer floats above the bottom of the scroll viewport.
+        // Center each card after lazy mounting, so the screenshot includes its footer.
+        await card.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await settled(f)
+        await card.screenshot({ path: '.local/shots/preset-split-' + i + '.png' })
+      }
+    }
+    assert.equal(await cards.count(), 3)
+    console.log('PASS', mode, '3 separate cards with explanations, one primary and one warning')
   }
   await choose(learning)
   const f = await send(learning, quiz)
@@ -413,24 +494,25 @@ try {
     answer: '记住临界点。P 操作后 S 为 0 时申请成功，变成 −1 才需要阻塞。',
     strategy: /巩固关键条件/,
   })
-  await button('会话可视化偏好').click()
-  await dialog.getByText(/最近作答.*已改对.*巩固关键条件/).waitFor()
+  await openPreferences('自适应讲解')
+  await submenu.getByText(/最近作答.*已改对.*巩固关键条件/).waitFor()
+  await checkOption(submenu, '开启')
   await shot('settings')
-  await button('清除讲解记录').click()
-  await dialog.getByText('已清除本次讲解记录。').waitFor()
-  const toggle = dialog.getByRole('switch', { name: '自适应讲解' })
-  await toggle.click()
-  await dialog.locator('[role=switch][aria-checked=false]:enabled').waitFor()
-  await button('关闭设置').click()
+  await option(submenu, '清除讲解记录').click()
+  await submenu.getByText('已清除本次讲解记录。').waitFor()
+  await saveOption(submenu, '关闭')
   await send(learning, {
     title: '关闭建议',
     prompt: '我没听懂，举个例子',
     answer: '如果有两张票，售出最后一张后，余票就是零。',
     absent: /本轮自适应讲解/,
   })
-  await button('会话可视化偏好').click()
-  await toggle.click()
-  await dialog.locator('[role=switch][aria-checked=true]:enabled').waitFor()
+  await openPreferences('自适应讲解')
+  await checkOption(submenu, '关闭')
+  await saveOption(submenu, '开启')
+  await openPreferences('自适应讲解')
+  await checkOption(submenu, '开启')
+  await closePreferences()
   await disableVisuals()
   await send(learning, {
     title: '关闭配图',
@@ -447,67 +529,63 @@ try {
     names: [],
   })
   assert.match(requests.at(-1).recent, /分阶段计划/)
-  await button('会话可视化偏好').click()
-  const webChoice = dialog.getByRole('button', { name: '按需联网', exact: true })
-  const files = dialog.getByRole('checkbox', { name: /只读文件/ })
-  await dialog.locator('.vr-detail').filter({ hasText: '详尽' }).click()
-  await dialog.locator('.vr-option').filter({ hasText: '图文并茂' }).click()
-  await dialog.locator('.vr-option:enabled').first().waitFor()
-  const effort = dialog.locator('.vr-effort:enabled')
-  console.log('Native effort choices', await effort.allTextContents())
-  const low = effort.filter({ hasText: /^low$/i }),
-    high = effort.filter({ hasText: /^high$/i })
-  assert.equal(await low.count(), 1)
-  assert.equal(await high.count(), 1)
-  {
-    await low.click()
-    await dialog
-      .locator('.vr-effort:enabled[aria-pressed=true]')
-      .filter({ hasText: /^low$/i })
-      .waitFor({ timeout: 4000 })
-    await shot('rich-low')
-    await button('关闭设置').click()
-    await send(learning, {
-      title: '请求判定',
-      prompt: '如何理解多资源的安全序列？',
-      answer: '寻找能依次完成所有进程的顺序。',
-      names: [],
-    })
-    assert.match(requests.at(-1).recent, /试分配流程/)
-    assert.match(requests.at(-1).instructions, /回答详尽度「详尽」/)
-    assert.equal(requests.at(-1).effort, 'low')
-    await button('会话可视化偏好').click()
-    await high.first().waitFor()
-    assert.equal(await dialog.locator('.vr-choice[aria-label="推理强度"]').count(), 1)
-    await high.click()
-    await page.waitForTimeout(400)
-    console.log(
-      'After toggle',
-      await dialog
-        .locator('.vr-effort')
-        .evaluateAll((bs) => bs.map((e) => [e.innerText, e.getAttribute('aria-pressed'), e.disabled])),
-    )
-    await dialog
-      .locator('.vr-effort:enabled[aria-pressed=true]')
-      .filter({ hasText: /^high$/i })
-      .waitFor({ timeout: 4000 })
-    await button('关闭设置').click()
-    await send(learning, {
-      title: '概念检验',
-      prompt: '怎样理解多个进程的死锁避免？',
-      answer: '可用资源充足还要检查未来能否依次完成。',
-      names: [],
-    })
-    assert.match(requests.at(-1).instructions, /回答详尽度「详尽」/)
-    assert.equal(requests.at(-1).effort, 'high')
-    await button('会话可视化偏好').click()
-  }
-  await dialog.locator('.vr-option').filter({ hasText: '简洁' }).click()
-  await webChoice.click()
-  await files.click()
-  await dialog.locator('input[type=checkbox]:enabled:checked').waitFor()
+  await saveOption(await openPreferences('回答详尽度'), '详尽')
+  await saveOption(await openPreferences(), '图文并茂')
+  await openPreferences('推理强度')
+  assert.equal(await section('推理强度').count(), 1)
+  assert.equal(await option(submenu, 'Low').count(), 1)
+  assert.equal(await option(submenu, 'High').count(), 1)
+  await saveOption(submenu, 'Low')
+  await openPreferences('推理强度')
+  await checkOption(submenu, 'Low')
+  await checkOption(preferences, '图文并茂')
+  await shot('rich-low')
+  await closePreferences()
+  const viewport = page.viewportSize()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 360, height: 530 })
+  await openPreferences('回答详尽度')
+  await submenu.getByText('返回', { exact: true }).waitFor()
+  await checkOption(submenu, '详尽')
+  await shot('narrow-detail')
+  const panel = await submenu.boundingBox()
+  assert(panel.x >= 0 && panel.x + panel.width <= 360 && panel.y >= 0 && panel.y + panel.height <= 530)
+  await submenu.getByText('返回', { exact: true }).click()
+  await submenu.waitFor({ state: 'hidden' })
+  await checkOption(preferences, '图文并茂')
+  await shot('narrow')
+  await closePreferences()
+  await page.setViewportSize(viewport)
+  await page.emulateMedia({ colorScheme: null })
+  await send(learning, {
+    title: '请求判定',
+    prompt: '如何理解多资源的安全序列？',
+    answer: '寻找能依次完成所有进程的顺序。',
+    names: [],
+  })
+  assert.match(requests.at(-1).recent, /试分配流程/)
+  assert.match(requests.at(-1).instructions, /回答详尽度「详尽」/)
+  assert.equal(requests.at(-1).effort, 'low')
+  await saveOption(await openPreferences('推理强度'), 'High')
+  await openPreferences('推理强度')
+  await checkOption(submenu, 'High')
+  await closePreferences()
+  await send(learning, {
+    title: '概念检验',
+    prompt: '怎样理解多个进程的死锁避免？',
+    answer: '可用资源充足还要检查未来能否依次完成。',
+    names: [],
+  })
+  assert.match(requests.at(-1).instructions, /回答详尽度「详尽」/)
+  assert.equal(requests.at(-1).effort, 'high')
+  await saveOption(await openPreferences(), '简洁')
+  await saveOption(await openPreferences('本会话工具'), '按需联网')
+  await saveOption(await openPreferences('本会话工具'), '只读文件和图片')
+  await openPreferences('本会话工具')
+  await checkOption(submenu, '按需联网')
+  await checkOption(submenu, '只读文件和图片')
   await shot('optional')
-  await button('关闭设置').click()
+  await closePreferences()
   await send(learning, {
     title: '只读和搜索',
     prompt: '查证网址 https://example.com 的最新内容。',
@@ -516,10 +594,11 @@ try {
   })
   assert.match(requests.at(-1).instructions, /回答详尽度「详尽」/)
   assert.match(requests.at(-1).instructions, /当前会话选择「简洁」/)
-  await button('会话可视化偏好').click()
-  await files.click()
-  await dialog.locator('input[type=checkbox]:enabled:not(:checked)').waitFor()
-  await button('关闭设置').click()
+  await saveOption(await openPreferences('本会话工具'), '只读文件和图片')
+  await openPreferences('本会话工具')
+  await checkOption(submenu, '按需联网')
+  await checkOption(submenu, '只读文件和图片', false)
+  await closePreferences()
   await send(learning, {
     title: '材料后关闭联网',
     prompt: '核实这条最新消息。\n```text\n示例文字\n```\n不要联网。',

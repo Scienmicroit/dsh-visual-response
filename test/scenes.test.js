@@ -7,6 +7,57 @@ import { sceneFor, sceneText, illustration, ordinary, turnScenes } from '../scen
 import { accessSettings, optionalDenied } from '../access.js'
 import { detailGuidance, guidanceForPreference, inlineGuidance } from '../guidance.js'
 import { parseInline } from '../ui/inline.js'
+test('sorting guidance separates passes from playback positions, even on fixed cards', () => {
+  for (const prompt of [
+    '为什么插入排序要后移？',
+    '用静态图讲解选择排序',
+    '讲讲冒泡排序',
+    'show heap sort',
+  ]) {
+    const scene = sceneFor(prompt)
+    const hints = sceneText(scene, true, true)
+    assert.match(hints, /初始状态、完成提示不计趟数/)
+    assert.match(hints, /逐趟对照.*static/)
+    assert.doesNotMatch(hints, /静态状态对照例/)
+    if (scene.fixed) assert.doesNotMatch(hints, /播放器初态/)
+  }
+  assert.doesNotMatch(sceneText(sceneFor('解释拓扑排序'), true, true), /不计趟数/)
+  assert.match(sceneText(sceneFor('冒泡排序会提前停止吗'), true, true), /第 k 趟只比较 n−k 对/)
+  assert.match(sceneText(sceneFor('快排怎么处理重复值'), true, true), /≤ 枢轴的元素归左/)
+})
+test('local math choices stay scoped to relevant turns, with inline rendering and opt-outs', () => {
+  for (const q of [
+    '在零点附近比较 x 和 sin(x)',
+    '为什么会有无限震荡？',
+    'lim_{x→0} f(x) 怎么看？',
+    '只用静态图解释导数',
+  ]) {
+    const scene = sceneFor(q)
+    for (const learning of [true, false]) {
+      const hints = sceneText(scene, true, learning)
+      assert.match(hints, /content 中加 detail/)
+      assert.match(hints, /"mode":"zoom".*"mode":"sketch".*"mode":"both".*"focus":"oscillation"/)
+      assert.match(hints, /草图非等比例.*可能出错/)
+      assert.equal(ordinary(scene, learning), true)
+      assert.equal(sceneText(scene, true, learning, 'off'), '')
+    }
+  }
+  for (const q of ['今天的安排', '二叉树遍历', '不要草图，只解释极限', '只用文字说明无穷小'])
+    assert.doesNotMatch(sceneText(sceneFor(q), true), /局部按原式重采样/)
+})
+test('model decides card grouping, with standalone details scoped to math', () => {
+  for (const mode of ['auto', 'rich', 'simple']) {
+    const base = guidanceForPreference(inlineGuidance, mode)
+    assert.match(base, /自主决定分卡或合卡.*独立的 dsh-visual.*共用控件.*用户指定/)
+    for (const learning of [true, false]) {
+      const hint = sceneText(sceneFor('原点附近的余弦振荡与极限'), true, learning, mode)
+      assert.match(hint, /独立卡.*"only":true.*控件独立/)
+      assert.doesNotMatch(sceneText(sceneFor('讲一下堆排序'), true, learning, mode), /"only":true/)
+    }
+  }
+  assert.doesNotMatch(guidanceForPreference(inlineGuidance, 'off'), /分卡或合卡/)
+})
+
 test('scope only the matching components, hold no raw prompt or URL', () => {
   const source = '软工里的 N-S 图如何表示两层循环？ {{do-not-copy}}'
   const s = sceneFor(source)

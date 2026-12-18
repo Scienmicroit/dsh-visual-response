@@ -1,4 +1,5 @@
 import { functionExample } from './guidance.js'
+import { sortGuide } from './sorting.js'
 // Pure, local intent routing. Only a bounded set of constant identifiers is
 // retained for follow-ups, never questions, paths, numbers or answers.
 const symbolHint = `局部图可写 {"title":"符号","type":"svg","content":"<svg viewBox='0 0 300 90'><rect x='5' y='5' width='290' height='80' fill='none' stroke='currentColor'/><text x='150' y='50' text-anchor='middle' fill='currentColor'>A</text></svg>"}。线或路径可用 data-arrow="end" 或 "both"，普通 text 在断点用 <br/>，横排向下换行，竖排用 writing-mode="vertical-rl" 向左换列或 "vertical-lr" 向右换列。多行多列要给边框留足空间。用短标签、留边和对比色，核对方向，勿用脚本和外链。`
@@ -41,8 +42,8 @@ const library = {
     '可调收支用 lesson，content 如 {"kind":"budget","income":2000,"items":[["餐饮",900],["交通",200]],"unit":"元"}。最多 20 项，非负金额，最多两位小数。用用户数据；建议分配与实际支出要明确区分。',
   ],
   sort: [
-    /排序|快排|冒泡|堆排|insertion sort|quicksort|merge sort/i,
-    '排序直接写 {"title":"排序演示","type":"lesson","numbers":[3,1,2],"content":{"kind":"insertion"}}。numbers 用原题数组。插入、冒泡、选择、希尔、快速、堆、归并、基数分别为 insertion/bubble/selection/shell/quick/heap/merge/radix。无需手写帧、坐标或按钮。区分已右移的区间和未移动的前缀，停止时检查边界。',
+    /排序|快排|冒泡|堆排|(?:insertion|bubble|selection|shell|quick|heap|merge|radix)\s*sort/i,
+    '排序直接写 {"title":"排序过程","type":"lesson","numbers":[3,1,2],"content":{"kind":"insertion"}}。numbers 用原题数组。插入、冒泡、选择、希尔、快速、堆、归并、基数分别为 insertion/bubble/selection/shell/quick/heap/merge/radix。逐趟对照在顶层加 "static":true（至多12个数），由插件计算，勿手写整表。核对图题与正文，初始状态、完成提示不计趟数，行数和播放步数不代表趟数。直接插入从第二个元素开始，和简单选择一样共 n−1 趟，即使未移动也计一趟。内置冒泡从左向右，第 k 趟只比较 n−k 对，跳过已归位的后缀，首次无交换的扫描计一趟后停止。希尔按增量，基数按数位。内置快排取末元枢轴，扫描到 ≤ 枢轴的元素归左，按非单元素区间的分区次数计。归并按合并次数计，均与递归层数分开。堆排序单列建堆，按取顶次数计。题设变体与内置算法不同时按题设另画。',
   ],
   structures: [
     /二叉树|树遍历|图遍历|广度优先|深度优先|拓扑排序|\b(?:bfs|dfs)\b|链表|队列|入栈|出栈|堆栈|栈顶|栈和|栈与|stack|queue|linked list/i,
@@ -69,15 +70,23 @@ const library = {
     '系统演示用 lesson，选对应 content。{"kind":"pv","initial":1,"ops":[["A","P"],["B","P"],["A","V"]]} 有符号 FIFO。{"kind":"schedule","jobs":[["A",0,4],["B",1,2]],"policy":"rr","quantum":2} 到达/时长，fcfs/sjf/srtf/rr/hrrn。{"kind":"paging","slots":3,"refs":[1,2,3,1,4],"policy":"lru"} fifo/lru/opt/clock。{"kind":"pipeline","instructions":["LW R1, 0(R2)","ADD R3, R1, R4"],"forwarding":true} 五级流水线。',
   ],
   calculus: [
-    /导数|积分|极限|微分|切线|割线|微积分|derivative|integral/i,
+    /导数|积分|极限|微分|切线|割线|微积分|无穷小|间断点|derivative|integral|\blim(?:it\b|\b|_)/i,
     '微积分用 lesson 的 content，如 {"kind":"derivative","expr":"x^2","at":1,"h":1}、{"kind":"integral","expr":"sin(x)","a":0,"b":3,"n":12} 或 {"kind":"limit","expr":"sin(x)/x","at":0,"k":1}。表达式只用 x、pi、e、+-*/^、常用函数，显式乘号。',
+  ],
+  chord: [
+    /圆心角|弦心距|弓高|弦长|圆弧长|圆.{0,4}弦|弧长.{0,6}弦/i,
+    '圆的弧、弦与弓高用 lesson 如 {"kind":"chord","radius":5,"angle":60}，半径 0.1–100，圆心角 1–180 整数度。',
+  ],
+  incline: [
+    /斜面|沿斜坡|重力分解|分解重力/i,
+    '斜面上的重力分解用 lesson 如 {"kind":"incline","angle":30,"mass":2,"g":9.8}，整数角度 0–90，质量 0.1–100 kg。仅画重力及其分量。',
   ],
   algebra: [
     /向量|矩阵|线性变换|matrix|vector/i,
     '线性代数用 lesson 的 content，如 {"kind":"vector","u":[3,1],"v":[-1,2]}、{"kind":"transform","matrix":[[1,1],[0,1]],"v":[1,2],"t":1} 或 {"kind":"matrix","rows":[[1,2],[3,4]]}。',
   ],
   curve: [
-    /正弦|余弦|三角函数|振幅|角频率|函数图|函数的图|抛物线|sin\s*[（(x]|cos\s*[（(x]|y\s*[=＝]|曲线|波形|绘制函数/i,
+    /正弦|余弦|三角函数|振幅|角频率|函数图|函数的图|抛物线|sin\s*[（(x]|cos\s*[（(x]|y\s*[=＝]|曲线|波形|绘制函数|(?:无限|无穷|高频)[振震]荡|[振震]荡函数|渐近线|拐点|函数.{0,6}(?:草图|放大|重合|局部)|\bf\s*\(x\)/i,
     '曲线用 function，expr 用 Math.sin(x)、x**2 等，显式乘号。每条曲线写 name 和 expr。x 是显示区间，y 可省略，固定比较用静态图并保留基准。核对显示区间内的周期数、端点与参数为零时的特例。无需生成采样点。',
   ],
   chart: [
@@ -207,7 +216,14 @@ export function sceneFor(text, previous, image = false) {
       ...keys.filter((k) => k === 'custom' || k === 'revision'),
       ...keys.filter((k) => k !== 'custom' && k !== 'revision'),
     ].slice(0, 5),
+    // Only a derived summary for this message. Topic inheritance reads keys alone.
+    sortGuide:
+      keys.includes('sort') && !plain && !image && !keys.includes('revision') && !keys.includes('custom')
+        ? sortGuide(text)
+        : '',
     plain,
+    noMathDetail:
+      /(?:无需|不要|别|不用|不需要|禁止).{0,5}(?:草图|局部放大|附图)|(?:仅|只)(?:要|看|画)原图/.test(q),
     image,
     material:
       (image || /课件|教材|截图|幻灯片|这页|这张图|上图|图中/.test(q)) &&
@@ -266,7 +282,7 @@ function complements(scene, mode) {
     !has('trace', 'sort', 'structures', 'system', 'calculus', 'algebra', 'curve')
   )
     hints.push(library.trace[1])
-  if (has('trace', 'structures', 'sort', 'system', 'banker') && mode !== 'rich' && !fixed)
+  if (has('trace', 'structures', 'system', 'banker') && !has('sort') && mode !== 'rich' && !fixed)
     hints.push(staticSteps)
   if (!fixed && !scene.noQuiz && (teach || material || compare || complex || mechanism))
     hints.push(library.quiz[1])
@@ -286,8 +302,27 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
   if (!scene || scene.plain || mode === 'off') return ''
   const { keys } = scene
   const hints = keys
-    .filter((k) => !scene.fixed || !['quiz', 'trace', 'sort', 'structures', 'system'].includes(k))
+    .filter((k) => !scene.fixed || !['quiz', 'trace', 'structures', 'system'].includes(k))
     .map((k) => library[k][1])
+  if (keys.includes('sort')) {
+    hints.push(
+      '排序图题简述观察目标，计数和各趟结果由组件生成。跟踪操作和逐趟总览共用 kind、numbers。正文按实际操作编号，初态、建堆与完成说明单列，不占序号。',
+    )
+    if (scene.sortGuide) hints.push(scene.sortGuide)
+  }
+  if (!scene.noMathDetail && keys.some((k) => ['algebra', 'chord', 'incline'].includes(k)))
+    hints.push(
+      '仅在方向重叠、弓高或非零分量难辨时，vector、transform、chord、incline 可加 "detail":{"mode":"sketch"}。弦为直径或分量为零时直接解释，勿另画草图。草图非等比例，不能作证明。',
+    )
+  if (!scene.noMathDetail && (keys.includes('curve') || keys.includes('calculus')))
+    hints.push(
+      '主图清楚就省略附图。细微、重叠或振荡难辨时，自主在 function 或微积分 lesson 的 content 中加 detail。' +
+        '局部按原式重采样用 "detail":{"mode":"zoom","x":[-0.1,0.1]}，x 按题选主图区间，省略时极限跟随趋近点和 k。' +
+        '拉开曲线用 {"mode":"sketch"}，放大与草图并用选 {"mode":"both"}，振荡草图加 "focus":"oscillation"。' +
+        '局部放大可在 detail 加 "samples":true 显示取样、"envelope":true 连接样本峰谷。function 用 "detail":{"mode":"zoom","difference":[0,1]} 单独显示同区间第一条减第二条的差值图。' +
+        '分卡时主图省略 detail，独立卡沿用原式和参数，例 "detail":{"mode":"sketch","focus":"oscillation","only":true} 只画草图，独立放大图选 zoom。各卡控件独立，需要同步时合卡。' +
+        '沿用原式，说明观察位置。草图非等比例、可能出错，不作正式图或证明。不要另编采样点、手绘曲线或调用工具生成附图。',
+    )
   if (
     keys.some((k) =>
       ['plan', 'decision', 'budget', 'table', 'board', 'calendar', 'gantt'].includes(k),
@@ -316,13 +351,36 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
     !scene.fixed &&
     (hints.includes(library.trace[1]) || keys.some((k) => ['sort', 'structures', 'system'].includes(k)))
   )
-    hints.push('播放器初态为第 1 步。在图后可写 **第 3 步 · 操作说明** 跳转，序号不确定就不用。')
+    hints.push(
+      '播放器初态为第 1 步，仅用于播放定位。在图后可写 **第 3 步 · 操作说明** 跳转，序号不确定就不用。trace 仅记录快照，张数不能当作操作数。',
+    )
+  if (keys.some((k) => ['sort', 'trace', 'structures', 'system'].includes(k)))
+    hints.push(
+      '对题给操作序列，图文都截止于题目指定的最后一次操作。保留失败、阻塞与未变化的状态，不能自行追加操作。可能的后续另列为假设，不计入题内结果。',
+    )
+  if (keys.some((k) => ['structures', 'system'].includes(k))) {
+    hints.push(
+      '初态计 0。按操作记录、实际访问、时刻或周期核对总数，区分尝试与执行。图遍历只算起点可达节点，有向图写 directed:true。静态结构或系统图只看终态和汇总，跟踪中间过程用交互或分列快照。',
+    )
+    if (!scene.fixed)
+      hints.push(
+        '按给定输入推演优先用内置组件，顶层 type 写 lesson，具体组件名写 content.kind。可按图写 **第 1 次操作 · 入队**、**第 2 次访问 · 说明**、**t=2 · 说明** 或 **第 3 拍 · 说明** 跳转。',
+      )
+  }
+  if (keys.includes('system'))
+    hints.push(
+      '信号量唤醒只让等待者就绪，不自动执行后续指令。缺页含装入空框，置换只算淘汰。调度从 t=0 区分空闲、忙碌和完成时刻。流水线同一拍多条指令冻结只算一次停顿。',
+    )
   if (inline && keys.includes('curve')) hints.push(functionExample)
   if (keys.includes('curve') && !scene.fixed)
     hints.push(
       '探索参数影响时可直接做交互函数图，省略 static，在 expr 中使用 a（如 a*x*x），顶层写 "controls":[{"key":"a","label":"系数","min":1,"max":4,"step":0.1,"value":2}]。',
     )
-  if (keys.some((k) => ['calculus', 'algebra', 'plan', 'decision', 'budget'].includes(k)))
+  if (
+    keys.some((k) =>
+      ['calculus', 'algebra', 'chord', 'incline', 'plan', 'decision', 'budget'].includes(k),
+    )
+  )
     hints.push('数学、规划、预算、决策 lesson 可调参或操作，固定示例在顶层设 "static":true。')
   if (
     mode !== 'simple' &&
@@ -343,7 +401,7 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
 }
 
 const staticSteps =
-  '静态状态对照例 {"title":"关键变化","type":"lesson","static":true,"content":{"kind":"trace","steps":[{"note":"操作前","values":[1,2]},{"note":"操作后","values":[1,3],"focus":1}]}}。最多12行、每行12格，focus 是可选的零基下标。'
+  '静态状态对照例 {"title":"关键变化","type":"lesson","static":true,"content":{"kind":"trace","steps":[{"note":"操作前","values":[1,2]},{"note":"操作后","values":[1,3],"focus":1}]}}。最多12行、每行12格，focus 是可选的零基下标。无 names 时，空序列写 "values":[] 并省略 focus。'
 function richPlan(keys) {
   if (keys.includes('banker'))
     return [
@@ -360,7 +418,7 @@ function richPlan(keys) {
   )
     return [
       '按内容组合多幅互补图。优先用独立静态图展示初始状态、关键操作前后、停止分支和结果验证。需要跟踪状态时用可回放的交互图，独立过程可分别演示。播放器不设 static。核对操作对象和标记。',
-      staticSteps,
+      keys.includes('sort') ? '需要逐步观察时沿用同一数组，省略 static。' : staticSteps,
       library.diagram[1],
     ].join('\n')
   if (keys.includes('curve'))
@@ -388,7 +446,10 @@ function figurePlan(scene, mode, learning) {
   const { keys } = scene
   if (scene.fixed) {
     const steps = keys.some((k) => ['sort', 'structures', 'trace', 'system', 'banker'].includes(k))
-    return '遵循本轮静态要求，用固定图解，不给出交互操作指引。' + (steps ? staticSteps : '')
+    return (
+      '遵循本轮静态要求，用固定图解，不给出交互操作指引。' +
+      (steps && !keys.includes('sort') ? staticSteps : '')
+    )
   }
   if (scene.explore && !keys.some((k) => ['revision', 'custom', 'quiz'].includes(k)))
     return (

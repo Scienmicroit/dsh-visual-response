@@ -6,6 +6,19 @@ import { softwareKinds, checkSoftware } from './software.js'
 import { systems, checkSystem } from './systems.js'
 import { mathKinds, compile } from './math.js'
 import { timed, sorts, linear, item, validOp, treeOrders, graphOrders, treeNodes } from './lessons.js'
+import { sortTitle } from './sorting.js'
+export const chartKinds = ['bar', 'line', 'scatter', 'pie', 'radar']
+export const lessonKinds = [
+  ...timed,
+  ...mathKinds,
+  ...softwareKinds,
+  ...everydayKinds,
+  'sine',
+  'matrix',
+  'ns',
+  'quiz',
+  'quizSet',
+]
 export const kinds = [
   'board',
   'drawing',
@@ -23,6 +36,91 @@ const number = (v) => Number.isFinite(v) && Math.abs(v) <= 1e12
 const string = (v, limit = 160) => typeof v === 'string' && v.trim() && v.length <= limit
 function check(ok, why) {
   if (!ok) throw new Error(why)
+}
+
+// Some model replies put zoom options next to detail. Only move known
+// fields on the freshly parsed content, then apply the usual validation.
+function functionDetail(spec, plot) {
+  const keys = ['difference', 'samples', 'envelope'].filter((key) => Object.hasOwn(plot, key))
+  if (keys.length) {
+    if (plot.detail === undefined && keys.some((key) => plot[key] !== false))
+      plot.detail = { mode: 'zoom' }
+    for (const key of keys) {
+      if (plot.detail !== undefined) {
+        const detail = plot.detail
+        check(detail && typeof detail === 'object' && !Array.isArray(detail), '无效的 content.detail')
+        check(
+          !Object.hasOwn(detail, key) || JSON.stringify(detail[key]) === JSON.stringify(plot[key]),
+          'content 和 detail 中的 ' + key + ' 设置冲突',
+        )
+        detail[key] = plot[key]
+      }
+      delete plot[key]
+    }
+  }
+  checkDetail(plot.detail, plot.x || [-10, 10], plot.curves.length)
+  if (!keys.length) return spec
+  const content = JSON.stringify(plot)
+  check(string(content, 64000), '函数图内容超过 64000 字符')
+  return { ...spec, content }
+}
+
+function checkDetail(detail, domain, count = 1) {
+  if (detail === undefined) return
+  check(
+    detail &&
+      typeof detail === 'object' &&
+      ['zoom', 'sketch', 'both'].includes(detail.mode) &&
+      Object.keys(detail).every((k) =>
+        ['mode', 'x', 'focus', 'bounds', 'only', 'samples', 'envelope', 'difference'].includes(k),
+      ),
+    '局部图用 content.detail，mode 选 zoom、sketch 或 both',
+  )
+  for (const key of ['samples', 'envelope'])
+    if (detail[key] !== undefined)
+      check(typeof detail[key] === 'boolean', 'detail.' + key + ' 应为布尔值')
+  const pair = detail.difference
+  if (pair !== undefined)
+    check(
+      pair === false ||
+        (count >= 2 &&
+          detail.mode !== 'sketch' &&
+          (pair === true ||
+            (Array.isArray(pair) &&
+              pair.length === 2 &&
+              pair[0] !== pair[1] &&
+              pair.every((i) => Number.isInteger(i) && i >= 0 && i < count)))),
+      '差值曲线需在 zoom 或 both 中指定两条不同曲线的下标，从 0 开始',
+    )
+  if (detail.only !== undefined)
+    check(typeof detail.only === 'boolean', '独立局部图 detail.only 应为 true 或 false')
+  if (detail.focus !== undefined)
+    check(
+      detail.mode !== 'zoom' && ['trend', 'oscillation'].includes(detail.focus),
+      '草图的 focus 选 trend 或 oscillation',
+    )
+  if (detail.bounds !== undefined) {
+    const b = detail.bounds
+    check(
+      detail.focus === 'oscillation' &&
+        Array.isArray(b) &&
+        b.length === 2 &&
+        b.every(number) &&
+        b[0] < b[1],
+      '振荡草图的参考范围 bounds 需为递增的有限区间',
+    )
+  }
+  if (detail.x !== undefined) {
+    const x = detail.x
+    check(
+      Array.isArray(x) &&
+        x.length === 2 &&
+        x.every(number) &&
+        x[0] < x[1] &&
+        (!domain || (x[0] >= domain[0] && x[1] <= domain[1])),
+      'detail.x 需为递增的有限区间，函数图请选主图 x 范围内的区间',
+    )
+  }
 }
 
 export const parameters = {
@@ -54,7 +152,7 @@ export const parameters = {
     cues: {
       type: 'array',
       description:
-        'Optional for step playback only. A bold sentence immediately following the figure jumps to one-based step (initial = 1). Use short exact plain text without ** here. Usually prefer **第 3 步 · 说明** without cues.',
+        'Optional for playback only. A bold sentence immediately after the figure jumps to its one-based frame (initial = 1, no operations yet). Use exact plain text without ** here. Prefer domain links such as **第 2 次访问 · 说明** or **第 3 拍 · 说明** without cues.',
       items: {
         type: 'object',
         required: ['step', 'text'],
@@ -65,7 +163,7 @@ export const parameters = {
     static: {
       type: 'boolean',
       description:
-        'Set true for a fixed chart, function, math or everyday lesson, or to compare all trace steps at once (max 12 steps × 12 values). svg, diagram and formula are inherently static.',
+        'Set true for a fixed chart, function or lesson. Structures and systems show the final state, sorts show passes and trace compares snapshots (max 12 × 12). Quizzes require interaction. svg, diagram and formula are inherently static.',
     },
     description: { type: 'string', description: 'Short reading tip, caveat or data source.' },
     previous: {
@@ -100,7 +198,7 @@ export const parameters = {
       type: 'array',
       items: { type: 'number' },
       description:
-        'Required for sorting lessons (1–50 numbers, radix integers). Omit for other lessons. For custom interactive scripts use s.numbers and return data-frames="N" on the root element to set a dynamic step count. Clamp frame to computed steps.',
+        'Required for sorting lessons (1–50 numbers, radix integers). Set static:true for a pass-by-pass overview with up to 12 numbers. Initial state and playback frames do not count as passes. Omit for other lessons. For custom interactive scripts use s.numbers and return data-frames="N" on the root element to set a dynamic step count. Clamp frame to computed steps.',
     },
     frames: {
       type: 'integer',
@@ -203,7 +301,14 @@ export function validate(v) {
     )
   if (v.type === 'board') boardItems(JSON.parse(v.content))
   if (v.type === 'drawing') checkDrawing(JSON.parse(v.content))
-  if (v.type === 'lesson') lessonSpec(v)
+  if (v.type === 'lesson') {
+    const p = JSON.parse(v.content)
+    lessonSpec(v, p)
+    if (v.numbers || (v.static && p.kind === 'trace')) {
+      const title = sortTitle(v, p)
+      if (title !== v.title) v = { ...v, title }
+    }
+  }
   if (v.cues !== undefined) {
     const playable =
       v.frames || (!v.static && v.type === 'lesson' && timed.includes(JSON.parse(v.content).kind))
@@ -272,7 +377,7 @@ export function validate(v) {
     const p = JSON.parse(v.content)
     if (v.type === 'chart') {
       check(
-        ['bar', 'line', 'scatter', 'pie', 'radar'].includes(p.kind) &&
+        chartKinds.includes(p.kind) &&
           Array.isArray(p.series) &&
           p.series.length &&
           p.series.length <= 16,
@@ -324,6 +429,7 @@ export function validate(v) {
           'Invalid domain for ' + axis + '. Expected [min, max] with finite min < max.',
         )
     }
+    if (v.type === 'function') return functionDetail(v, p)
   }
   if (v.type === 'interactive' && /^\s*</.test(v.content))
     check(!/<script[\s>]/i.test(v.content), 'Use a function body returning HTML, no script tag')
@@ -336,8 +442,7 @@ export function validate(v) {
   return v
 }
 
-function lessonSpec(spec) {
-  const p = JSON.parse(spec.content)
+function lessonSpec(spec, p = JSON.parse(spec.content)) {
   const list = (a, max) => Array.isArray(a) && a.length > 0 && a.length <= max
   const text = (x) => string(x, 500)
   const cell = (x) => number(x) || text(x)
@@ -348,9 +453,8 @@ function lessonSpec(spec) {
   check(sort === !!spec.numbers, 'Use top-level numbers only for sorting lessons')
   check(
     !spec.static ||
-      ['trace', 'matrix', 'ns', 'sine', ...softwareKinds, ...mathKinds, ...everydayKinds].includes(
-        p.kind,
-      ),
+      timed.includes(p.kind) ||
+      ['matrix', 'ns', 'sine', ...softwareKinds, ...mathKinds, ...everydayKinds].includes(p.kind),
     'This lesson needs interaction',
   )
   const only = (...keys) => check(fields(p, ['kind', ...keys]), 'Unexpected lesson fields')
@@ -363,8 +467,27 @@ function lessonSpec(spec) {
       (number(v) && v >= min && v <= max && Math.abs(v * scale - Math.round(v * scale)) < 1e-8)
     const pair = (v) =>
       Array.isArray(v) && v.length === 2 && v.every((n) => number(n) && range(n, -6, 6, 10))
-    if (p.kind === 'vector' || p.kind === 'transform') {
-      only(p.kind === 'vector' ? 'u' : 'matrix', 'v', ...(p.kind === 'transform' ? ['t'] : []))
+    if (['chord', 'incline', 'vector', 'transform'].includes(p.kind) && p.detail !== undefined) {
+      checkDetail(p.detail)
+      check(
+        p.detail.mode === 'sketch' && fields(p.detail, ['mode', 'only']),
+        '方向和分解示意请用 detail.mode = sketch，可加 only',
+      )
+    }
+    if (p.kind === 'chord') {
+      only('radius', 'angle', 'detail')
+      check(
+        range(p.angle, 1, 180, 1) && range(p.radius, 0.1, 100, 10),
+        '圆心角为 1 到 180 的整数度数，半径 0.1 到 100，保留一位小数',
+      )
+    } else if (p.kind === 'incline') {
+      only('angle', 'mass', 'g', 'detail')
+      check(
+        range(p.angle, 0, 90, 1) && range(p.mass, 0.1, 100, 10) && range(p.g, 0.01, 30, 100),
+        '倾角为 0 到 90 的整数度数，质量 0.1 到 100 kg，g 在 0.01 到 30 之间',
+      )
+    } else if (p.kind === 'vector' || p.kind === 'transform') {
+      only(p.kind === 'vector' ? 'u' : 'matrix', 'v', 'detail', ...(p.kind === 'transform' ? ['t'] : []))
       check(
         (p.u === undefined || pair(p.u)) && (p.v === undefined || pair(p.v)),
         'Use 2D vectors with components -6 to 6 in tenths',
@@ -378,23 +501,28 @@ function lessonSpec(spec) {
         )
     } else {
       if (p.kind === 'integral') {
-        only('expr', 'a', 'b', 'n')
+        only('expr', 'a', 'b', 'n', 'detail')
         check(
           range(p.a, -100, 100, 100) && range(p.b, -100, 100, 100) && range(p.n, 1, 120, 1),
           'Use bounds -100 to 100 in hundredths and 1–120 rectangles',
         )
       } else {
-        only('expr', 'at', p.kind === 'limit' ? 'k' : 'h')
+        only('expr', 'at', p.kind === 'limit' ? 'k' : 'h', 'detail')
         check(
           range(p.at, -100, 100, 100) && range(p.h, -3, 3, 100) && range(p.k, 0, 6, 1),
           'Use at in -100 to 100, h in -3 to 3 (hundredths), k integer 0 to 6',
         )
       }
+      checkDetail(p.detail)
       compile(p.expr)
     }
     return
   }
   if (sort) {
+    check(
+      !spec.static || spec.numbers.length <= 12,
+      'A static sorting overview accepts up to 12 numbers',
+    )
     if (p.kind === 'radix')
       check(spec.numbers.every(Number.isSafeInteger), 'Radix sort requires integers')
     return only()
@@ -520,7 +648,8 @@ function lessonSpec(spec) {
             ref(s.block, blocks) &&
             (!names || s.values?.length === names.length) &&
             text(s.note) &&
-            list(s.values, spec.static ? 12 : 50) &&
+            Array.isArray(s.values) &&
+            s.values.length <= (spec.static ? 12 : 50) &&
             s.values.every(cell) &&
             (s.code === undefined || text(s.code)) &&
             (s.focus === undefined ||

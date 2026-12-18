@@ -1,4 +1,4 @@
-import { waitForText } from './measure.js'
+import { sizeGraph, waitForText } from './measure.js'
 import { Graph } from 'dagre-d3-es/src/graphlib/graph.js'
 import { layout } from 'dagre-d3-es/src/dagre/layout.js'
 import { normalizeDrawing } from '../drawing.js'
@@ -94,7 +94,9 @@ function arrange({ direction, nodes, edges }, available) {
   if (!edges.length) {
     const w = Math.max(...nodes.map((n) => n.width)) + gap
     const h = Math.max(...nodes.map((n) => n.height)) + gap
-    const count = Math.max(1, Math.min(nodes.length, Math.floor(available / w)))
+    // Keep independent nodes in a compact grid even in a wide conversation.
+    const balanced = Math.ceil(Math.sqrt((nodes.length * h * 2) / w))
+    const count = Math.max(1, Math.min(nodes.length, balanced, Math.floor(available / w)))
     nodes.forEach((n, i) => {
       n.x = ((i % count) + 0.5) * w
       n.y = (Math.floor(i / count) + 0.5) * h
@@ -214,7 +216,7 @@ export async function render(ctx) {
   labels(graph, image, width < 520)
   const { width: w, height: h } = arrange(graph, width)
   image.setAttribute('viewBox', [0, 0, w, h].join(' '))
-  image.style.width = Math.ceil(w * 1.1) + 'px'
+  sizeGraph(ctx, image, w * 1.1)
   const wires = svg('g', {})
   image.replaceChildren(wires)
   for (const node of nodes) {

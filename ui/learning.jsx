@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { progressKey } from './progress.js'
 
 const endpoint = '/api/dsh-visual-response/learning'
@@ -31,12 +31,14 @@ export function recordGrade(session, spec, data) {
   post(session, 'grade', { kind, card, frame: data.frame, correct: data.correct }).catch(() => {})
 }
 
-export function Learning({ session, mode }) {
+export function useLearning(session, mode, active) {
   const [current, set] = useState()
   const [busy, wait] = useState(true)
   const [error, fail] = useState(false)
   const [cleared, reset] = useState(false)
+  const seq = useRef(0)
   async function sync(action) {
+    const serial = ++seq.current
     wait(true)
     fail(false)
     try {
@@ -48,17 +50,25 @@ export function Learning({ session, mode }) {
             signal: AbortSignal.timeout(3500),
           })
       if (!result.ok) throw Error()
-      set(await result.json())
+      const next = await result.json()
+      if (serial !== seq.current) return
+      set(next)
       reset(action === 'clear')
+      return action !== 'clear'
     } catch {
-      fail(true)
+      if (serial === seq.current) fail(true)
     } finally {
-      wait(false)
+      if (serial === seq.current) wait(false)
     }
   }
   useEffect(() => {
+    if (!active) return
+    set(undefined)
     sync()
-  }, [session, mode])
+    return () => {
+      seq.current++
+    }
+  }, [session, mode, active])
   const enabled = current?.enabled
   const info =
     mode === 'off'
@@ -71,36 +81,5 @@ export function Learning({ session, mode }) {
           ]
             .filter(Boolean)
             .join('　') || (cleared ? '已清除本次讲解记录。' : '根据追问和作答调整下一次讲解。')
-  return (
-    <div className="vr-learning">
-      <div className="vr-bar">
-        <b>自适应讲解</b>
-        <button
-          type="button"
-          role="switch"
-          aria-label="自适应讲解"
-          aria-checked={!!enabled}
-          disabled={busy || !current}
-          onClick={() => sync(enabled ? 'disable' : 'enable')}
-        >
-          {busy ? '同步中' : enabled ? '已开启' : '已关闭'}
-        </button>
-      </div>
-      {error ? (
-        <button type="button" onClick={() => sync()}>
-          同步失败，重试
-        </button>
-      ) : (
-        current && <small role="status">{info}</small>
-      )}
-      {enabled && (
-        <>
-          <small>仅在本次会话暂存作答情况。相关追问会附上讲解建议，30 分钟无活动后失效。</small>
-          <button type="button" disabled={busy} onClick={() => sync('clear')}>
-            清除讲解记录
-          </button>
-        </>
-      )}
-    </div>
-  )
+  return { enabled, info, busy, error, sync }
 }

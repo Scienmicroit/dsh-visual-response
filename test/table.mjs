@@ -9,17 +9,6 @@ export async function table({ page, frame, stream, naturalHeight, card }) {
     ['杭州', -1, '退货', 'C'],
     ['天津', 4, '发货', '=1'],
   ]
-  async function fit() {
-    await frame.locator('#root').evaluate(async (root) => {
-      // A filter or width change can emit two successive ResizeObserver
-      // messages before the parent has applied the requested frame height.
-      for (let i = 0; i < 30; i++) {
-        await new Promise(requestAnimationFrame)
-        if (root.scrollHeight + document.querySelector('footer').offsetHeight === innerHeight) break
-      }
-    })
-    await naturalHeight()
-  }
   async function show(title, fixed = false) {
     const item = { kind: 'table', columns, rows: fixed ? [...rows, ['缺列']] : rows }
     await stream(
@@ -29,7 +18,7 @@ export async function table({ page, frame, stream, naturalHeight, card }) {
     await card.getByText(title, { exact: true }).waitFor()
     await page.locator('.vr-loading').waitFor({ state: 'hidden' })
     await frame.locator('.dt-table').waitFor()
-    await fit()
+    await naturalHeight()
   }
   await show('各地出货记录')
   const order = () => frame.locator('.dt-table tbody tr td:first-child').allTextContents()
@@ -59,7 +48,7 @@ export async function table({ page, frame, stream, naturalHeight, card }) {
   await sort.click()
   await search.fill('发货')
   assert.deepEqual(await order(), ['天津', '上海'])
-  await fit()
+  await naturalHeight()
   const downloading = page.waitForEvent('download')
   await csv.click()
   const file = await downloading
@@ -74,7 +63,7 @@ export async function table({ page, frame, stream, naturalHeight, card }) {
   assert.equal((await order()).length, 4)
   const viewport = page.viewportSize()
   await page.setViewportSize({ ...viewport, width: 390 })
-  await fit()
+  await naturalHeight()
   assert.equal(
     await frame
       .locator('.dt-table td')

@@ -37,6 +37,23 @@
     600 15px ui-monospace,
     monospace;
 }
+.sort-stage {
+  color: var(--accent);
+  font-size: 14px;
+}
+.sort-progress {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.sort-total {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sort-counter::after {
+  content: ' 步';
+}
 .held,
 .note,
 .readout {
@@ -64,7 +81,7 @@
 }
 .trace-overview li {
   display: grid;
-  grid-template-columns: 28px 23% minmax(0, 1fr);
+  grid-template-columns: 28% minmax(0, 1fr);
   align-items: center;
   gap: 9px;
   padding: 10px 0;
@@ -72,12 +89,20 @@
 .trace-overview li + li {
   border-top: 1px solid var(--rule);
 }
+.sort-overview li {
+  grid-template-columns: 76px 23% minmax(0, 1fr);
+}
 .trace-number {
   text-align: center;
   font: 600 12px/28px system-ui;
   color: var(--accent);
   background: var(--tint);
-  border-radius: 50%;
+  border-radius: 7px;
+}
+.empty-sequence {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  padding: 6px 0;
 }
 .trace-caption code {
   display: block;
@@ -104,6 +129,11 @@
   color: var(--muted);
   font-size: 11px;
 }
+/* The numeric overflow check measures this element. A stretched grid item
+   would report the whole track, including fractional rounding, as text. */
+.trace-value b {
+  justify-self: center;
+}
 .trace-value.focused {
   border-color: var(--accent);
   background: var(--tint);
@@ -112,7 +142,10 @@
 }
 @container (max-width: 700px) {
   .trace-overview li {
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sort-overview li {
+    grid-template-columns: 76px minmax(0, 1fr);
   }
   .trace-values {
     grid-column: 1 / -1;
@@ -179,24 +212,42 @@
   text-align: center;
   min-width: 0;
 }
+#root > .ns {
+  width: min(100%, var(--ns-width));
+  justify-self: center;
+  /* In a larger viewer grow the whole diagram, including its rows and text. */
+  zoom: clamp(1, (100vw - 24px) / var(--ns-width), 1.65);
+}
 .blocks {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
+/* Keep the loop gutter continuous with its test. Only the inset body
+   owns the horizontal leg of the L, including mirrored and post-test loops. */
 .blocks > * + *,
 .halves,
-.loop,
-.loop + .test {
+.test + .loop > .blocks {
   border-top: 1px solid var(--edge);
 }
-.loop:first-child {
-  border-top: 0;
+.loop:first-child > .blocks {
+  border-bottom: 1px solid var(--edge);
+}
+.ns .repeat,
+.ns .branch {
+  display: flex;
+  flex-direction: column;
+}
+/* A nested branch or loop must meet the bottom of its taller sibling. */
+.ns .blocks > *,
+.ns .halves,
+.ns .cases,
+.ns .loop {
+  flex: 1 0 auto;
 }
 .stmt,
 .test {
   padding: 10px;
-  flex: 1;
   display: grid;
   place-content: center;
 }
@@ -211,7 +262,9 @@
   display: block;
 }
 .loop {
-  padding-left: 22px;
+  --gutter: clamp(10px, 10%, 46px);
+  display: flex;
+  padding-left: var(--gutter);
   background: var(--tint);
 }
 .loop > .blocks,
@@ -219,6 +272,7 @@
   border-left: 1px solid var(--edge);
 }
 .loop > .blocks {
+  flex: 1;
   background: var(--bg);
 }
 .halves {
@@ -610,15 +664,12 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 400px) {
   .ns .stmt,
   .ns .case-title,
   .ns .test,
   .ns .select {
     padding: 7px 4px;
-  }
-  .ns .loop {
-    padding-left: 12px;
   }
   .ns {
     font-size: 13px;
@@ -626,7 +677,7 @@
 }
 
 .ns .loop.right {
-  padding: 0 22px 0 0;
+  padding: 0 var(--gutter) 0 0;
 }
 .ns .loop.right > .blocks {
   border-left: none;
@@ -672,11 +723,6 @@
 }
 .ns.textbook .sides {
   font-size: 0.9em;
-}
-@media (max-width: 520px) {
-  .ns .loop.right {
-    padding-right: 14px;
-  }
 }
 .linked-trace {
   container-type: inline-size;

@@ -1,3 +1,4 @@
+import { preferenceMenu } from './preferences.mjs'
 import { softwareExamples } from './software.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -128,20 +129,35 @@ try {
   const box = page.locator('[data-composer-input]').first()
   if ((await box.getAttribute('contenteditable')) === 'false') await box.click()
   await page.locator('[data-composer-input][contenteditable=true]').first().waitFor()
+  const { preferences, section, option, openPreferences, saveOption, checkOption, closePreferences } =
+    preferenceMenu(page)
+  const trigger = button('会话可视化偏好')
   const mode = async (label, global = false) => {
-    await button('会话可视化偏好').click()
-    assert.equal(await page.locator('.vr-learning').count(), 0)
-    if (global) await button('全局默认').click()
-    const option = page
-      .locator('.vr-preferences[open] .vr-option')
-      .filter({ has: page.getByText(label, { exact: true }) })
-    await option.click()
-    await page
-      .locator('.vr-preferences[open] .vr-option[aria-pressed=true]:enabled')
-      .filter({ hasText: label })
-      .waitFor()
-    if (!global && label === '简洁') await stage('mode')
-    await button('关闭设置').click()
+    await openPreferences()
+    assert.equal(await section('自适应讲解').count(), 0)
+    assert.equal(await section('本会话工具').count(), 0)
+    if (global) {
+      await option(preferences, '全局默认').click()
+      await preferences.getByText('全局默认 · 配图偏好').waitFor()
+      assert.equal(await section('推理强度').count(), 0)
+    }
+    await saveOption(preferences, label)
+    if (!global && label === '简洁') {
+      await openPreferences()
+      await checkOption(preferences, label)
+      await stage('mode')
+      const anchor = await trigger.boundingBox()
+      const menu = await preferences.boundingBox()
+      assert(menu.y + menu.height <= anchor.y && Math.abs(menu.x - anchor.x) < 3)
+      await box.click({ position: { x: 8, y: 8 } })
+      await preferences.waitFor({ state: 'hidden' })
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
+      await openPreferences()
+      await option(preferences, '全局默认').click()
+      await option(preferences, '返回当前会话').click()
+      await checkOption(preferences, label)
+      await closePreferences()
+    }
   }
   const send = async (n, expected, offered = true, prompt = '问题' + n) => {
     await box.fill(prompt)
@@ -248,6 +264,8 @@ try {
   console.log('PASS global off, override in a second session and return to inheritance')
   await send(8, '软件工程绘图', true, '请举个例子说明软件工程中的常用图形。')
   for (const [kind, title, content] of softwareExamples) {
+    // Far-away slots deliberately have no renderer until the reader approaches.
+    await page.locator('.vr-slot').getByText(title, { exact: true }).scrollIntoViewIfNeeded()
     const graph = page.frameLocator('iframe[title="' + title + '"]')
     await graph.locator(kind === 'ns' ? '.ns' : 'svg[data-diagram="' + content.kind + '"]').waitFor()
     assert.equal(await graph.locator('#error').innerText(), '')

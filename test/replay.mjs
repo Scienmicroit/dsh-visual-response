@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
+// Use a separate page. Only speed up the host's 15 s first-paint watchdog.
+// Keep Chromium's visibility observers and sandbox rendering real.
+export async function replay({ browser, base, bootstrap }) {
+  const page = await browser.newPage({ viewport: { width: 800, height: 640 } })
+  page.setDefaultTimeout(4000)
+  let assets = 0,
+    records = 0
+  const svg = {
+    type: 'svg',
+    title: '离屏示意图',
+    content:
+      '<svg viewBox="0 0 300 120"><circle cx="50" cy="60" r="25"/><text x="90" y="60">示意图</text></svg>',
+  }
+  await page.route(base + '/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/')
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><body style="height:4500px"><main></main></body>',
+      })
+    const kind = url.pathname.split('/').pop()
+    if (kind === 'record') {
+      records++
+      return route.fulfill({ json: { id: url.searchParams.get('id'), version: 1, spec: svg } })
+    }
+    assets++
+    const body = await readFile('dist/' + kind + '.js', 'utf8')
+    return route.fulfill({ contentType: 'text/plain', body })
+  })
+  const stream = (spec) => page.evaluate((raw) => window.stream(raw, false), JSON.stringify(spec))
+  const position = async (y) => {
+    await page.evaluate((y) => {
+      window.scrollTo(0, y)
+    }, y)
+    await page.waitForTimeout(90)
+  }
+  const frame = page.frameLocator('iframe')
+  const timeout = page.locator('.vr-alert').filter({ hasText: '超时' })
+  const ready = page.locator('.vr-card button:enabled').filter({ hasText: 'PNG' })
+  try {
+    await page.goto(base)
+    await page.addScriptTag({ content: bootstrap })
+    await page.addScriptTag({ path: 'client.js' })
+    await page.evaluate(() => {
+      const run = window.setTimeout
+      window.setTimeout = (fn, ms, ...args) => run(fn, ms === 15000 ? 650 : ms, ...args)
+    })
+    // The first node in a restored conversation may be many screens away.
+    await position(3100)
+    await stream(svg)
+    await page.locator('.vr-pending').waitFor({ state: 'attached' })
+    await page.waitForTimeout(810)
+    assert.equal(assets, 0)
+    assert.equal(await page.locator('iframe').count(), 0)
+    // Within prefetch distance but still outside the actual viewport.
+    await position(600)
+    await page.locator('iframe').waitFor({ state: 'attached' })
+    assert(await page.locator('iframe').evaluate((node) => node.getBoundingClientRect().bottom < 0))
+    await page.waitForTimeout(810)
+    assert.equal(await timeout.count(), 0)
+    await position(0)
+    await ready.waitFor()
+    await frame.locator('#root circle').waitFor()
+    assert.equal(assets, 1)
+    await position(3100)
+    await page.waitForTimeout(810)
+    await position(0)
+    assert.equal(await timeout.count(), 0)
+    assert(await ready.isVisible())
+    assert.equal(assets, 1)
+    await position(3100)
+    await page.evaluate(() => window.show('f'.repeat(32)))
+    await page.locator('.vr-pending').waitFor({ state: 'attached' })
+    await page.waitForTimeout(120)
+    assert.equal(records, 0)
+    await position(0)
+    await ready.waitFor()
+    assert.equal(records, 1)
+    console.log('PASS distant inline and saved figures defer network and iframe creation')
+
+    // A real first-paint timeout may retry once on return, never in a loop.
+    await page.route('**/dsh-visual-response/lesson', (route) =>
+      route.fulfill({ body: '/* silent frame */' }),
+    )
+    await stream({ type: 'lesson', title: '启动超时', content: { kind: 'ns', blocks: ['等待'] } })
+    await timeout.waitFor()
+    assert.match(await timeout.innerText(), /加载超时.*15 秒/)
+    const first = await page.locator('iframe').elementHandle()
+    await position(3100)
+    await position(0)
+    await page.waitForFunction((node) => !node.isConnected, first)
+    await timeout.waitFor()
+    const second = await page.locator('iframe').elementHandle()
+    await position(3100)
+    await position(0)
+    assert(await second.evaluate((node) => node.isConnected))
+    await page.unroute('**/dsh-visual-response/lesson')
+
+    await stream({
+      type: 'function',
+      title: '接受概率',
+      controls: [{ key: 'T', label: '温度', min: 0.2, max: 5, step: 0.1, value: 1 }],
+      content: { x: [0, 6], curves: [{ name: 'p', expr: 'exp(-x/T)' }] },
+    })
+    await ready.waitFor()
+    const control = frame.getByRole('slider')
+    await control.press('ArrowRight')
+    await position(3000)
+    await position(0)
+    assert.equal(await control.inputValue(), '1.1')
+    console.log('PASS offscreen recovery, bounded retry and temperature slider')
+    const curve = (expr) => ({
+      type: 'function',
+      title: '函数测试',
+      content: { curves: [{ name: 'f', expr }] },
+    })
+    await stream(curve('unknown(x)'))
+    await page.locator('.vr-invalid summary').filter({ hasText: '表达式错误' }).waitFor()
+    assert.equal(await page.locator('iframe').count(), 0)
+    await stream(curve('sin(x'))
+    await page.locator('.vr-alert').filter({ hasText: '表达式错误' }).waitFor()
+    await stream(curve('sqrt(-1)'))
+    await page.locator('.vr-alert').filter({ hasText: '绘制失败' }).waitFor()
+    await page.route('**/dsh-visual-response/svg', (route) => route.fulfill({ status: 503 }), {
+      times: 1,
+    })
+    await stream(svg)
+    await page.locator('.vr-status').filter({ hasText: '加载失败' }).waitFor()
+    await page.getByRole('button', { name: '重试', exact: true }).click()
+    await ready.waitFor()
+    console.log('PASS expression, drawing and loading errors have separate messages')
+  } finally {
+    await page.close()
+  }
+}

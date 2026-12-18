@@ -28,7 +28,42 @@ output span{display:inline-block}
 [data-kind=interactive] main{grid-template-columns:minmax(0,1fr)}
 #note{font-size:12px;color:var(--muted);text-align:center}
 #error:not(:empty){color:#c45142;padding:10px;overflow-wrap:anywhere}
+.function-detail{height:auto}
+.function-primary{width:100%;min-width:0;position:relative;overflow:clip}
+.function-canvas{height:100%}
+.inspect-mark{position:absolute;pointer-events:none;fill:color-mix(in srgb,var(--accent) 8%,transparent);stroke:var(--accent);stroke-width:1.2;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+div.inspect-mark{background:color-mix(in srgb,var(--accent) 7%,transparent);outline:1px dashed var(--accent);outline-offset:-1px}
+.inspect-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font:12px/1.5 system-ui}
+.function-detail .inspect-toolbar{margin:6px 14px 12px}
+.inspect-toolbar button{font:inherit;min-height:28px;padding:3px 9px;border-color:transparent;color:var(--muted)}
+.inspect-toolbar button:hover{border-color:var(--rule)}
+.inspect-toolbar button[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--bg));font-weight:600}
+.inspect-drag{position:absolute;cursor:crosshair;pointer-events:all;touch-action:none;user-select:none}
+.inspect-hint{color:var(--muted);font-size:12px}
+.detail-samples{font:12px/1.65 system-ui;font-variant-numeric:tabular-nums;color:var(--muted);overflow-wrap:anywhere}
+.function-detail .math-details{margin:6px 14px 14px}
+.function-detail.detail-only{padding:12px}
+.function-detail.detail-only .math-details{margin:0}
+.detail-key{display:flex;flex-wrap:wrap;gap:4px 18px;flex:0 0 100%;min-width:0}
+.math-details{display:flex;flex-wrap:wrap;gap:14px;min-width:0;font:13px/1.5 system-ui;overflow-wrap:anywhere}
+.detail-pane{display:flex;flex:1 1 312px;flex-direction:column;gap:10px;min-width:0;border-top:1px solid var(--rule);padding-top:12px}
+.detail-heading{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums}
+.detail-heading strong{font-size:14px;color:var(--accent)}
+.detail-sketch{--caution:#92500c}
+.dark .detail-sketch{--caution:#ffca8b}
+.detail-sketch strong,.detail-warning{color:var(--caution)}
+.detail-warning{padding:8px 11px;border-radius:7px;background:color-mix(in srgb,var(--caution) 8%,var(--bg));font-size:12px;line-height:1.65}
+.detail-heading span,.detail-caption{color:var(--muted);font-size:12px}
+.detail-axes{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.detail-y,.detail-x{display:flex;justify-content:space-between}
+.detail-y{flex-direction:column;align-items:flex-end}
+.detail-x{grid-column:2;display:grid;grid-template-columns:repeat(3, minmax(0,1fr))}
+.detail-x span:nth-child(2){text-align:center}
+.detail-x span:last-child{text-align:right}
+main .math-details svg{width:100%;max-width:none;height:clamp(128px,23vw,195px);margin:0}
+.detail-only .detail-key + .detail-pane:last-child svg{height:clamp(128px,31vw,260px)}
 @media(max-width:420px){#timeline:not([hidden]){flex-wrap:wrap;gap:6px}#seek{order:-1;flex-basis:100%}#counter{margin-left:auto}}
+main .math-details svg.spatial, main .math svg.spatial{height:auto;width:100%;max-width:520px;margin:auto}
 </style></head><body><div class="stage"><main id="root"></main></div><div id="error" role="alert"></div><div class="panel"><footer>
 <div id="note"></div><div id="controls"></div>
 <div id="timeline" hidden><button id="prev" aria-label="上一步">‹</button><button id="play">播放</button><button id="next" aria-label="下一步">›</button>

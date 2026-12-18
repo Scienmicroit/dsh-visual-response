@@ -1,5 +1,6 @@
 import { conceptRequest, everydayTopic, newConcept, userInput } from './scenes.js'
-import { timed, sorts } from './lessons.js'
+import { timed, sorts, sortNames } from './lessons.js'
+import { predictionTarget } from './timeline.js'
 
 // These rules only choose from fixed teaching suggestions. No question, card
 // title, chosen option, answer key or other user string enters the reminder.
@@ -45,14 +46,7 @@ const strategiesUI = {
   reason: '解释这一步',
 }
 const topics = {
-  insertion: '插入排序',
-  bubble: '冒泡排序',
-  selection: '选择排序',
-  quick: '快速排序',
-  shell: '希尔排序',
-  heap: '堆排序',
-  merge: '归并排序',
-  radix: '基数排序',
+  ...sortNames,
   stack: '栈',
   queue: '队列',
   linked: '链表',
@@ -346,7 +340,7 @@ export function createAdaptive(prefs, now = Date.now, acceptRequest = () => fals
     if (['walk', 'guide', 'transfer'].includes(strategy)) detail += focus[state.subject] || ''
     if (last && ['retry', 'rebuild', 'corrected'].includes(strategy)) {
       const subject = topics[last.kind]
-      const step = last.kind === 'quiz' ? '' : '第' + (last.frame + 1) + '步的预测'
+      const step = last.kind === 'quiz' ? '' : predictionTarget(last.kind, last.frame) + '的预测'
       const tip = focus[last.kind] || (sorts.includes(last.kind) ? '区分比较与实际写入。' : '')
       detail += '最近练习为' + subject + step + '。' + tip
     }

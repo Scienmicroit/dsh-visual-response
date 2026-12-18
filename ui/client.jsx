@@ -1,3 +1,4 @@
+import { mathKinds } from '../math.js'
 import { actionsFor, intents, actionPrompt } from '../actions.js'
 import { answerColors } from './palette.js'
 import { modelDirectory } from './effort.js'
@@ -5,20 +6,23 @@ import { recordGrade } from './learning.jsx'
 import { softwareKinds } from '../software.js'
 import React, { useState, useRef, useEffect, useMemo } from 'react'
 import template from '../engine/frame.html'
+import { figureWidth } from './figure-width.js'
 import css from './style.css'
-import { Access } from './access.jsx'
 import { Modes } from './modes.jsx'
 import { isId, storedFigures, svgViewBox } from '../spec.js'
 import { resultId, missingIds } from './tail.js'
-import { parseInline, draftSpec, svgDraft, maxInlineLength } from './inline.js'
+import { parseInline, draftSpec, svgDraft, maxInlineLength, savedPlot } from './inline.js'
 import { question } from './question.js'
 import { inheritProgress, progressKey, readProgress, saveProgress } from './progress.js'
 import { watchSteps } from './step-links.js'
 import { registerCopy, bindAnswerCopy, installSelectionCopy, answerParts, unavailable } from './copy.js'
 import { figureText } from './copy-text.js'
 import { attachMotion } from './motion.js'
+import { observeVisibility, watchFrame } from './visibility.js'
+import { ExpressionError } from '../math.js'
 
 const api = '/api/dsh-visual-response/'
+const renderTimeout = '加载超时 · 图表在可见区域等待了 15 秒，仍未完成绘制。'
 const icons = {
   copy: 'M9 8h11v13H9z M5 16H3V3h11v2',
   reset: 'M3 11a9 9 0 1 1 2 7M3 4v7h7',
@@ -91,39 +95,15 @@ function useDark(ref) {
   }, [])
   return dark
 }
-// Only constrain small illustrations. A large diagram or a nested example
-// still gets the entire text column. Height always comes from the frame.
-function illustrationWidth(spec, lesson) {
-  if (spec.type === 'svg') {
-    const width = svgViewBox(spec.content)?.[2]
-    if (width > 0) return Math.max(340, Math.ceil(width + 24))
-  }
-  if (lesson?.kind === 'ns' && lesson.blocks.length <= 4) {
-    const short = (x) => typeof x === 'string' && x.length <= 18
-    const single = (b) => short(b) || short(b.call)
-    const simple = (a) => a.length <= 3 && a.every(single)
-    if (
-      lesson.blocks.every(
-        (b) =>
-          single(b) ||
-          (b.switch &&
-            short(b.switch) &&
-            b.cases.length <= 4 &&
-            b.cases.every(([label, items]) => short(label) && simple(items))) ||
-          (b.if && short(b.if) && simple(b.then) && simple(b.else || [])) ||
-          (b.body && short(b.while || b.until || b.for) && simple(b.body)),
-      )
-    )
-      return 416
-  }
-}
 function Card({ copyKey, record, code, draft = false, scope, history, insert, grade, seed }) {
   const { id, spec, version } = record
+  const lesson = useMemo(() => (spec.type === 'lesson' ? JSON.parse(spec.content) : null), [spec])
+  const maxWidth = useMemo(() => (draft ? undefined : figureWidth(spec, lesson)), [draft, spec, lesson])
   const [copyFallback, setCopyFallback] = useState(false)
   const [manual, setManual] = useState('')
   const asked = useRef(false)
   const [source, setSource] = useState(false),
-    [modal, setModal] = useState(false),
+    [phase, setPhase] = useState('inline'),
     [attempt, reset] = useState(0)
   const [error, fail] = useState(''),
     [ready, setReady] = useState(false),
@@ -152,6 +132,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
     if (!draft) return registerCopy(slot.current, copyKey, scope, text)
   }, [mounted, progress, draft, copyKey, scope, error])
   const nonce = useMemo(token, [attempt, dark, id, mounted, key, progress])
+  const retried = useRef(false)
   const [theme, setTheme] = useState(null)
   React.useLayoutEffect(() => {
     const root =
@@ -171,28 +152,36 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
     frame.current?.contentWindow?.postMessage({ token: nonce, event, data }, '*')
   useEffect(() => {
     if (draft) return
-    motion.current = attachMotion(dialog.current, slot.current, button.current, setModal)
+    motion.current = attachMotion(dialog.current, slot.current, button.current, setPhase)
     return () => motion.current.dispose()
   }, [])
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     visible.current = ''
     setReady(false)
     asked.current = false
     setCopyFallback(false)
     setManual('')
     dialog.current.style.removeProperty('--vr-content-height')
+    slot.current.style.removeProperty('--vr-measured-width')
     fail('')
     notify('')
-    const timeout = setTimeout(() => fail('加载超时，请重试或查看源码。'), 15000)
+    const monitor = watchFrame(frame.current, {
+      pause: () => send('pause'),
+      resume: () => send('resume'),
+      onTimeout: () => fail(renderTimeout),
+    })
     let steps
     const onMessage = (e) => {
       if (e.source !== frame.current?.contentWindow || e.data?.token !== nonce) return
       const { event, data } = e.data
+      if (event === 'width' && !draft && Number.isSafeInteger(data) && data > 0 && data <= 8192) {
+        slot.current.style.setProperty('--vr-measured-width', Math.max(380, data) + 'px')
+      }
       if (
         event === 'size' &&
         Number.isSafeInteger(data) &&
         data > 0 &&
-        !dialog.current.hasAttribute('data-modal')
+        dialog.current.dataset.modal !== 'open'
       ) {
         dialog.current.style.setProperty('--vr-content-height', data + 'px')
       }
@@ -232,12 +221,13 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
         }
       }
       if (event === 'ready') {
-        clearTimeout(timeout)
+        monitor.finish()
+        retried.current = false
         setReady(true)
         fail('')
       }
       if (event === 'failure') {
-        clearTimeout(timeout)
+        monitor.finish()
         fail(String(data))
       }
       if (
@@ -259,32 +249,53 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
       }
     }
     window.addEventListener('message', onMessage)
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) send('pause')
-    })
-    observer.observe(frame.current)
     return () => {
-      clearTimeout(timeout)
+      monitor.dispose()
       steps?.dispose()
-      observer.disconnect()
       window.removeEventListener('message', onMessage)
     }
   }, [nonce])
-  const syncLayout = () => send(dialog.current.hasAttribute('data-modal') ? 'fullscreen' : 'inline')
-  useEffect(syncLayout, [modal, nonce])
+  useEffect(() => {
+    if (error !== renderTimeout || retried.current || draft) return
+    // On timeout the frame itself is hidden. Watch the outer card for a
+    // genuine return, and rebuild it once without losing saved input.
+    let away = false
+    return observeVisibility(dialog.current, (visible) => {
+      if (!visible) away = true
+      else if (away && !retried.current) {
+        retried.current = true
+        reset((v) => v + 1)
+      }
+    })
+  }, [error, draft])
+  const syncLayout = () => send(dialog.current.dataset.modal === 'open' ? 'fullscreen' : 'inline')
+  React.useLayoutEffect(syncLayout, [phase, nonce])
   useEffect(() => {
     if (draft && (ready || error) && spec !== mounted) send('preview', spec.content)
   }, [draft, ready, error, spec, mounted, nonce])
   const restart = () => {
+    retried.current = false
     progress.current = undefined
     if (!temporary) saveProgress(key)
     setSource(false)
     reset((v) => v + 1)
   }
   const exportHTML = () => {
+    const math =
+      mounted.type === 'function' ||
+      (mounted.type === 'lesson' && mathKinds.includes(JSON.parse(mounted.content).kind))
     const standalone =
       '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DSH Visual Response</title><style>body{margin:0}iframe{display:block;width:100%;height:100dvh;border:0}</style><iframe sandbox="allow-scripts" srcdoc="' +
-      makePage(mounted, dark, token(), code, false, undefined, theme?.bindings, true)
+      makePage(
+        mounted,
+        dark,
+        token(),
+        code,
+        false,
+        math ? progress.current : undefined,
+        theme?.bindings,
+        true,
+      )
         .replaceAll('&', '&amp;')
         .replaceAll('"', '&quot;')
         .replaceAll('<', '&lt;') +
@@ -308,21 +319,16 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
       notify('请在对话中要求重新生成这张图。')
     }
   }
-  const lesson = spec.type === 'lesson' ? JSON.parse(spec.content) : null
   const readOnly =
     spec.static ||
     (spec.type === 'lesson' && ['ns', 'matrix', ...softwareKinds].includes(lesson.kind)) ||
     ['drawing', 'svg', 'diagram', 'formula'].includes(spec.type)
   const actions = draft ? [] : actionsFor(mounted)
   const compact = !!readOnly && !draft && !history && version <= 1
+  const modal = phase !== 'inline'
   const full = modal ? '退出全屏' : '全屏'
   return (
-    <div
-      ref={slot}
-      className="vr-slot"
-      data-figure={compact || undefined}
-      style={compact ? { maxWidth: illustrationWidth(spec, lesson) } : undefined}
-    >
+    <div ref={slot} className="vr-slot" data-figure={compact || undefined} style={{ maxWidth }}>
       <dialog open ref={dialog} className="vr-card" data-dark={dark} aria-label={spec.title}>
         <div className="vr-head">
           <div className="vr-heading">{spec.title}</div>
@@ -418,7 +424,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
                 (spec.type === 'formula' ? 230 : 376) +
                   (spec.controls?.length || 0) * 32 +
                   (spec.frames ? 52 : 0) +
-                  (spec.numbers ? 46 : 0)) + 'px',
+                  (spec.numbers && !spec.static ? 46 : 0)) + 'px',
           }}
         >
           <iframe
@@ -525,6 +531,12 @@ async function load(path, signal) {
   if (!res.ok) throw Error('无法加载图形，请确认插件已启用且本地记录仍在。')
   return res
 }
+function loadMessage(signal, record = false) {
+  const target = record ? '本地图表记录' : '绘图组件'
+  if (signal.aborted && signal.reason?.name === 'TimeoutError')
+    return '加载超时 · 读取' + target + '超过 20 秒，请重试。'
+  return '加载失败 · 无法读取' + target + (record ? '，请确认原记录仍在。' : '，请确认插件已启用。')
+}
 function Fallback({ scope, copyKey, text, children }) {
   const ref = useRef()
   useEffect(() => registerCopy(ref.current, copyKey, scope, () => text), [copyKey, scope, text])
@@ -538,7 +550,37 @@ function Fallback({ scope, copyKey, text, children }) {
     </div>
   )
 }
+// The chat can mount the whole history on startup. Fetch records and renderer
+// bundles only on approach. Keep mounted frames alive for interaction and copy.
+function useOnApproach(immediate = false) {
+  const ref = useRef(null)
+  const [active, activate] = useState(immediate)
+  useEffect(() => {
+    if (active) return
+    return observeVisibility(
+      ref.current,
+      (near) => {
+        if (near) activate(true)
+      },
+      '480px 0px',
+    )
+  }, [active])
+  return [ref, active]
+}
+
+function Pending({ anchor, spec }) {
+  const bounds = spec?.type === 'svg' && svgViewBox(spec.content)
+  const style = bounds
+    ? { aspectRatio: bounds[2] / bounds[3], maxWidth: figureWidth(spec) }
+    : { minHeight: spec?.height || 260 }
+  return (
+    <div ref={anchor} className="vr-slot vr-pending" style={style} aria-busy="true">
+      <div className="vr-status">{spec?.title || '正在加载可视化…'}</div>
+    </div>
+  )
+}
 function Visual({ id, insert, scope, grade }) {
+  const [anchor, active] = useOnApproach()
   const [path, setPath] = useState([id])
   const current = path.at(-1)
   const [pending, wait] = useState(false)
@@ -546,6 +588,7 @@ function Visual({ id, insert, scope, grade }) {
     [loaded, set] = useState(),
     [error, fail] = useState('')
   useEffect(() => {
+    if (!active) return
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
     fail('')
@@ -557,11 +600,12 @@ function Visual({ id, insert, scope, grade }) {
       const figures = storedFigures(record.spec)
       if (figures) {
         if (!signal.aborted) {
-          set({ record, figures })
+          set({ record, figures: figures.map(savedPlot) })
           wait(false)
         }
         return
       }
+      record.spec = savedPlot(record.spec)
       fallback = record
       const code = await (await load(record.spec.type, signal)).text()
       let seed
@@ -580,14 +624,14 @@ function Visual({ id, insert, scope, grade }) {
         set({ record, code, seed })
         wait(false)
       }
-    })().catch((e) => {
+    })().catch(() => {
       if (!controller.signal.aborted) {
-        fail({ message: e.message, record: fallback })
+        fail({ message: loadMessage(signal, !fallback), record: fallback })
         wait(false)
       }
     })
     return () => controller.abort()
-  }, [current, retry, scope])
+  }, [active, current, retry, scope])
   const older = loaded?.record.spec.previous
   const back = () => setPath(path.slice(0, -1))
   const history =
@@ -668,14 +712,16 @@ function Visual({ id, insert, scope, grade }) {
       grade={grade}
     />
   ) : (
-    <div className="vr-status">正在加载可视化…</div>
+    <Pending anchor={anchor} />
   )
 }
 function Inline({ copyKey, spec, draft = false, scope, insert, grade }) {
+  const [anchor, active] = useOnApproach(draft)
   const [retry, retryLoad] = useState(0)
   const [asset, setAsset] = useState(null)
   const type = spec.type
   useEffect(() => {
+    if (!active) return
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
     load(type, signal)
@@ -683,17 +729,12 @@ function Inline({ copyKey, spec, draft = false, scope, insert, grade }) {
       .then((code) => {
         if (!signal.aborted) setAsset({ type, code })
       })
-      .catch((e) => {
-        if (!controller.signal.aborted) setAsset({ type, error: e.message })
+      .catch(() => {
+        if (!controller.signal.aborted) setAsset({ type, error: loadMessage(signal) })
       })
     return () => controller.abort()
-  }, [type, retry])
-  if (asset?.type !== type)
-    return (
-      <div className="vr-status" role="status">
-        正在加载图形…
-      </div>
-    )
+  }, [active, type, retry])
+  if (asset?.type !== type) return <Pending anchor={anchor} spec={spec} />
   if (asset.error)
     return (
       <Fallback
@@ -760,7 +801,7 @@ function Fence({ code, children, streaming, scope, insert, grade }) {
     try {
       return { spec: parseInline(raw) }
     } catch (e) {
-      return { error: e.message }
+      return { error: e.message, expression: e instanceof ExpressionError }
     }
   }, [raw, streaming])
   const spec = result?.spec
@@ -771,7 +812,9 @@ function Fence({ code, children, streaming, scope, insert, grade }) {
   return (
     <Fallback scope={scope} copyKey={raw} text={unavailable(raw)}>
       <details className="vr-invalid">
-        <summary>图形未能显示 · {result?.error || '图形过大'} · 查看源码</summary>
+        <summary>
+          {result?.expression ? '表达式错误' : '图形解析失败'} · {result?.error || '图形过大'} · 查看源码
+        </summary>
         <pre>{raw.slice(0, maxInlineLength)}</pre>
       </details>
     </Fallback>
@@ -892,7 +935,7 @@ export const plugin = {
         {
           name: left,
           id: 'dsh-visual-response/mode',
-          inject: (session) => ({ session, Access, directory: modelDirectory(ctx, session) }),
+          inject: (session) => ({ session, directory: modelDirectory(ctx, session) }),
         },
         Modes,
       ),

@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { parseInline } from './ui/inline.js'
+import { ExpressionError } from './math.js'
 import { isId } from './spec.js'
+import { sortConflict } from './sorting.js'
+import { runConflict } from './run-counts.js'
 
 // Ignore examples inside other Markdown fences, quoted transcripts and reasoning.
-export function visualBlocks(text) {
-  const out = []
+function answerParts(text) {
+  const out = [],
+    prose = []
   let open
   for (const line of text.split(/\r?\n/)) {
     if (open) {
@@ -18,10 +22,15 @@ export function visualBlocks(text) {
       const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
       if (match)
         open = { mark: match[1], lines: /^dsh-vis(?:ual)?$/.test(match[2].trim()) ? [] : undefined }
+      else if (!/^\s*(?:>|\|)|^(?: {4}|\t)/.test(line)) prose.push(line.replace(/`[^`]*`/g, ''))
     }
   }
   if (open?.lines) out.push(open.lines.join('\n').trim())
-  return out
+  return { blocks: out, prose: prose.join('\n') }
+}
+
+export function visualBlocks(text) {
+  return answerParts(text).blocks
 }
 
 // Parse only. Never run a renderer, JS program or expression in the host.
@@ -59,11 +68,14 @@ export async function problems(text, signal) {
   const errors = [],
     diagrams = [],
     indices = []
-  for (const [i, raw] of visualBlocks(text).slice(0, 16).entries()) {
+  const { blocks, prose } = answerParts(text)
+  const lessons = []
+  for (const [i, raw] of blocks.slice(0, 16).entries()) {
     if (isId(raw)) continue
     const index = '第' + (i + 1) + '幅'
     try {
       const spec = parseInline(raw)
+      if (spec.type === 'lesson') lessons.push(spec)
       if (spec.type === 'diagram' && /^\s*(?:sequenceDiagram|flowchart|graph)\b/.test(spec.content)) {
         diagrams.push(spec.content)
         indices.push(index)
@@ -76,20 +88,28 @@ export async function problems(text, signal) {
     } catch (e) {
       // No interpolated source, exception snippets or tool arguments in notices.
       const hint =
-        e instanceof SyntaxError || /JSON/.test(e.message)
-          ? '检查 JSON 引号、转义与括号'
-          : /chart|series|labels/.test(e.message)
-            ? '核对图表类型、标签与每列数据的长度和数值'
-            : /domain|range/.test(e.message)
-              ? '检查范围和滑块初值'
-              : /svg/i.test(e.message)
-                ? '使用单个带 viewBox 的纯静态 SVG'
-                : '检查内置类型、必填字段、字段类型与下标'
+        e instanceof ExpressionError
+          ? '核对 expr 的变量、滑块和函数名，指数函数可写 Math.exp(-x)'
+          : e instanceof SyntaxError || /JSON/.test(e.message)
+            ? '检查 JSON 引号、转义与括号'
+            : /chart|series|labels/.test(e.message)
+              ? '核对图表类型、标签与每列数据的长度和数值'
+              : /domain|range/.test(e.message)
+                ? '检查范围和滑块初值'
+                : /svg/i.test(e.message)
+                  ? '使用单个带 viewBox 的纯静态 SVG'
+                  : '检查内置类型、必填字段、字段类型与下标'
       errors.push(index + ' ' + hint)
     }
   }
   const bad = await checkDiagrams(diagrams, signal).catch(() => [])
   for (const i of bad) errors.push(indices[i] + ' 检查 Mermaid 语法、括号和连线，流程图可改用 drawing')
+  if (!signal?.aborted && !errors.length && blocks.length <= 16 && !blocks.some(isId)) {
+    const conflict =
+      sortConflict(prose, lessons) ||
+      (blocks.length === 1 && lessons.length === 1 && runConflict(prose, lessons[0]))
+    if (conflict) errors.push(conflict)
+  }
   return errors
 }
 
@@ -164,7 +184,7 @@ export function registerRepair(ctx, active, current) {
               text:
                 '图形校验未通过。' +
                 errors.join('。') +
-                '。请完整重发当前最终回答，原位修正对应 dsh-visual 围栏，保留原讲解、数据及正确的图。不要调用工具或解释修复过程。',
+                '。请完整重发当前最终回答，只修正出错的讲解或 dsh-visual 围栏，保留原题数据、正确的讲解和图。不要调用工具或解释修复过程。',
             },
           ],
         })

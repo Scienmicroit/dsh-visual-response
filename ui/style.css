@@ -1,11 +1,21 @@
 .vr-slot {
   display: block !important;
   width: 100%;
+  max-width: var(--vr-measured-width, none);
   min-width: 0;
   margin: 14px 0;
   container-type: inline-size;
   text-align: left;
   white-space: normal;
+}
+.vr-slot.vr-pending {
+  max-height: 760px;
+  min-height: 80px;
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+.vr-pending .vr-status {
+  opacity: 0.7;
 }
 .vr-slot .vr-card {
   --vr-g: #08796d;
@@ -66,20 +76,69 @@
   }
 }
 .vr-slot .vr-card[data-modal] {
+  /* DSH updates this inset with the native title bar. Electron drag regions
+     can still extend below it when the conversation tabs wrap. */
   position: fixed;
-  inset: 0;
-  width: calc(100vw - 32px);
-  height: calc(100dvh - 32px);
-  margin: auto;
-  box-shadow: 0 10px 80px #0003;
+  inset: max(16px, var(--dsh-frame-overlay-top, 16px), env(safe-area-inset-top, 0px)) 16px 16px;
+  width: auto;
+  height: auto;
+  -webkit-app-region: no-drag;
+  contain: layout;
+  overscroll-behavior: contain;
+}
+.vr-slot .vr-card[data-modal='origin'],
+.vr-slot .vr-card[data-modal='closing'] {
+  inset: var(--vr-y) auto auto var(--vr-x);
+  width: var(--vr-width);
 }
 .vr-card::backdrop {
   background: #0a16296b;
-  animation: vr-fade 0.24s ease-out;
+  opacity: 0;
+  touch-action: none;
 }
-@keyframes vr-fade {
-  from {
-    background: transparent;
+.vr-card[data-modal='open']::backdrop {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vr-card::backdrop {
+    transition: opacity 240ms ease-out;
+  }
+  .vr-card[data-modal='open']::backdrop {
+    transition-duration: 300ms;
+  }
+  @starting-style {
+    .vr-card[data-modal='open']::backdrop {
+      opacity: 0;
+    }
+  }
+}
+/* Only the card changes size. Let its transform carry both surfaces, with
+   no second position or size animation from the browser's snapshot group. */
+.vr-card .vr-body::view-transition-group(root) {
+  animation: none;
+  transform: none;
+  width: 100%;
+  height: 100%;
+}
+.vr-card .vr-body::view-transition-old(root),
+.vr-card .vr-body::view-transition-new(root) {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  animation: none;
+  mix-blend-mode: normal;
+}
+.vr-card .vr-body::view-transition-old(root) {
+  z-index: 1;
+  animation: vr-layout 90ms ease-in-out both;
+}
+@keyframes vr-layout {
+  from,
+  32% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 .vr-card .vr-head,
@@ -94,6 +153,7 @@
   gap: 2px 6px;
 }
 .vr-card .vr-heading {
+  transform-origin: -16px -7px;
   white-space: pre-line;
   text-wrap: balance;
   flex: 1 1 130px;
@@ -105,6 +165,7 @@
   line-height: 1.5;
 }
 .vr-card .vr-actions {
+  transform-origin: calc(100% + 10px) -7px;
   color: var(--vr-sub);
   justify-content: flex-end;
   margin-left: auto;
@@ -169,10 +230,10 @@
   display: block;
   min-height: 0;
 }
-.vr-card:not([data-modal]) .vr-body:has(.vr-source) {
+.vr-card:not([data-modal='open']) .vr-body:has(.vr-source) {
   min-height: 240px;
 }
-.vr-card[data-modal] .vr-body {
+.vr-card[data-modal='open'] .vr-body {
   height: auto;
   flex: 1;
 }
@@ -253,11 +314,6 @@
     padding: 6px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .vr-card::backdrop {
-    animation: none;
-  }
-}
 .vr-invalid {
   margin: 12px 0;
   padding: 10px 14px;
@@ -323,126 +379,70 @@
   border-radius: 8px;
   padding: 8px;
 }
-.vr-mode,
-.vr-preferences button {
+.vr-mode {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  appearance: none;
+  height: 28px;
+  min-width: 0;
+  gap: 4px;
+  padding: 0 4px 0 12px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, inherit);
   font: inherit;
   font-size: 13px;
-  color: inherit;
-  border-radius: 9px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
   cursor: pointer;
-  padding: 7px 10px;
-  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-  background: transparent;
-  line-height: 1.45;
 }
-.vr-mode.vr-small {
-  border: 0;
-  padding: 5px 7px;
-  white-space: nowrap;
-  opacity: 0.85;
-  font-size: 12px;
+.vr-mode:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
 }
-.vr-mode:hover,
-.vr-preferences button:hover {
-  background: color-mix(in srgb, currentColor 7%, transparent);
+.vr-mode:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
-.vr-preferences {
-  width: min(420px, 94vw);
-  margin: auto;
-  position: fixed;
-  inset: 0;
-  max-height: 92dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0;
-  background: Canvas;
-  color: CanvasText;
-  border: 1px solid color-mix(in srgb, currentColor 13%, transparent);
-  border-radius: 18px;
-  box-shadow: 0 16px 64px #0003;
-  font: 14px/1.5 system-ui;
+.vr-mode .vr-chevron {
+  color: var(--dsw-alias-label-caption);
 }
-.vr-preferences::backdrop {
-  background: #10182855;
+.vr-mode[aria-expanded='true'] .vr-chevron {
+  transform: rotate(180deg);
 }
-.vr-preferences section {
-  padding: 20px;
+@media (prefers-reduced-motion: no-preference) {
+  .vr-mode .vr-chevron {
+    transition: transform 120ms ease;
+  }
 }
-.vr-preferences .vr-switch {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  background: color-mix(in srgb, currentColor 6%, transparent);
-  border-radius: 11px;
-}
-.vr-preferences .vr-switch button {
-  border: none;
-}
-.vr-preferences .vr-switch [aria-pressed='true'] {
-  background: Canvas;
-  box-shadow: 0 1px 4px #0002;
-  font-weight: 600;
-}
-.vr-preferences p,
-.vr-preferences small,
-.vr-preferences [role='status'] {
-  display: block;
-  opacity: 0.72;
-  font-size: 12px;
-}
-.vr-preferences p {
-  margin: 6px 0 16px;
-}
-.vr-preferences .vr-choice {
-  margin: 0 0 16px;
-}
-.vr-preferences .vr-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 7px 0 5px;
-}
-.vr-preferences .vr-options button {
-  flex: 1 0 auto;
-  min-width: 44px;
-  padding: 7px;
-  white-space: nowrap;
-}
-.vr-preferences .vr-options [aria-pressed='true'] {
-  border-color: #169784;
-  background: #11978215;
-  color: light-dark(#09665d, #89edda);
-  font-weight: 600;
-}
-.vr-preferences .vr-options button:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-.vr-preferences section > [role='status'] {
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-}
-.vr-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-@media (max-width: 850px) {
-  .vr-mode.vr-small span {
+@container (max-width: 460px) {
+  .vr-mode > span {
     display: none;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .vr-preferences[open] {
-    animation: vr-fade 0.18s ease-out;
-  }
+/* Both native menu levels are portalled to body. Keep label styles local to the row. */
+.vr-menu-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.vr-menu-line > small {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.vr-menu-line > :is(small, svg):nth-child(2) {
+  margin-inline-start: auto;
+}
+.vr-menu-sr {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.vr-menu-line > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 strong[data-vr-step][role='button'] {
@@ -485,35 +485,6 @@ strong[data-vr-step]::after {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.vr-preferences .vr-learning {
-  margin: 12px 0;
-  padding: 12px 0 6px;
-  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-}
-.vr-learning small {
-  margin: 4px 0 8px;
-  line-height: 1.6;
-}
-.vr-preferences .vr-learning button {
-  font-size: 12px;
-  padding: 4px 9px;
-}
-.vr-preferences .vr-learning [aria-checked='true'] {
-  background: #11978215;
-  border-color: #169784;
-}
-
-.vr-file-access {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  font-size: 13px;
-}
-.vr-file-access input {
-  accent-color: #087e77;
-}
-
 /* Keep simple read-only figures in the text flow. The slot is also the
    motion anchor, so expanding a figure never resizes its source. */
 .vr-slot[data-figure] {

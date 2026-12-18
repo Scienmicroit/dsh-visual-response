@@ -1,10 +1,32 @@
-import { treeNodes } from '../lessons.js'
+import { treeNodes, treeOrders, graphOrders, linear, validOp } from '../lessons.js'
+
+export function structureState(p, saved = {}) {
+  if (linear.includes(p.kind)) {
+    const { ops } = saved
+    return {
+      ops:
+        Array.isArray(ops) && ops.length <= 100 && ops.every((op) => validOp(p.kind, op))
+          ? ops
+          : (p.ops ?? []),
+    }
+  }
+  const orders = p.kind === 'tree' ? treeOrders : graphOrders
+  const order = orders.includes(saved.order) ? saved.order : (p.order ?? orders[0])
+  if (p.kind === 'tree') return { order }
+  const start =
+    Number.isInteger(saved.start) && saved.start >= 0 && saved.start < p.nodes.length
+      ? saved.start
+      : (p.start ?? 0)
+  return { order, start }
+}
 
 export function linearSteps({ kind, items = [] }, ops) {
   const values = items.slice()
+  let executed = 0
   const seq = [
     {
       values: values.slice(),
+      executed,
       op: '初始状态',
       note: {
         stack: '栈顶在上方。最后入栈的元素最先出栈。',
@@ -23,6 +45,7 @@ export function linearSteps({ kind, items = [] }, ops) {
       else if (values.length >= 24) note = '演示最多容纳 24 个元素，本步未插入。'
       else {
         values.splice(i, 0, v)
+        executed++
         focus = i
         note =
           kind === 'linked'
@@ -35,6 +58,7 @@ export function linearSteps({ kind, items = [] }, ops) {
             : v + (action === 'push' ? ' 入栈，成为新的栈顶。' : ' 从队尾入队。')
       }
     } else if (action === 'find') {
+      executed++
       focus = values.findIndex((v) => String(v) === String(a))
       note =
         focus < 0
@@ -46,6 +70,7 @@ export function linearSteps({ kind, items = [] }, ops) {
       else if (i >= values.length) note = '删除位置超出链表长度，链表不变。'
       else {
         const removed = values.splice(i, 1)[0]
+        executed++
         focus = kind === 'stack' ? values.length - 1 : i
         note =
           kind === 'linked'
@@ -59,7 +84,7 @@ export function linearSteps({ kind, items = [] }, ops) {
             : (kind === 'stack' ? '栈顶' : '队首') + '元素 ' + removed + ' 已移出。'
       }
     }
-    seq.push({ op, note, focus, values: values.slice() })
+    seq.push({ op, note, focus, values: values.slice(), executed })
   }
   return seq
 }

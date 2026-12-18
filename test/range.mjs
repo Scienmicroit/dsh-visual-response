@@ -10,11 +10,29 @@ const bundle = await build({
       import {render as renderFn,png} from './engine/function.js'
       import {render as renderData} from './engine/chart.js'
       import {getInstanceByDom} from 'echarts/core'
+      import {figureText} from './ui/copy-text.js'
+      import {question} from './ui/question.js'
       const root=document.getElementById('root'),view={}
-      const chart=()=>getInstanceByDom(root)
+      const ctx={root,view,fitPage:()=>{},changed:()=>{},dark:false}
+      const chart=()=>getInstanceByDom(ctx.canvas || root)
+      window.inspectData=(p,actions=[],fixed=false)=>{
+        const spec={type:'chart',title:'Test',content:JSON.stringify(p),static:fixed}
+        for(const key of Object.keys(view)) delete view[key]
+        renderData({root,state:{},spec,view,changed:()=>{},dark:false})
+        const snapshot=()=>{
+          const model=chart().getModel(), series=model.getSeriesByIndex(0).getData()
+          return {text:figureText(spec,{view}),prompt:question({spec,version:1},{view}),
+            extent:model.getComponent('xAxis')?.axis.scale.getExtent(),visible:view.visibleX,
+            angle:series.getItemLayout(0)?.angle,notice:model.getComponent('title')?.option.text,
+            labels:chart().getOption().series[0].label?.show}
+        }
+        return [snapshot(),...actions.map(a=>{chart().dispatchAction(a);return snapshot()})]
+      }
+      window.strokeWidths=()=>chart().getOption().series.map(s=>s.lineStyle?.width)
+      window.gaps=()=>chart().getOption().series.map(s=>s.data.filter(d=>d[1]===null).map(d=>d[0]))
       window.graph=async(type,definition,state={},fixed=false)=>{
         const spec={title:'Test',type,content:JSON.stringify(definition),static:fixed}
-        await (type==='function'?renderFn:renderData)({root,state,spec,view,changed:()=>{},dark:false})
+        await (type==='function'?renderFn:renderData)(Object.assign(ctx,{state,spec}))
         const options=chart().getOption()
         const scale=axis=>chart().getModel().getComponent(axis).axis.scale.getExtent()
         return {y:scale('yAxis'),x:scale('xAxis'),xType:options.xAxis[0].type,view,zoom:options.dataZoom?.map(z=>[z.start,z.end]),selected:options.legend[0].selected}
@@ -40,10 +58,45 @@ try {
   const page = await browser.newPage({ offline: true, viewport: { width: 822, height: 376 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.setContent(
-    '<!doctype html><body style="margin:0;background:white"><div id="root" style="width:822px;height:376px"></div></body>',
+  // Production runs each renderer in a fresh document. The function engine
+  // owns a nested ECharts canvas and static cards do not attach zoom handlers.
+  async function freshCard() {
+    await page.goto('about:blank')
+    await page.setContent(
+      '<!doctype html><style>.function-canvas{width:100%;height:100%}</style><body style="margin:0;background:white"><div id="root" style="width:822px;height:376px"></div><div id="note"></div></body>',
+    )
+    await page.addScriptTag({ content: bundle.outputFiles[0].text })
+  }
+  await freshCard()
+  const gaps = await page.evaluate(async () => {
+    await window.graph('function', {
+      x: [0, 1],
+      y: [-2e6, 2e6],
+      curves: [
+        { name: 'midpoint', expr: '1/((x-0.501)**2)' },
+        { name: 'step', expr: 'Math.sign(x-0.25)' },
+        { name: 'line', expr: '1000000*x' },
+        { name: 'between', expr: '1/((x-0.5005)**2)' },
+      ],
+    })
+    return window.gaps()
+  })
+  assert(gaps[0].includes(0.501))
+  assert(gaps[1].length >= 1)
+  assert.deepEqual(gaps[2], [])
+  assert(gaps[3].some((x) => Math.abs(x - 0.5005) < 1e-12))
+  assert.deepEqual(await page.evaluate(() => window.strokeWidths()), [1.5, 1.5, 1.5, 1.5])
+  assert.match(await page.locator('#note').innerText(), /断开连线/)
+  await page.evaluate(() =>
+    window.graph('function', {
+      curves: Array.from({ length: 8 }, (_, i) => ({
+        name: 'wave' + i,
+        expr: 'Math.sin(x*' + (i + 1) + ')',
+      })),
+    }),
   )
-  await page.addScriptTag({ content: bundle.outputFiles[0].text })
+  assert.equal(await page.locator('#note').innerText(), '')
+  console.log('PASS midpoint pole, discrete step, steep line and eight-curve VM budget')
   const definition = {
     x: [-6.5, 6.5],
     y: [-2.6, 2.6],
@@ -73,6 +126,7 @@ try {
     [15, 80],
   ])
   assert.equal(restored.selected['sin(x)'], false)
+  await freshCard()
   const scatter = await page.evaluate(() =>
     window.graph(
       'chart',
@@ -158,6 +212,49 @@ try {
   assertLabels(resized, 822, 376, single)
   assert((await page.evaluate(() => window.save())).startsWith('data:image/png;base64,'))
   console.log('PASS static bar labels, signed values, 320 × 220 and 320 × 376, resize and PNG')
+
+  await freshCard()
+  const [empty, fixed, toggled, zoomed] = await page.evaluate(() => {
+    const pie = (data) => ({ kind: 'pie', labels: ['A', 'B'], series: [{ name: '份额', data }] })
+    const toggle = (name) => ({ type: 'legendToggleSelect', name })
+    const points = {
+      kind: 'scatter',
+      series: [
+        {
+          name: '点',
+          data: [
+            [42, 2],
+            [55, 3],
+            [61, 1],
+          ],
+        },
+      ],
+    }
+    return [
+      window.inspectData(pie([0, 0]))[0],
+      window.inspectData(pie([0, 0]), [], true)[0],
+      window.inspectData(pie([0, 1]), [toggle('B'), toggle('A'), toggle('A'), toggle('B')]),
+      window.inspectData(points, [
+        { type: 'dataZoom', start: 0, end: 50 },
+        { type: 'dataZoom', start: 50, end: 100 },
+      ]),
+    ]
+  })
+  for (const s of [empty, fixed, toggled[1], toggled[3]]) {
+    assert.equal(s.angle, 0)
+    assert.equal(s.labels, false)
+    assert.match(s.notice, /总量为 0/)
+    assert(s.text.includes(s.notice) && s.prompt.includes(s.notice))
+  }
+  assert.equal(toggled[2].notice, '没有显示的数据')
+  assert.equal(toggled[4].notice, '')
+  assert.equal(toggled[4].labels, true)
+  for (const s of zoomed) assert.deepEqual(s.visible, s.extent)
+  assert.match(zoomed[1].text, /没有显示的数据/)
+  assert.doesNotMatch(zoomed[1].text, /\(42, 2\)/)
+  assert.match(zoomed[2].text, /\(42, 2\).*?\(61, 1\)/)
+  assert(zoomed[2].prompt.includes(zoomed[2].extent.join(', ')))
+  console.log('PASS empty denominators, legend toggles and scatter viewport in copy and follow-up')
 
   await assert.rejects(
     page.evaluate(() => window.graph('function', { curves: [{ name: 'none', expr: 'Math.sqrt(-1)' }] })),

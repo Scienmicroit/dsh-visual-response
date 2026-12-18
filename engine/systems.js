@@ -1,10 +1,57 @@
-import { instruction } from '../systems.js'
+import { instruction, integer, pvOp, replacement, schedulers } from '../systems.js'
+
+// The player, transcript and repair check must simulate the same valid inputs.
+// Ignore unrelated fields and invalid or stale saved settings.
+export function systemState(p, saved = {}) {
+  switch (p.kind) {
+    case 'pv':
+      return {
+        ops:
+          Array.isArray(saved.ops) && saved.ops.length <= 60 && saved.ops.every(pvOp)
+            ? saved.ops
+            : (p.ops ?? []),
+      }
+    case 'schedule':
+      return {
+        policy: schedulers.includes(saved.policy) ? saved.policy : (p.policy ?? 'fcfs'),
+        quantum: integer(saved.quantum, 1, 60) ? saved.quantum : (p.quantum ?? 2),
+      }
+    case 'paging':
+      return {
+        policy: replacement.includes(saved.policy) ? saved.policy : (p.policy ?? 'fifo'),
+        slots: integer(saved.slots, 1, 6) ? saved.slots : (p.slots ?? 3),
+      }
+    case 'pipeline':
+      return {
+        forwarding: typeof saved.forwarding === 'boolean' ? saved.forwarding : (p.forwarding ?? true),
+      }
+  }
+}
+
+export function systemFrames(p, s) {
+  switch (p.kind) {
+    case 'pv':
+      return semaphore(p.initial ?? 1, s.ops)
+    case 'schedule':
+      return schedule(p.jobs, s.policy, s.quantum)
+    case 'paging':
+      return paging(p.refs, s.slots, s.policy)
+    case 'pipeline':
+      return pipeline(p.instructions, s.forwarding)
+  }
+}
 
 export function semaphore(initial, ops) {
   const waiting = []
-  let value = initial
+  let value = initial,
+    executed = 0
   const steps = [
-    { value, waiting: [], note: 'P 先减 1，结果为负就阻塞。V 先加 1，结果不大于 0 时唤醒队首。' },
+    {
+      value,
+      waiting: [],
+      executed,
+      note: 'P 先减 1，结果为负就阻塞。V 先加 1，结果不大于 0 时唤醒队首。',
+    },
   ]
   for (const [actor, op] of ops) {
     const before = value
@@ -33,7 +80,8 @@ export function semaphore(initial, ops) {
         note = '加 1 后 S > 0，没有等待进程，增加一份可用资源。'
       }
     }
-    steps.push({ actor, op, before, value, waiting: waiting.slice(), note, event, woken })
+    if (event !== 'blocked') executed++
+    steps.push({ actor, op, before, value, waiting: waiting.slice(), note, event, woken, executed })
   }
   return steps
 }
@@ -51,6 +99,7 @@ export function schedule(jobs, policy, quantum) {
     ready = [],
     frames = []
   let time = 0,
+    busy = 0,
     current = null,
     used = 0,
     completed = 0
@@ -61,6 +110,8 @@ export function schedule(jobs, policy, quantum) {
   const snap = (cpu, note) =>
     frames.push({
       time,
+      busy,
+      idle: time - busy,
       cpu,
       note,
       ready: ready.slice(),
@@ -104,6 +155,7 @@ export function schedule(jobs, policy, quantum) {
         note = name + ' 的' + (policy === 'sjf' ? '服务' : '剩余') + '时间最短，为 ' + left[cpu] + '。'
       else note = name + ' 从就绪队首获得 CPU。'
       left[cpu]--
+      busy++
       used++
     }
     time++
@@ -132,16 +184,28 @@ export function paging(refs, count, policy) {
     recent = Array(count).fill(-1),
     bits = Array(count).fill(0)
   let hand = 0,
-    faults = 0
-  const snapshot = () => ({ slots: slots.slice(), bits: bits.slice(), hand, faults })
+    hits = 0,
+    faults = 0,
+    replacements = 0
+  const snapshot = () => ({
+    slots: slots.slice(),
+    bits: bits.slice(),
+    hand,
+    faults,
+    hits,
+    replacements,
+    rate: hits + faults ? Number(((100 * faults) / (hits + faults)).toFixed(2)) + '%' : '—',
+  })
   const frames = [{ ...snapshot(), note: '页框初始为空。访问的页不在内存中就会缺页，即使还有空页框。' }]
   for (const [t, ref] of refs.entries()) {
     let index = slots.indexOf(ref),
       victim = null,
       reason
     const hit = index >= 0
-    if (hit) reason = '页 ' + ref + ' 已在页框 ' + (index + 1) + '，本次命中。'
-    else {
+    if (hit) {
+      hits++
+      reason = '页 ' + ref + ' 已在页框 ' + (index + 1) + '，本次命中。'
+    } else {
       faults++
       index = slots.indexOf(null)
       if (index >= 0) reason = '还有空位，直接装入页框 ' + (index + 1) + '。'
@@ -173,6 +237,7 @@ export function paging(refs, count, policy) {
           reason = (cleared ? '指针先清除 ' + cleared + ' 个访问位，' : '') + '在此遇到访问位 0'
         }
         victim = slots[index]
+        replacements++
         reason = '淘汰页 ' + victim + '，' + reason + '。装入页 ' + ref + '。'
       }
       slots[index] = ref
@@ -262,7 +327,91 @@ export function pipeline(instructions, forwarding) {
       note = 'I' + (lead + 1) + ' 进入' + stageNames[stages[lead]] + '阶段。'
       if (focus >= 0 && rows[focus].wait) note += '所需的 ' + rows[focus].wait.reg + ' 已可用。'
     }
-    frames.push({ cycle, stages, note, stalls, focus })
+    frames.push({
+      cycle,
+      stages,
+      note,
+      stalls,
+      focus,
+      completed: rows.filter((r) => r.ex + 2 <= cycle).length,
+    })
   }
   return frames
+}
+
+export function jobStats(jobs, x) {
+  const turnaround = x.done.map((end, i) => (end === null ? null : end - jobs[i][1]))
+  const waiting = jobs.map(([, arrival, burst], i) =>
+    Math.max(0, (x.done[i] ?? x.time) - arrival - (burst - x.left[i])),
+  )
+  const mean = (values) => Number((values.reduce((a, b) => a + b, 0) / jobs.length).toFixed(2))
+  const complete = !turnaround.includes(null)
+  return {
+    waiting,
+    turnaround,
+    averageWaiting: complete ? mean(waiting) : null,
+    averageTurnaround: complete ? mean(turnaround) : null,
+  }
+}
+
+export function systemSummary(p, s, x) {
+  switch (p.kind) {
+    case 'pv':
+      return [
+        x.actor && x.actor + ' · ' + x.op + '(S)',
+        'S = ' + x.value,
+        '已执行 ' + x.executed + ' 次',
+        '等待 [' + x.waiting.join(', ') + ']',
+        x.note,
+      ]
+        .filter(Boolean)
+        .join('。')
+    case 'paging':
+      return [
+        s.policy.toUpperCase() + ' · ' + s.slots + ' 个页框',
+        x.ref != null && '访问页 ' + x.ref,
+        '页框 [' + x.slots.map((v) => v ?? '空').join(', ') + ']',
+        '缺页 ' +
+          x.faults +
+          ' 次，命中 ' +
+          x.hits +
+          ' 次，置换 ' +
+          x.replacements +
+          ' 次，缺页率 ' +
+          x.rate,
+        s.policy === 'clock' && '访问位 [' + x.bits.join(', ') + ']，指针指向框 ' + (x.hand + 1),
+        x.note,
+      ]
+        .filter(Boolean)
+        .join('。')
+    case 'schedule': {
+      const stats = jobStats(p.jobs, x)
+      return [
+        s.policy.toUpperCase() + (s.policy === 'rr' ? ' (q = ' + s.quantum + ')' : ''),
+        't = ' + x.time + '，运行 ' + x.busy + '，空闲 ' + x.idle,
+        stats.averageWaiting != null &&
+          '平均等待 ' + stats.averageWaiting + '，平均周转 ' + stats.averageTurnaround,
+        ...p.jobs.map(
+          ([id], i) =>
+            id +
+            ' 剩余 ' +
+            x.left[i] +
+            '，等待 ' +
+            stats.waiting[i] +
+            '，周转 ' +
+            (stats.turnaround[i] ?? '—'),
+        ),
+        x.note,
+      ]
+        .filter(Boolean)
+        .join('。')
+    }
+    case 'pipeline':
+      return [
+        s.forwarding ? '有转发' : '无转发',
+        '已完成 ' + x.completed + ' 条，停顿 ' + x.stalls + ' 拍',
+        x.stages.map((v, k) => 'I' + (k + 1) + ' ' + (stageNames[v] || '—')).join('，'),
+        x.note,
+      ].join('。')
+  }
 }

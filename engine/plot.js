@@ -1,4 +1,5 @@
 import { colorsFor } from './palette.js'
+import { pieNotice } from './range.js'
 import * as ec from 'echarts/core'
 import { LineChart, BarChart, ScatterChart, PieChart, RadarChart } from 'echarts/charts'
 import {
@@ -7,6 +8,7 @@ import {
   GridComponent,
   DataZoomComponent,
   RadarComponent,
+  TitleComponent,
 } from 'echarts/components'
 import { LabelLayout } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -21,10 +23,11 @@ ec.use([
   GridComponent,
   DataZoomComponent,
   RadarComponent,
+  TitleComponent,
   CanvasRenderer,
   LabelLayout,
 ])
-let chart, fitBars
+let chart, fitBars, syncView
 // Keep the scale intact. Reserve space outside the grid at the signed end
 // of every bar. Narrow columns can use their full height for rotated text.
 function barLayout(option, fg) {
@@ -88,7 +91,7 @@ function barLayout(option, fg) {
     chart.setOption(option, { notMerge: true })
   }
 }
-export function plot({ root, dark, spec, view, changed, colorFor = () => undefined }, p) {
+export function plot({ root, dark, spec, view, changed, resized, colorFor = () => undefined }, p) {
   const fixed = spec.static === true
   if (!chart) {
     chart = ec.init(root, null, {
@@ -99,17 +102,21 @@ export function plot({ root, dark, spec, view, changed, colorFor = () => undefin
       chart.on('datazoom', () => {
         const { start, end } = chart.getOption().dataZoom[0]
         view.zoom = [start, end]
+        syncView()
         changed()
       })
       chart.on('legendselectchanged', ({ selected }) => {
-        view.hidden = Object.keys(selected)
-          .filter((k) => !selected[k])
-          .slice(0, 32)
+        view.hidden = Object.keys(selected).filter((k) => !selected[k])
+        syncView()
         changed()
       })
     }
     new ResizeObserver(() => {
       chart.resize()
+      const previous = view.visibleX
+      syncView?.()
+      if (previous && view.visibleX && view.visibleX.some((x, i) => x !== previous[i])) changed()
+      resized?.()
       fitBars?.()
     }).observe(root)
   }
@@ -165,23 +172,34 @@ export function plot({ root, dark, spec, view, changed, colorFor = () => undefin
       name: l.name,
       type: p.kind,
       data: l.data,
+      ...(spec.type === 'function' ? { lineStyle: { width: 1.5 } } : {}),
       showSymbol: l.data.length < 32,
       symbolSize: p.kind === 'scatter' ? 9 : 6,
       barMaxWidth: 60,
       itemStyle: p.kind === 'bar' ? { borderRadius: [4, 4, 0, 0] } : {},
     })),
   }
-  if (p.kind === 'pie')
+  if (p.kind === 'pie') {
+    const notice = pieNotice(p, fixed ? [] : view.hidden)
+    option.title = {
+      text: notice,
+      left: 'center',
+      top: '51%',
+      textStyle: { color: fg, fontSize: 14, fontWeight: 'normal' },
+    }
     option.series = [
       {
         name: p.series[0].name,
         type: 'pie',
         center: ['50%', '55%'],
         radius: ['36%', '65%'],
-        label: { color: fg, formatter: '{b}  {d}%' },
+        stillShowZeroSum: false,
+        showEmptyCircle: false,
+        label: { show: !notice, color: fg, formatter: '{b}  {d}%' },
         data: p.labels.map((name, i) => ({ name: String(name), value: p.series[0].data[i] })),
       },
     ]
+  }
   if (p.kind === 'radar') {
     option.radar = {
       center: ['50%', '56%'],
@@ -235,10 +253,38 @@ export function plot({ root, dark, spec, view, changed, colorFor = () => undefin
     fixed && p.kind === 'bar' && p.labels.length * p.series.length <= 15 ? barLayout(option, fg) : null
   if (fitBars) fitBars()
   else chart.setOption(option, { notMerge: true })
+  syncView = () => {
+    // The value axis may include zero, round its end points, or rescale
+    // after a series is hidden. Raw sample bounds cannot reconstruct it.
+    if (!fixed && p.kind === 'scatter') view.visibleX = plotBox().x
+    else delete view.visibleX
+    if (!fixed && p.kind === 'pie') {
+      const text = pieNotice(p, view.hidden)
+      if (text !== option.title.text) {
+        option.title.text = text
+        chart.setOption({ title: { text }, series: [{ label: { show: !text } }] })
+      }
+    }
+  }
+  syncView()
 }
 export function png() {
   return chart.getDataURL({
     pixelRatio: 2,
     backgroundColor: getComputedStyle(document.body).backgroundColor,
   })
+}
+
+// Read the actual grid after ECharts has rounded the scale and applied dataZoom.
+export function plotBox() {
+  const grid = chart.getModel().getComponent('grid').coordinateSystem
+  const { x: left, y: top, width, height } = grid.getRect()
+  return {
+    left,
+    top,
+    width,
+    height,
+    x: grid.getAxis('x').scale.getExtent(),
+    y: grid.getAxis('y').scale.getExtent(),
+  }
 }

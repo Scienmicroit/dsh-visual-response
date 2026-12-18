@@ -1,13 +1,10 @@
+import { spatial, spatialSketch, closeup } from './spatial.js'
 import { drawing, el, box } from './view.js'
-import {
-  derivative,
-  integral,
-  approach,
-  vectors,
-  transform,
-  holeEstimate,
-  crossesJump,
-} from './calculus.js'
+import { derivative, integral, approach, vectors, transform, crossesJump } from './calculus.js'
+import { highlight, selection, suggest, inspectControls } from './inspect.js'
+import { detailPlan } from './detail-data.js'
+import { detailView } from './detail-view.js'
+import { detailNote } from '../math.js'
 
 const teal = 'var(--accent)',
   blue = 'var(--blue)',
@@ -17,8 +14,8 @@ const finite = Number.isFinite
 const fmt = (x) =>
   !finite(x)
     ? '未定义或非有限'
-    : Math.abs(x) > 1e5 || (x !== 0 && Math.abs(x) < 1e-5)
-      ? x.toExponential(3)
+    : Math.abs(x) > 1e5 || (x !== 0 && Math.abs(x) < 1e-4)
+      ? x.toExponential(3).replace(/\.?0+e/, 'e')
       : String(Number(x.toFixed(6)))
 const vec = (v) => '(' + v.map(fmt).join(', ') + ')'
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -34,7 +31,7 @@ function plane(title, lo, hi, bottom, top) {
   const clip = add('clipPath', { id: 'plot' })
   clip.append(add('rect', { x: 60, y: 16, width: 540, height: 270 }))
   const plot = (tag, attrs) => add(tag, { 'clip-path': 'url(#plot)', ...attrs })
-  function line(a, b, color, weight = 2, dash) {
+  function line(a, b, color, weight = 2, dash, fixed = false) {
     if (![...a, ...b].every(finite)) return
     plot('line', {
       x1: X(a[0]),
@@ -44,14 +41,15 @@ function plane(title, lo, hi, bottom, top) {
       stroke: color,
       'stroke-width': weight,
       'stroke-dasharray': dash || 'none',
+      ...(fixed ? { 'vector-effect': 'non-scaling-stroke' } : {}),
     })
   }
-  function dot(x, y, color, hollow = false) {
+  function dot(x, y, color, hollow = false, radius = 5) {
     if (finite(y))
       plot('circle', {
         cx: X(x),
         cy: Y(y),
-        r: 5,
+        r: radius,
         fill: hollow ? 'var(--bg)' : color,
         stroke: hollow ? color : 'var(--bg)',
         'stroke-width': 2,
@@ -89,7 +87,7 @@ function plane(title, lo, hi, bottom, top) {
       add(
         'text',
         {
-          x: horizontal ? X(t) : 52,
+          x: horizontal ? Math.min(X(t), 616 - 4 * text.length) : 52,
           y: horizontal ? 308 : Y(t) + 5,
           'text-anchor': horizontal ? 'middle' : 'end',
           fill: muted,
@@ -116,19 +114,83 @@ function plane(title, lo, hi, bottom, top) {
       }),
     curve(samples, f) {
       let d = '',
-        prev
-      for (const point of samples) {
+        prev,
+        connected = false,
+        isolated = ''
+      for (const [i, point] of samples.entries()) {
         if (!finite(point[1])) {
           prev = null
           continue
         }
         const jump = prev && crossesJump(f, prev, point, top - bottom)
-        d += (prev && !jump ? 'L' : 'M') + xy(point)
+        if (jump && !connected) {
+          // Stagger isolated probes to avoid another regular sampling grid.
+          const x = prev[0] + (point[0] - prev[0]) * ((i * Math.SQRT2) % 1)
+          const y = f(x)
+          if (finite(y)) isolated += 'M' + xy([x, y]) + 'h0'
+        }
+        connected = prev && !jump
+        d += (connected ? 'L' : 'M') + xy(point)
         prev = point
       }
-      plot('path', { d, fill: 'none', stroke: teal, 'stroke-width': 3, 'stroke-linejoin': 'round' })
+      const pen = { fill: 'none', stroke: teal, 'vector-effect': 'non-scaling-stroke' }
+      plot('path', { ...pen, d, 'stroke-width': 1.8, 'stroke-linejoin': 'round' })
+      if (isolated) plot('path', { ...pen, d: isolated, 'stroke-width': 2, 'stroke-linecap': 'round' })
+      return !!isolated
     },
   }
+}
+
+function limitNote({ center, estimate: { value, reason, witnesses } }) {
+  if (reason === 'domain')
+    return '部分位置没有有限函数值，无法确认双侧极限。可分别考察左右两侧的定义域。'
+  if (reason === 'precision') return '取样间距或数值超出可用精度，无法确认极限。'
+  if (reason === 'stable') {
+    const marker = finite(center) ? '实心点表示该点的函数值。' : '空心点只标出估计位置。'
+    return '多个距离的左右取样趋近于 ' + fmt(value) + '。' + marker + '有限取样不能证明极限存在。'
+  }
+  const [low, high] = witnesses
+  const sample = ({ dx, v }) => 'h ≈ ' + Number(dx.toPrecision(6)) + ' 时约为 ' + fmt(v)
+  const detail =
+    fmt(low.v) === fmt(high.v)
+      ? '加密取样的最大值与最小值相差约 ' + fmt(high.v - low.v) + '。'
+      : '对比 f(a + h)，' + sample(low) + '，' + sample(high) + '。'
+  const warning = reason === 'sides' ? '左右取样仍有差异' : '加密取样仍不稳定'
+  return warning + '，无法确认极限。' + detail
+}
+
+const slopeWarnings = {
+  center: '切点没有有限函数值',
+  domain: '部分位置没有有限函数值，无法比较两侧差商',
+  precision: '取样精度不足，差分可能丢失有效数字',
+  sides: '左右差商仍有差异',
+  unstable: '不同距离的差商尚未稳定',
+}
+
+// The main plot owns its scale. Adding or removing an inset must never
+// collapse the plotted curve or move the two h markers onto each other.
+export function limitRadius(f, at, { h, estimate }) {
+  if (estimate.reason !== 'unstable') return 2
+  const [low, high] = estimate.witnesses
+  let r = 2 * h
+  // At coarse k even this window can show just a flat plateau. Look at
+  // positions at least ~20 SVG units away from the axis. Tighten only if
+  // their spread is tiny against both the ordinate scale and the evidence.
+  // These probes affect framing only, never the numerical conclusion.
+  const minRadius = 2e-6 // k = 6, the last stop of the distance slider
+  while (r > minRadius) {
+    // Reciprocal integer fractions alone can all hit the same phase.
+    const ys = [1, Math.SQRT1_2, 1 / Math.PI, 1 / (4 * Math.PI)].flatMap((t) => [
+      f(at - t * r),
+      f(at + t * r),
+    ])
+    if (!ys.every(finite)) break
+    const span = Math.max(...ys) - Math.min(...ys)
+    const scale = Math.min(high.v - low.v, Math.max(...ys.map(Math.abs)))
+    if (span >= scale * 0.2) break
+    r = Math.max(minRadius, r / 10)
+  }
+  return r
 }
 
 function calculus(p, s, f) {
@@ -136,7 +198,42 @@ function calculus(p, s, f) {
     limit = p.kind === 'limit'
   const { at, h, k, a, b, n } = s
   const mid = area ? (a + b) / 2 : at
-  const radius = area ? Math.max(1, Math.abs(b - a) * 0.68) : limit ? 2 : Math.max(2, Math.abs(h) * 1.25)
+  const nearby = limit ? approach(f, at, k) : null
+  const zoom = nearby?.estimate.reason === 'unstable'
+  const radius = area
+    ? Math.max(1, Math.abs(b - a) * 0.68)
+    : limit
+      ? limitRadius(f, at, nearby)
+      : Math.max(2, Math.abs(h) * 1.25)
+  const title = 'f(x) = ' + p.expr.replaceAll('Math.', '')
+  const diff = !area && !limit ? derivative(f, at, h) : null
+  const marks = []
+  if (!p.detail?.only || p.detail.mode !== 'sketch') {
+    if (nearby) {
+      const { center, estimate, h: dist, left, right } = nearby
+      marks.push(
+        { at, value: finite(center) ? center : estimate.value, color: teal, hollow: !finite(center) },
+        { at: at - dist, value: left, color: blue },
+        { at: at + dist, value: right, color: amber },
+      )
+    } else if (diff) {
+      const { y, other, slope, secant } = diff
+      if (finite(secant)) marks.push({ at, value: y, color: amber, slope: secant, dashed: true })
+      if (finite(slope)) marks.push({ at, value: y, color: blue, slope })
+      marks.push({ at, value: y, color: blue })
+      if (h !== 0) marks.push({ at: at + h, value: other, color: amber })
+    }
+  }
+  // A separate card needs just the local samples and their reference marks.
+  // Do not build the primary curve or an invisible copy of the result table.
+  const zoomRadius = zoom ? radius : undefined
+  if (p.detail?.only) {
+    const legends = []
+    if (marks.length && finite(diff?.slope)) legends.push(['估算切线', blue])
+    if (marks.length && finite(diff?.secant)) legends.push(['割线', amber])
+    const note = limit && marks.length ? limitNote(nearby) : ''
+    return { title, marks, zoomRadius, legends, stats: [], note }
+  }
   const lo = mid - radius,
     hi = mid + radius
   const samples = Array.from({ length: 481 }, (_, i) => {
@@ -149,13 +246,26 @@ function calculus(p, s, f) {
     .filter((y) => finite(y) && Math.abs(y) < 1e100)
     .sort((a, b) => a - b)
   const trim = Math.floor(0.02 * ys.length)
-  const min = Math.min(0, ys[trim] ?? -1),
+  let min = Math.min(0, ys[trim] ?? -1),
     max = Math.max(0, ys[ys.length - 1 - trim] ?? 1)
+  // Show the off-grid evidence as isolated samples. Do not let a pole
+  // flatten the rest of the plot or join these points into a vertical line.
+  const extra =
+    nearby?.estimate.witnesses?.filter(
+      ({ dx, v }) =>
+        Math.abs(dx) <= radius &&
+        Math.abs(v) <= 4 * (max - min) &&
+        v !== nearby.left &&
+        v !== nearby.right,
+    ) || []
+  for (const { v } of extra) {
+    min = Math.min(min, v)
+    max = Math.max(max, v)
+  }
   const pad = Math.max(1e-90, (max - min || 2) * 0.13)
-  const title = 'f(x) = ' + p.expr.replaceAll('Math.', '')
   const plot = plane(title, lo, hi, min - pad, max + pad)
   const legends = [['函数', teal]]
-  let stats, note
+  let stats, note, isolated
   if (area) {
     const { bars, width, sum, ref } = integral(f, a, b, n)
     for (const { x, y } of bars)
@@ -170,7 +280,7 @@ function calculus(p, s, f) {
           y * width >= 0 ? blue : amber,
           0.14,
         )
-    plot.curve(samples, f)
+    isolated = plot.curve(samples, f)
     legends.push(['正贡献', blue], ['负贡献', amber])
     stats = [
       ['中点和', fmt(sum)],
@@ -186,49 +296,72 @@ function calculus(p, s, f) {
           '参考值为 512 段中点和。'
         : '采样存在无定义点、异常值或收敛较慢。当前中点和不能用于判断积分是否存在。'
   } else if (limit) {
-    const { h: dist, left, right, center } = approach(f, at, k)
-    plot.curve(samples, f)
+    const { h: dist, left, right, center, estimate } = nearby
+    isolated = plot.curve(samples, f)
     plot.line([at, min - pad], [at, max + pad], muted, 1.5, '4 4')
+    // A sample drawn over the axis looks like an actual value at x = a.
+    // Keep subpixel evidence in the note, not as a solid point at the center.
+    const visible = extra.filter(({ dx }) => Math.abs(dx) * 270 > 6 * radius)
+    for (const { dx, v } of visible) plot.dot(at + dx, v, muted)
     if (finite(center)) plot.dot(at, center, teal)
-    else plot.dot(at, holeEstimate(f, at), teal, true)
-    plot.dot(at - dist, left, blue)
-    plot.dot(at + dist, right, amber)
-    legends.push(['左侧取样', blue], ['右侧取样', amber])
+    else if (finite(estimate.value)) plot.dot(at, estimate.value, teal, true, 8)
+    if (dist <= radius) {
+      plot.dot(at - dist, left, blue)
+      plot.dot(at + dist, right, amber)
+      legends.push(['左侧取样', blue], ['右侧取样', amber])
+    }
+    if (visible.length) legends.push(['补充取样', muted])
     stats = [
       ['f(' + fmt(at - dist) + ')', fmt(left)],
       ['f(' + fmt(at) + ')', fmt(center)],
       ['f(' + fmt(at + dist) + ')', fmt(right)],
     ]
-    note =
-      '从两侧距离 ' +
-      fmt(dist) +
-      ' 的位置取样。增大 k 使取样点靠近 ' +
-      fmt(at) +
-      '，观察左右值是否趋向同一个数。单次取样不能证明极限存在。'
+    note = limitNote(nearby)
+    if (dist > radius) note += '主图已放大中心区域，左右取样点在图外，数值见上方。'
+    else if (zoom) note += '横轴随 k 放大。'
   } else {
-    const { y, other, slope, secant } = derivative(f, at, h)
-    plot.curve(samples, f)
+    const { y, other, slope, secant, reason } = diff
+    isolated = plot.curve(samples, f)
     const through = (m, color, dash) =>
-      plot.line([lo, y - m * radius], [hi, y + m * radius], color, 2.3, dash)
+      plot.line([lo, y - m * radius], [hi, y + m * radius], color, 1.5, dash, true)
     if (finite(secant)) through(secant, amber, '7 5')
     if (finite(slope)) through(slope, blue)
     if (h !== 0) plot.dot(at + h, other, amber)
     plot.dot(at, y, blue)
-    legends.push(['切线', blue], ['割线', amber])
+    if (finite(slope)) legends.push(['估算切线', blue])
+    if (finite(secant)) legends.push(['割线', amber])
     stats = [
       ['f(x₀)', fmt(y)],
       ['割线斜率', h === 0 ? 'h = 0' : fmt(secant)],
       ['切线斜率', finite(slope) ? '≈ ' + fmt(slope) : '无法确认'],
     ]
-    note = !finite(slope)
-      ? '两侧斜率不一致、取值无定义或数值不稳定，暂不画切线。'
-      : h === 0
-        ? 'h 为 0 时两点重合，差商没有定义。蓝线使用两侧数值估计。'
+    const secantNote =
+      h === 0
+        ? 'h 为 0 时两点重合，差商没有定义。'
         : !finite(secant)
-          ? '第二个取样点没有有限函数值，试着调整 h。'
-          : '割线斜率等于 [f(x₀ + h) − f(x₀)] / h。让 h 从正负两侧靠近 0，观察割线怎样靠近切线。'
+          ? '当前两点无法计算有限差商。'
+          : '割线斜率等于 [f(x₀ + h) − f(x₀)] / h。'
+    note =
+      secantNote +
+      (finite(slope)
+        ? '蓝线根据两侧多个距离的差商估算，有限取样不能证明可导。'
+        : slopeWarnings[reason] + '，暂不画切线。')
   }
-  return { title, plot, legends, stats, note }
+  if (isolated) note += '变化过密处用散点表示，断线不能证明间断。'
+  const plotArea = {
+    surface: plot.image,
+    uncertain: zoom || isolated,
+    left: 60,
+    top: 16,
+    width: 540,
+    height: 270,
+    x: [lo, hi],
+    y: [min - pad, max + pad],
+    xs: samples.map(([x]) => x),
+    lines: [{ name: '函数', index: 0, data: samples.map(([, y]) => y) }],
+    spacing: area ? Math.abs(b - a) : limit ? nearby.h : Math.abs(h),
+  }
+  return { title, plot, legends, stats, note, marks, zoomRadius, area: plotArea }
 }
 
 // The determinant describes the orientation of the basis. A single vector
@@ -361,7 +494,11 @@ function geometry(p, s, spec) {
 }
 export function mathView(ctx) {
   const { lesson: p, state: s, fn } = ctx
-  const { title, plot, legends, stats, note } = fn ? calculus(p, s, fn) : geometry(p, s, ctx.spec)
+  const { title, plot, legends, stats, note, marks, zoomRadius, area } = fn
+    ? calculus(p, s, fn)
+    : ['chord', 'incline'].includes(p.kind)
+      ? spatial(p, s)
+      : geometry(p, s, ctx.spec)
   const key = box('keys')
   for (const [label, color] of legends) {
     const chip = el('span', '', label)
@@ -380,14 +517,47 @@ export function mathView(ctx) {
     ...stats.map((pair) => pair.join(' ')),
     note,
   ].join('。')
-  return box(
-    'sequence math',
-    box('operation', heading, key),
-    plot.image,
-    box(
-      'results',
-      ...stats.map(([label, value]) => box('', el('small', 'muted', label), el('b', '', value))),
-    ),
-    box('note', note),
-  )
+  const extra = !fn && closeup(p, s)
+  const solo = p.detail?.only && (fn || extra)
+  const view = box('sequence math', box('operation', heading, key))
+  if (plot && !solo)
+    view.append(
+      plot.image,
+      box(
+        'results',
+        ...stats.map(([label, value]) => box('', el('small', 'muted', label), el('b', '', value))),
+      ),
+    )
+  if (note && (fn || !solo)) view.append(box('note', note))
+  if (fn) {
+    if (area) area.scale = Math.min(740, Math.max(1, ctx.root.clientWidth - 24)) / 620
+    const hint = area && suggest(ctx, area)
+    const detail = selection(ctx, p, hint)
+    const config = { ...p, detail }
+    const plan = detail && detailPlan(config, s, zoomRadius)
+    if (area && !ctx.draft) {
+      const mark = highlight(area, plan, detail)
+      const bar = inspectControls(ctx, p, area, hint, detail, mark)
+      if (bar) view.append(bar)
+    }
+    if (!detail) return view
+    const sample = (x) => [fn(x)]
+    view.append(detailView(ctx, config, plan, plan.xs.map(sample), plan.sides.flat().map(sample), marks))
+    ctx.summary = detailNote({ ...detail, x: plan.range }) + '\n' + ctx.summary
+  } else if (!ctx.draft && extra) {
+    const detail = selection(ctx, p)
+    const bar = inspectControls(ctx, p, null, { label: extra }, detail)
+    if (bar) view.append(bar)
+    if (detail) {
+      const sketch = spatialSketch(p, s)
+      view.append(sketch)
+      ctx.summary =
+        detailNote(detail) +
+        '\n' +
+        sketch.querySelector('.detail-caption').textContent +
+        '\n' +
+        ctx.summary
+    }
+  }
+  return view
 }

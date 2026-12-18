@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validate } from '../spec.js'
-import { chartRanges, functionRange } from '../engine/range.js'
+import { chartRanges, functionRange, splitSteps } from '../engine/range.js'
 
 const curve = (fn) => ({
   data: Array.from({ length: 501 }, (_, i) => {
@@ -62,6 +62,17 @@ test('finite samples around poles do not swallow other curves or bridge opposite
   const [lo, hi] = functionRange([gap, wave(5)], y)
   assert(lo < -5 && hi > 5 && hi < 6 && lo > -6)
   assert(gap.data.some(([, v]) => v === null))
+  const wide = curve((x) => 1 / (x - 0.01))
+  assert.deepEqual(functionRange([wide], [-1000, 1000]), [-1000, 1000])
+  assert(wide.data.some(([, v]) => v === null))
+  const even = curve((x) => 1 / (x - 0.02) ** 2)
+  const original = even.data.slice()
+  functionRange([even], [-1, 1e6])
+  assert(even.data.some(([x, y]) => x === 0.02 && y === null))
+  assert.deepEqual(
+    even.data.filter(([, y]) => y !== null),
+    original,
+  )
   const ranged = functionRange([curve(Math.tan)])
   assert(ranged.every((v) => Number.isFinite(v) && Math.abs(v) < 50))
   assert(functionRange([curve((x) => 10 + 1 / x ** 2)], y)[1] > 10)
@@ -81,6 +92,21 @@ test('finite samples around poles do not swallow other curves or bridge opposite
     ),
     y,
   )
+})
+test('split sampled steps, preserve finite samples and continuous steep curves', () => {
+  for (const fn of [Math.sign, Math.floor, (x) => 1e-9 * Math.sign(x - 0.005)]) {
+    const { data } = curve(fn)
+    const split = splitSteps(data)
+    assert(split.length > data.length)
+    assert.deepEqual(
+      split.filter(([, y]) => y !== null),
+      data,
+    )
+  }
+  for (const fn of [Math.sin, (x) => x * 1e6, (x) => x * x, Math.sqrt]) {
+    const { data } = curve(fn)
+    assert.deepEqual(splitSteps(data), data)
+  }
 })
 test('scatter fits both dimensions and category plots preserve real outliers', () => {
   const p = {

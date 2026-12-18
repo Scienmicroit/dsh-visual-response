@@ -3,6 +3,16 @@ import test from 'node:test'
 import { figureText } from '../ui/copy-text.js'
 
 const card = (type, data, more) => ({ title: '示例', type, content: JSON.stringify(data), ...more })
+test('排序文字区分初始、趟数和播放步，静态不采用旧的交互输入', () => {
+  const item = card('lesson', { kind: 'insertion' }, { numbers: [5, 2, 4, 1] })
+  assert.match(figureText(item, { frame: 0 }), /初始状态\n第 1 \/ 13 步/)
+  assert.match(figureText(item, { frame: 2 }), /第 1 趟\n第 3 \/ 13 步/)
+  assert.match(figureText(item, { frame: 12 }), /共 3 趟\n第 13 \/ 13 步/)
+  const overview = figureText({ ...item, static: true }, { state: { numbers: [1] } })
+  assert.match(overview, /初始\n\[5, 2, 4, 1\]/)
+  assert.match(overview, /第 3 趟\n\[1, 2, 4, 5\]/)
+  assert.doesNotMatch(overview, /第 4 趟|步/)
+})
 
 test('图表保留可见系列、横轴窗口、零值、单位和图注', () => {
   const spec = card(
@@ -94,7 +104,7 @@ test('排序与线性结构使用当前用户输入和操作记录', () => {
   const stack = card('lesson', { kind: 'stack', items: [1] })
   assert.match(
     figureText(stack, { frame: 1, state: { ops: [['push', 5]] } }),
-    /第 2 \/ 2 步\npush\(5\)\n\[1, 5\]/,
+    /操作 1 \/ 1\npush\(5\)\n\[1, 5\]/,
   )
 })
 
@@ -107,7 +117,7 @@ test('交互轨迹只给当前步，静态轨迹保留所有可见状态', () =>
       { values: [1], note: '执行完毕', code: 'secret()' },
     ],
   })
-  assert.equal(figureText(spec), '示例\n第 1 / 2 步\n计数 = 0\n初始化')
+  assert.equal(figureText(spec), '示例\n快照 1 / 2\n计数 = 0\n初始化')
   const text = figureText({ ...spec, static: true })
   assert.match(text, /初始化[\s\S]+计数 = 1\n执行完毕/)
   assert.doesNotMatch(text, /secret/)

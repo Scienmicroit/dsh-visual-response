@@ -14,9 +14,11 @@ const binary = new Map([
   ['^', Math.pow],
   ['**', Math.pow],
 ])
+export class ExpressionError extends Error {}
+
 export function compile(expr) {
   const invalid = () => {
-    throw Error('函数请使用 x、数字、pi、+ - * / ^、括号和常用函数，如 sin(x)/x。')
+    throw new ExpressionError('函数请使用 x、数字、pi、+ - * / ^、括号和常用函数，如 sin(x)/x。')
   }
   if (typeof expr !== 'string' || !expr.trim() || expr.length > 320) invalid()
   const raw = expr.replace(/\s+/g, ' ').trim()
@@ -80,7 +82,24 @@ export function compile(expr) {
   return f
 }
 
-export const mathKinds = ['derivative', 'integral', 'limit', 'vector', 'transform']
+export const mathKinds = ['derivative', 'integral', 'limit', 'vector', 'transform', 'chord', 'incline']
+export const sketchWarning = '草图仅辅助理解，可能有误。不可作为正式函数图像或数学证明的依据。'
+export function detailNote(detail) {
+  if (!detail) return ''
+  const label =
+    detail.mode === 'zoom'
+      ? '局部放大'
+      : detail.mode === 'both'
+        ? '局部放大与非等比例草图'
+        : '非等比例草图'
+  return (
+    label +
+    (detail.x ? ' x ∈ [' + detail.x.join(', ') + ']' : '') +
+    (detail.y ? ' y ∈ [' + detail.y.join(', ') + ']' : '') +
+    (detail.difference && detail.mode !== 'sketch' ? '，附两曲线逐点差值' : '') +
+    (detail.mode === 'zoom' ? '' : '。' + sketchWarning)
+  )
+}
 export function lessonControls(p) {
   const slider = (key, label, value, min = -6, max = 6, step = 0.1) => ({
     key,
@@ -109,6 +128,17 @@ export function lessonControls(p) {
       ]
     case 'limit':
       return [coordinate('at', '趋近点 a', p.at ?? 0), slider('k', '距离 10⁻ᵏ · k', p.k ?? 1, 0, 6, 1)]
+    case 'chord':
+      return [
+        slider('angle', '圆心角 θ (°)', p.angle ?? 60, 1, 180, 1),
+        slider('radius', '半径 r', p.radius ?? 5, 0.1, 100, 0.1),
+      ]
+    case 'incline':
+      return [
+        slider('angle', '倾角 θ (°)', p.angle ?? 30, 0, 90, 1),
+        slider('mass', '质量 m (kg)', p.mass ?? 2, 0.1, 100, 0.1),
+        slider('g', '重力加速度 g', p.g ?? 9.8, 0.01, 30, 0.01),
+      ]
     case 'vector':
       return [...pair('u', p.u ?? [3, 1]), ...pair('v', p.v ?? [-1, 2])]
     case 'transform': {
@@ -125,4 +155,37 @@ export function lessonControls(p) {
     default:
       return []
   }
+}
+
+export function restoreDetail(p, value) {
+  if (!p || p.detail?.only || !value) return
+  const plot = !!p.curves || ['derivative', 'limit', 'integral'].includes(p.kind)
+  if (!plot && !mathKinds.includes(p.kind)) return
+  const modes = plot ? ['original', 'zoom', 'sketch', 'both'] : ['original', 'sketch']
+  if (!modes.includes(value.mode)) return
+  const detail = { mode: value.mode }
+  const valid = (r) =>
+    Array.isArray(r) &&
+    r.length === 2 &&
+    r.every(Number.isFinite) &&
+    r[1] > r[0] &&
+    Number.isFinite(r[1] - r[0])
+  if (plot && valid(value.x) && valid(value.y)) {
+    const [lo, hi] = p.x || [-10, 10]
+    if (!p.curves || (value.x[0] >= lo && value.x[1] <= hi)) {
+      detail.x = value.x
+      detail.y = value.y
+    }
+  }
+  const pair = value.difference
+  if (
+    p.curves?.length >= 2 &&
+    (typeof pair === 'boolean' ||
+      (Array.isArray(pair) &&
+        pair.length === 2 &&
+        pair[0] !== pair[1] &&
+        pair.every((i) => Number.isInteger(i) && i >= 0 && i < p.curves.length)))
+  )
+    detail.difference = pair
+  return detail
 }

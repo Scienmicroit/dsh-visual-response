@@ -1,4 +1,5 @@
 import { drawing, box, el } from './view.js'
+import { sizeGraph } from './measure.js'
 import { softwareLayout } from './software-layout.js'
 
 const palette = ['var(--accent)', 'var(--se-blue)', 'var(--se-violet)', 'var(--se-gold)']
@@ -77,7 +78,7 @@ export function softwareView(ctx) {
   const width = Math.max(240, root.clientWidth - 24)
   const { nodes, paths, width: w, height: h, boundary } = softwareLayout(p, width, measure)
   const { image, add } = drawing(w, h + (boundary?.extra || 0), ctx.spec.title)
-  image.style.width = Math.ceil(w * 1.12) + 'px'
+  sizeGraph(ctx, image, w * 1.12)
   image.dataset.diagram = p.kind
   if (boundary) {
     const { left, title, extra } = boundary

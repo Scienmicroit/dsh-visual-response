@@ -1,4 +1,5 @@
-import { validate } from '../spec.js'
+import { validate, chartKinds, lessonKinds } from '../spec.js'
+import { ExpressionError } from '../math.js'
 
 // The fence carries data only. Custom programs and versioned edits remain
 // explicit tool calls. Both paths use the same validators and isolated frames.
@@ -15,28 +16,124 @@ const inlineKinds = new Set([
 ])
 export const maxInlineLength = 80000
 
-function checkMath(expr, names) {
+// Only rewrite complete calls in an arithmetic expression. A slider may
+// itself be called "exp", and a display label can contain arbitrary text.
+const shorthand = new Set(
+  'abs acos acosh asin asinh atan atan2 atanh cbrt ceil cos cosh exp expm1 floor hypot log log10 log1p log2 max min pow round sign sin sinh sqrt tan tanh trunc'.split(
+    ' ',
+  ),
+)
+function normalizeMath(expr, names) {
   // Admit arithmetic, named parameters and Math functions, not JS statements
   // or property traversal. QuickJS still enforces execution limits.
   const token =
-    /\s+|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|Math\.([A-Za-z0-9_]+)|[a-zA-Z]\w*|\*\*|[()+\-*/%,]/iy
-  if (expr.length > 1200 || /\/[/\*]|\+\+|--/.test(expr)) throw Error('请使用简短的数学表达式')
+    /\s+|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|Math\.([A-Za-z0-9_]+)|[a-zA-Z]\w*|π|\*\*|[()+\-*/%,]/iy
+  expr = expr.replaceAll('−', '-')
+  if (expr.length > 1200 || /\/[/\*]|\+\+|--/.test(expr))
+    throw new ExpressionError('请使用简短的数学表达式，省略注释和自增、自减运算。')
+  let result = ''
   while (token.lastIndex < expr.length) {
     const m = token.exec(expr)
+    const name = m?.[0]
+    // Use the same constant as calculus lessons, without replacing a slider
+    // named pi or a substring of a longer identifier.
+    if ((name === 'pi' || name === 'PI' || name === 'π') && !names.has(name)) {
+      if (/[\w.)π]\s*$/.test(result) || /^\s*[\w.(π]/.test(expr.slice(token.lastIndex)))
+        throw new ExpressionError('π 是常量，乘法请显式写 *，例如 2*pi*x。')
+      result += 'Math.PI'
+      continue
+    }
+    if (
+      m &&
+      !names.has(name) &&
+      (shorthand.has(name) || name === 'ln') &&
+      /^\s*\(/.test(expr.slice(token.lastIndex))
+    ) {
+      result += 'Math.' + (name === 'ln' ? 'log' : name)
+      continue
+    }
     if (
       !m ||
       (m[1]
         ? !m[0].startsWith('Math.') || !Object.hasOwn(Math, m[1]) || m[1] === 'random'
         : /^[A-Za-z]/.test(m[0]) && !names.has(m[0]))
     )
-      throw Error('函数只允许坐标、已声明的滑块和 Math 数学表达式')
+      throw new ExpressionError(
+        '请检查变量和函数名。仅支持坐标、已声明的滑块和常用数学函数，如 exp(-x)。',
+      )
+    result += name
+  }
+  if (result.length > 1200) throw new ExpressionError('展开函数名后，表达式不能超过 1200 个字符。')
+  return result
+}
+
+// Called after schema validation. Keep the original JSON (and progress key)
+// byte-for-byte when no expression actually needs a correction.
+function normalizePlot(spec) {
+  if (spec.type !== 'function' && spec.type !== 'surface') return spec
+  const names = new Set(['x', ...(spec.controls || []).map((c) => c.key)])
+  let content = spec.content
+  if (spec.type === 'surface') {
+    names.add('y')
+    content = normalizeMath(content, names)
+  } else {
+    const plot = JSON.parse(content)
+    let changed = false
+    for (const curve of plot.curves) {
+      const expr = normalizeMath(curve.expr, names)
+      if (expr !== curve.expr) {
+        curve.expr = expr
+        changed = true
+      }
+    }
+    if (changed) content = JSON.stringify(plot)
+  }
+  return content === spec.content ? spec : validate({ ...spec, content })
+}
+
+export function savedPlot(spec) {
+  // Tool records can contain richer QuickJS expressions. Leave those intact.
+  // Inline fences always go through the strict path below.
+  try {
+    return normalizePlot(
+      spec.type === 'function' || (spec.type === 'lesson' && (spec.static || spec.numbers))
+        ? validate(spec)
+        : spec,
+    )
+  } catch {
+    return spec
   }
 }
 
 export function inlineSpec(input) {
-  if (!inlineKinds.has(input?.type) || Object.hasOwn(input, 'previous'))
+  // Some answers repeat the subtype in both fields. Only an exact match on
+  // a known data component is unambiguous. Never infer a renderer from code.
+  let type = input?.type
+  if (lessonKinds.includes(type) || chartKinds.includes(type)) {
+    const data = typeof input.content === 'string' ? JSON.parse(input.content) : input.content
+    if (type === data?.kind) type = lessonKinds.includes(type) ? 'lesson' : 'chart'
+  }
+  if (!inlineKinds.has(type) || Object.hasOwn(input, 'previous'))
     throw Error('正文仅支持内置图形，自定义程序和版本修订请用 visualize')
-  const spec = { ...input }
+  const spec = { ...input, type }
+  if (spec.type === 'lesson') {
+    const data = typeof spec.content === 'string' ? JSON.parse(spec.content) : spec.content
+    // An extra wrapper around a complete built-in diagram can be removed
+    // without discarding any fields. The usual diagram checks still apply.
+    if (data?.kind === 'diagram' && typeof data.content === 'string' && Object.keys(data).length === 2) {
+      spec.type = 'diagram'
+      spec.content = data.content
+    }
+    // A graph title can supply an omitted direction. Explicit flags win.
+    if (
+      data?.kind === 'graph' &&
+      data.directed === undefined &&
+      typeof spec.title === 'string' &&
+      /有向图|\bdirected graph\b/i.test(spec.title) &&
+      !/无向|非有向|[没不]有向|不是|转为|转换|对比|比较|[?？]|\bundirected\b|\bnot\b/i.test(spec.title)
+    )
+      spec.content = { ...data, directed: true }
+  }
   // Some model responses group plot options with the series. Normalize
   // only known options, leaving the input unchanged and validating below.
   if (spec.type === 'function' || spec.type === 'chart') {
@@ -65,17 +162,7 @@ export function inlineSpec(input) {
     spec.type === 'chart' ||
     spec.type === 'function'
   if (plot && typeof spec.content === 'object') spec.content = JSON.stringify(spec.content)
-  validate(spec)
-  if (spec.type === 'function' || spec.type === 'surface') {
-    const names = new Set(['x', ...(spec.controls || []).map((c) => c.key)])
-    if (spec.type === 'surface') {
-      names.add('y')
-      checkMath(spec.content, names)
-    } else {
-      for (const curve of JSON.parse(spec.content).curves) checkMath(curve.expr, names)
-    }
-  }
-  return spec
+  return normalizePlot(validate(spec))
 }
 
 // Only repair unambiguous punctuation. Do not parse JavaScript, coerce
