@@ -42,7 +42,7 @@ export const hints = {
     '数据用 chart，固定读数优先静态，需查点或切换系列时可交互。content 如 {"kind":"bar","labels":["甲","乙"],"series":[{"name":"数量","data":[1,2]}]}。也支持 line、pie、radar，scatter 用 [x,y] 点对，省略 labels。只画有依据的数值。',
   diagram:
     'diagram 的 content 为 Mermaid 字符串。流程 flowchart TD，文字加双引号如 A["调用 P(S)"] --> B{"S < 0 ?"}，分支 B -->|是| C["等待"]。时序图 sequenceDiagram 用短 ID 和别名。节点、消息和 Note 内按语义断行。长注释若会撑宽图形，优先在条件与结果间用 <br/>，如 Note over A,B: 请求已过期<br/>等待重新提交。短句可保留单行。自动配色，省略指令、样式与链接。',
-  quiz: '自测用 lesson，content 如 {"kind":"quiz","question":"问题","options":["甲","乙"],"answer":0,"why":"依据"}。answer 从 0 起，why 写推导。可选 hint 给不剧透的线索，feedback 须逐项对应全部选项，指出各自误区，正确项可空。读盒图题可在 diagram 中放 ns 对象。',
+  quiz: '单选题用 lesson，按解题难度自行选择 grading。概念辨析或一步计算用 {"kind":"quiz","grading":"local","question":"题干","options":["甲","乙"],"answer":0,"why":"解析"}。答案只放 answer（从 0 起），解析只放 why，逐项错因只放 feedback 数组。多步推导、综合分析、复杂计算用 {"kind":"quiz","grading":"chat","question":"题干","options":["甲","乙"]}，不写 answer、why、feedback，等下一轮收到选择再判定并详解。每轮只出一道 chat 题。选项按 A 起顺序，不加字母前缀。可选 hint 不泄题，diagram 可放 ns。题卡后立即结束输出。',
   custom:
     '内置组件无法表达时用 visualize，interactive 的 content 仅为返回 HTML/SVG 字符串的 JS 函数体。使用 s.key、frame、t、dark，禁 DOM、脚本、导入、网络和定时器。frames 含初始帧。',
   revision:
@@ -65,7 +65,7 @@ export const hints = {
   actions:
     '适合追问时可在顶层加 "actions":["analyze"]，从 analyze、compare、replan 中选择。操作只填写草稿。',
   quizSet:
-    '多题统一作答用 lesson，content 的 kind 写 quizSet，questions 为 2–12 个单题对象，每项沿用 quiz 字段并去掉 kind。统一交卷后才展示解析，题外勿泄题。',
+    '多道简单题统一作答用 lesson，content 的 kind 写 quizSet，questions 为 2–12 个单题对象，每项沿用 quiz 字段并去掉 kind 和 grading。统一交卷后才展示解析，题卡后停止输出。',
   play: '播放器初态为第 1 步，仅用于播放定位。在图后可写 **第 3 步 · 操作说明** 跳转，序号不确定就不用。trace 仅记录快照，张数不能当作操作数。',
   last: '对题给操作序列，图文都截止于题目指定的最后一次操作。保留失败、阻塞与未变化的状态，不能自行追加操作。可能的后续另列为假设，不计入题内结果。',
   totals:

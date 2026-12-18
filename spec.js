@@ -365,6 +365,13 @@ export function validate(v) {
   if (v.type === 'drawing') checkDrawing(JSON.parse(v.content))
   if (v.type === 'lesson') {
     const p = lesson
+    // Do not package a local key in a question intended for the next turn.
+    if (p.kind === 'quiz' && p.grading === 'chat') {
+      delete p.answer
+      delete p.why
+      delete p.feedback
+      v = { ...v, content: JSON.stringify(p) }
+    }
     lessonSpec(v, p)
     if (v.numbers || (v.static && p.kind === 'trace')) {
       const title = sortTitle(v, p)
@@ -663,13 +670,18 @@ function lessonSpec(spec, p = JSON.parse(spec.content)) {
         q &&
           typeof q === 'object' &&
           !Array.isArray(q) &&
-          (!Object.hasOwn(q, 'kind') || q.kind === 'quiz'),
+          (!Object.hasOwn(q, 'kind') || q.kind === 'quiz') &&
+          q.grading !== 'chat',
         local('测验中只能包含单选题', 'Only single-choice questions are supported'),
       )
       lessonSpec({ content: JSON.stringify({ ...q, kind: 'quiz' }) })
     }
   } else if (p.kind === 'quiz') {
-    only('question', 'options', 'answer', 'why', 'feedback', 'hint', 'diagram')
+    only('question', 'options', 'answer', 'why', 'feedback', 'hint', 'diagram', 'grading')
+    check(
+      p.grading === undefined || ['local', 'chat'].includes(p.grading),
+      'Expected local or chat grading',
+    )
     if (p.diagram !== undefined) {
       check(p.diagram?.kind === 'ns', 'Quiz diagram must be a static N-S diagram')
       lessonSpec({ content: JSON.stringify(p.diagram) })
@@ -684,10 +696,8 @@ function lessonSpec(spec, p = JSON.parse(spec.content)) {
           (Array.isArray(p.feedback) &&
             p.feedback.length === p.options.length &&
             p.feedback.every((x) => typeof x === 'string' && x.length <= 500))) &&
-        Number.isInteger(p.answer) &&
-        p.answer >= 0 &&
-        p.answer < p.options.length &&
-        text(p.why),
+        (p.grading === 'chat' ||
+          (Number.isInteger(p.answer) && p.answer >= 0 && p.answer < p.options.length && text(p.why))),
       'Expected question, options, zero-based answer and why',
     )
   } else if (p.kind === 'trace') {

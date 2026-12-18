@@ -43,7 +43,7 @@ export const hints = {
     'Use chart for data. Prefer static for fixed values, interactive to inspect points or toggle series. Content {"kind":"bar","labels":["A","B"],"series":[{"name":"Count","data":[1,2]}]}. Also line/pie/radar. For scatter supply [x,y] pairs without labels. Use supported values only.',
   diagram:
     'Use a Mermaid string for diagram. For flowchart TD quote labels, e.g. A["Call P(S)"] --> B{"S < 0 ?"} and B -->|Yes| C["Wait"]. For sequenceDiagram use short IDs and aliases. Break long notes and messages at meaningful boundaries with <br/>. Automatic colors. No directives, styles or links.',
-  quiz: 'Use lesson content {"kind":"quiz","question":"Question","options":["A","B"],"answer":0,"why":"Reason"}. Zero-based answer. Explain why. Optional hint without spoilers and feedback for every option identifying misconceptions. Optional ns diagram.',
+  quiz: 'Use lesson. Choose grading by reasoning required. Simple recall or one step: {"kind":"quiz","grading":"local","question":"Question","options":["First","Second"],"answer":0,"why":"Reason"}. Use a zero-based answer, why and optional feedback per option. Let the card reveal these. For multi-step reasoning or complex calculations use {"kind":"quiz","grading":"chat","question":"Question","options":["First","Second"]} without answer, why or feedback. Set only one chat question and grade it with a worked solution next turn. Options in A-first order without letter prefixes. Optional spoiler-free hint and ns diagram. Stop at the closing fence.',
   custom:
     'Only if built-ins cannot express it, call visualize with interactive content as a JS function body returning an HTML/SVG string. Use s.key, frame, t, dark. No DOM, script tags, imports, networking or timers. frames includes the initial frame.',
   revision:
@@ -61,7 +61,7 @@ export const hints = {
   actions:
     'Optional top-level "actions":["analyze"] creates follow-up drafts only. Choose analyze, compare or replan.',
   quizSet:
-    'For group grading use lesson content kind quizSet with questions containing 2–12 quiz objects without kind. Explanations appear after submission. Avoid spoilers.',
+    'For joint grading of simple questions use lesson content kind quizSet with questions containing 2–12 local quiz objects without kind or grading. Explain only after submission. End the turn at the card.',
   play: 'Playback step 1 locates the initial state. Use **Step 3 · Explanation** for a known link only. A trace counts snapshots, never operations.',
   last: 'Stop at the final requested operation in text and visuals. Preserve failed, blocked and unchanged states. Label hypothetical future operations separately and exclude them from totals.',
   totals:

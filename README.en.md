@@ -12,7 +12,7 @@ To install from the command line, launch DSH once to initialize it, then quit th
 
 ```sh
 dsh plugin --profile desktop add dsh-visual-response
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.1.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.2.tgz
 ```
 
 ## Usage
@@ -39,6 +39,7 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 - **Answer detail** (回答详尽度) controls how much explanation you get, independently of reasoning effort. Use the DSH model menu to adjust reasoning effort.
 - In Visual Chat and Visual Learning, use **Conversation tools** (本会话工具) to adjust web access and read-only file access. DSH permissions still apply.
 - Depending on the card, you can play a demo, adjust parameters, copy text, view the card in full screen, or export a PNG or an offline HTML file. **Follow up** (追问) adds details about the current view to your draft so you can review it before sending. Offline HTML preserves the interface language and supported card state at export. Check any inputs and quiz responses before sharing.
+- **Quizzes.** A simple question shows the answer and explanation in the card after you choose. A complex question tells you before you select that your choice will send a grading request to the current chat. The model explains the result in a new turn, which uses model tokens. Offline HTML sends nothing. Quiz sets show solutions after submission.
 
 ## Known limitations
 
@@ -72,4 +73,27 @@ mkdir -p outputs
 npm pack --pack-destination outputs
 ```
 
-[MIT License](LICENSE) · Third-party license notices are included in `dist/THIRD-PARTY.txt` in the package.
+## Acknowledgements and references
+
+### Core dependencies and data
+
+Thank you to the maintainers and contributors of these projects.
+
+- [Apache ECharts](https://github.com/apache/echarts) draws data charts, [Mermaid](https://github.com/mermaid-js/mermaid) renders flowcharts and sequence diagrams, and [dagre-d3-es](https://github.com/tbo47/dagre-es) lays out nodes and edges.
+- [KaTeX](https://github.com/KaTeX/KaTeX) typesets equations and [Three.js](https://github.com/mrdoob/three.js) renders 3D surfaces. Offline maps use land outlines from the [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 1:110m dataset.
+- The plugin runs custom scripts in [QuickJS](https://bellard.org/quickjs/) through [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten), sanitizes HTML and SVG with [DOMPurify](https://github.com/cure53/DOMPurify), and reads preset definitions with [yaml](https://github.com/eemeli/yaml).
+
+### Design references
+
+The following projects informed the design. You can use the plugin without installing them.
+
+- [Zephinel/dsh-intelligent-ui](https://github.com/Zephinel/dsh-intelligent-ui) — Embedding cards in replies and overriding global preferences per conversation.
+- [rakutek/dsh-intelligent-ui](https://github.com/rakutek/dsh-intelligent-ui) — Previewing charts as a reply streams in and asking follow-up questions about the current interactive state.
+- [yunyv/dsh-intelligent-ui](https://github.com/yunyv/dsh-intelligent-ui) — Updating parts of a card and keeping earlier versions available.
+- [omdsh-dev/dsh-genui](https://github.com/omdsh-dev/dsh-genui) — Returning validation errors to the model within the same turn and keeping working components visible when another fails.
+- [solstice621/dsh-better-answer-view](https://github.com/solstice621/dsh-better-answer-view) — Copying prose and card text in reading order and correcting layout problems after rendering.
+- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — Expanding cards to full screen and returning them to their place in the conversation.
+
+## License
+
+[MIT License](LICENSE) · The package includes third-party license notices and data sources in `dist/THIRD-PARTY.txt`.

@@ -17,6 +17,8 @@ import { question } from './question.js'
 import { inheritProgress, progressKey, readProgress, saveProgress } from './progress.js'
 import { watchSteps } from './step-links.js'
 import { registerCopy, bindAnswerCopy, installSelectionCopy, answerParts, unavailable } from './copy.js'
+import { submitChoice } from './quiz-submit.js'
+import { quizPolicy, watchQuizAnswers } from './quiz-answers.js'
 import { figureText } from './copy-text.js'
 import { attachMotion } from './motion.js'
 import { observeVisibility, watchFrame } from './visibility.js'
@@ -105,7 +107,24 @@ function useDark(ref) {
   }, [])
   return dark
 }
-function Card({ copyKey, record, code, draft = false, scope, history, insert, grade, seed }) {
+function useQuizGuard(slot, policy) {
+  React.useLayoutEffect(() => {
+    if (policy) return watchQuizAnswers(slot.current, policy)
+  }, [slot, policy])
+}
+
+function Card({
+  copyKey,
+  record,
+  code,
+  draft = false,
+  scope,
+  history,
+  insert,
+  grade,
+  submitQuiz,
+  seed,
+}) {
   const language = useLanguage()
   const renderTimeout = t('timeout')
   const { id, spec, version } = record
@@ -130,14 +149,24 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
   // validated record and never inherits preview data or provisional controls.
   const initial = useRef(spec)
   const mounted = draft ? initial.current : spec
+  const [theme, setTheme] = useState(null)
+  const chat = lesson?.kind === 'quiz' && lesson.grading === 'chat'
+  const owner = chat && theme?.spec === mounted ? theme.node : null
   const key = useMemo(
-    () => (draft ? null : progressKey(scope, record.fromInline ? null : id, mounted)),
-    [draft, scope, id, mounted],
+    () =>
+      draft
+        ? null
+        : chat
+          ? owner && progressKey(scope + '/' + owner, null, mounted)
+          : progressKey(scope, record.fromInline ? null : id, mounted),
+    [draft, scope, id, mounted, chat, owner],
   )
   const saved = useMemo(() => ({ current: readProgress(key) ?? seed }), [key, mounted])
   const [example, setExample] = useState(null)
   const temporary = example?.owner === saved
   const progress = temporary ? example : saved
+  const policy = !draft && quizPolicy(mounted)
+  useQuizGuard(slot, policy)
   const visible = useRef('')
   const text = () => figureText(mounted, progress.current, error ? '' : visible.current, !!error)
   useEffect(() => {
@@ -145,12 +174,15 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
   }, [mounted, progress, draft, copyKey, scope, error])
   const nonce = useMemo(token, [attempt, dark, id, mounted, key, progress, language])
   const retried = useRef(false)
-  const [theme, setTheme] = useState(null)
   React.useLayoutEffect(() => {
     const root =
       slot.current.closest('[data-chat-node-key]') ??
       slot.current.closest('[data-text-interaction-source]')
-    setTheme({ spec: mounted, bindings: draft ? [] : answerColors(root, mounted) })
+    setTheme({
+      spec: mounted,
+      node: root?.dataset.chatNodeKey,
+      bindings: draft ? [] : answerColors(root, mounted),
+    })
   }, [mounted, draft])
   const html = useMemo(
     () =>
@@ -197,6 +229,21 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
       ) {
         dialog.current.style.setProperty('--vr-content-height', data + 'px')
       }
+      if (event === 'quizChoice' && chat && !draft && !temporary && !readOnly) {
+        const anchor = slot.current
+        const node = anchor.closest('[data-chat-node-key]')
+        const canSend =
+          anchor.isConnected &&
+          node?.dataset.chatNodeKey === owner &&
+          !anchor.closest('[data-message-bubble]') &&
+          !document.hidden
+        const submit = canSend && submitQuiz ? submitQuiz(key, lesson, data) : null
+        Promise.resolve(submit).then((choice) => {
+          if (e.source !== frame.current?.contentWindow) return
+          send('quizReceipt', choice)
+          if (choice !== null && dialog.current.hasAttribute('data-modal')) motion.current?.close()
+        })
+      }
       if (event === 'grade' && !draft && !temporary && !readOnly) grade?.(mounted, data)
       if (event === 'state' && !draft && data?.state) {
         const { visible: labels, ...snapshot } = data
@@ -210,7 +257,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
           })
         }
         steps?.update(data)
-        if (!readOnly && !temporary) saveProgress(key, snapshot)
+        if (!readOnly && !temporary && !chat) saveProgress(key, snapshot)
         if (temporary && progress.pending !== undefined) {
           const target = progress.pending
           delete progress.pending
@@ -327,7 +374,13 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
   const modal = phase !== 'inline'
   const full = modal ? t('exitFull') : t('full')
   return (
-    <div ref={slot} className="vr-slot" data-figure={compact || undefined} style={{ maxWidth }}>
+    <div
+      ref={slot}
+      className="vr-slot"
+      data-vr-quiz={policy || undefined}
+      data-figure={compact || undefined}
+      style={{ maxWidth }}
+    >
       <dialog open ref={dialog} className="vr-card" data-dark={dark} aria-label={spec.title}>
         <div className="vr-head">
           <div className="vr-heading">{spec.title}</div>
@@ -383,7 +436,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
               >
                 <Icon name="source" />
               </button>
-              {!readOnly && (
+              {!readOnly && !chat && (
                 <button type="button" title={t('reset')} aria-label={t('reset')} onClick={restart}>
                   <Icon name="reset" />
                 </button>
@@ -538,11 +591,13 @@ function loadMessage(signal, record = false) {
     return t('loadTimeout') + target + t('timeoutLimit')
   return t('loadFailed') + target + (record ? t('checkRecord') : t('checkPlugin'))
 }
-function Fallback({ scope, copyKey, text, children }) {
+function Fallback({ scope, copyKey, text, children, spec }) {
   const ref = useRef()
+  const policy = quizPolicy(spec)
+  useQuizGuard(ref, policy)
   useEffect(() => registerCopy(ref.current, copyKey, scope, () => text), [copyKey, scope, text])
   return (
-    <div ref={ref} className="vr-fallback">
+    <div ref={ref} className="vr-fallback" data-vr-quiz={policy || undefined}>
       <div className="vr-readable">
         <strong>{t('chartText')}</strong>
         <div>{text}</div>
@@ -570,6 +625,7 @@ function useOnApproach(immediate = false) {
 }
 
 function Pending({ anchor, spec }) {
+  useQuizGuard(anchor, quizPolicy(spec))
   const bounds = spec?.type === 'svg' && svgViewBox(spec.content)
   const style = bounds
     ? { aspectRatio: bounds[2] / bounds[3], maxWidth: figureWidth(spec) }
@@ -580,7 +636,7 @@ function Pending({ anchor, spec }) {
     </div>
   )
 }
-function Visual({ id, insert, scope, grade }) {
+function Visual({ id, insert, scope, grade, submitQuiz }) {
   const [anchor, active] = useOnApproach()
   const [path, setPath] = useState([id])
   const current = path.at(-1)
@@ -669,6 +725,7 @@ function Visual({ id, insert, scope, grade }) {
       <Fallback
         scope={scope}
         copyKey={id}
+        spec={error.record?.spec}
         text={
           error.record
             ? figureText(
@@ -711,12 +768,13 @@ function Visual({ id, insert, scope, grade }) {
       history={history}
       insert={insert}
       grade={grade}
+      submitQuiz={submitQuiz}
     />
   ) : (
     <Pending anchor={anchor} />
   )
 }
-function Inline({ copyKey, spec, draft = false, scope, insert, grade }) {
+function Inline({ copyKey, spec, draft = false, scope, insert, grade, submitQuiz }) {
   const [anchor, active] = useOnApproach(draft)
   const [retry, retryLoad] = useState(0)
   const [asset, setAsset] = useState(null)
@@ -741,6 +799,7 @@ function Inline({ copyKey, spec, draft = false, scope, insert, grade }) {
       <Fallback
         scope={scope}
         copyKey={copyKey}
+        spec={spec}
         text={figureText(spec, readProgress(progressKey(scope, null, spec)), '', true)}
       >
         <div className="vr-status">
@@ -763,6 +822,7 @@ function Inline({ copyKey, spec, draft = false, scope, insert, grade }) {
       scope={scope}
       insert={insert}
       grade={grade}
+      submitQuiz={submitQuiz}
       record={{ version: 1, spec }}
       code={asset.code}
       draft={draft}
@@ -794,7 +854,7 @@ function Progress({ raw, title, type }) {
   )
 }
 
-function Fence({ code, children, streaming, scope, insert, grade }) {
+function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) {
   const language = useLanguage()
   const raw = code.trim()
   const result = useMemo(() => {
@@ -807,8 +867,21 @@ function Fence({ code, children, streaming, scope, insert, grade }) {
     }
   }, [raw, streaming, language])
   const spec = result?.spec
-  if (isId(raw)) return <Visual scope={scope} key={raw} id={raw} insert={insert} grade={grade} />
-  if (spec) return <Inline copyKey={raw} spec={spec} scope={scope} insert={insert} grade={grade} />
+  if (isId(raw))
+    return (
+      <Visual scope={scope} key={raw} id={raw} insert={insert} grade={grade} submitQuiz={submitQuiz} />
+    )
+  if (spec)
+    return (
+      <Inline
+        copyKey={raw}
+        spec={spec}
+        scope={scope}
+        insert={insert}
+        grade={grade}
+        submitQuiz={submitQuiz}
+      />
+    )
   if (streaming && raw.length <= maxInlineLength) return <Progress raw={raw} />
   if (!result && raw.length <= maxInlineLength) return children
   return (
@@ -823,7 +896,7 @@ function Fence({ code, children, streaming, scope, insert, grade }) {
     </Fallback>
   )
 }
-function Tool({ block, phase, insert, scope, grade }) {
+function Tool({ block, phase, insert, scope, grade, submitQuiz }) {
   useLanguage()
   const [show, toggle] = useState(false)
   if (phase !== 'result') {
@@ -844,11 +917,13 @@ function Tool({ block, phase, insert, scope, grade }) {
         <Icon name="graph" />
         {show ? t('hide') : t('show')}
       </button>
-      {show && <Visual scope={scope} key={id} id={id} insert={insert} grade={grade} />}
+      {show && (
+        <Visual scope={scope} key={id} id={id} insert={insert} grade={grade} submitQuiz={submitQuiz} />
+      )}
     </div>
   )
 }
-function Tail({ useChat, turn, insert, scope, grade }) {
+function Tail({ useChat, turn, insert, scope, grade, submitQuiz }) {
   useLanguage()
   const missing = useChat((snapshot) => missingIds(snapshot, turn.turn))
   const blocks = useChat(
@@ -886,7 +961,16 @@ function Tail({ useChat, turn, insert, scope, grade }) {
       {missing &&
         missing
           .split(',')
-          .map((id) => <Visual scope={scope} key={id} id={id} insert={insert} grade={grade} />)}
+          .map((id) => (
+            <Visual
+              scope={scope}
+              key={id}
+              id={id}
+              insert={insert}
+              grade={grade}
+              submitQuiz={submitQuiz}
+            />
+          ))}
       <span ref={marker} role="status" className="vr-copy-feedback" hidden={!status}>
         {status}
       </span>
@@ -923,6 +1007,9 @@ export const plugin = {
       const binding = ctx.sessions?.binding(scope)
       return {
         scope,
+        submitQuiz(key, lesson, choice) {
+          return submitChoice(ctx.sessions, binding, scope, key, lesson, choice)
+        },
         grade(spec, data) {
           const session = ctx.sessions?.list?.getSnapshot()?.byId[scope]
           if (session?.projectionValues?.agentPreset === 'visual-learning')

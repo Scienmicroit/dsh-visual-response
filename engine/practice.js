@@ -1,6 +1,7 @@
 import { local } from '../locale/language.js'
 import { nsView } from './ns.js'
 import { box, el } from './view.js'
+import { quizState } from './quiz-state.js'
 import { prediction } from './predict.js'
 
 function action(text, run, cls = '') {
@@ -125,13 +126,13 @@ export function setupQuiz({ lesson: p, state }, restored) {
   if (Number.isInteger(restored.choice) && restored.choice >= 0 && restored.choice < p.options.length)
     state.choice = restored.choice
   if (p.hint && restored.hintOpen === true) state.hintOpen = true
-  if (state.choice !== undefined && restored.reveal === true) state.reveal = true
   if (Number.isSafeInteger(restored.tries) && restored.tries > 0) state.tries = restored.tries
 }
 
 export function quiz(ctx) {
   const { lesson: p, state } = ctx
-  const chosen = state.choice !== undefined
+  const { chosen, feedback: detail } = quizState(p, state)
+  const chat = p.grading === 'chat'
   const correct = state.choice === p.answer
   const sheet = box('quiz-sheet')
   const choices = box('quiz', el('strong', '', p.question))
@@ -140,22 +141,58 @@ export function quiz(ctx) {
     ctx.root.querySelector(focus)?.focus({ preventScroll: true })
   }
   if (p.diagram) sheet.append(nsView(p.diagram))
+  if (chat) {
+    const status = el(
+      'div',
+      'muted',
+      chosen
+        ? local('已发送选项 ', 'Sent option ') +
+            String.fromCharCode(65 + state.choice) +
+            local('，请在对话中查看判定和解析。', '. See the conversation for the explanation.')
+        : !ctx.sendChoice
+          ? local('请回到原对话作答。', 'Return to the original conversation to answer.')
+          : ctx.sending
+            ? local('正在发送所选项…', 'Sending your choice…')
+            : ctx.sendFailed
+              ? local(
+                  '未能发送，请检查当前会话后重新选择。',
+                  'Could not send. Check this chat and select again.',
+                )
+              : local(
+                  '点击选项会自动发送到当前对话，由 AI 判定并解析。',
+                  'Selecting an option sends it to this chat for AI grading and explanation.',
+                ),
+    )
+    status.setAttribute('role', 'status')
+    status.tabIndex = -1
+    choices.append(status)
+  }
   p.options.forEach((item, i) => {
-    const button = action(item, () => {
+    const letter = String.fromCharCode(65 + i)
+    const prefixed = item[0] === letter && /[.、:：)）]/.test(item[1])
+    const label = chat && !prefixed ? letter + '. ' + item : item
+    const button = action(label, (event) => {
+      if (chat) {
+        if (!event.isTrusted || chosen || ctx.sending || !ctx.sendChoice) return
+        ctx.sending = true
+        ctx.sendChoice(i)
+        update('.quiz [role=status]')
+        return
+      }
       if (i === state.choice) return
       state.choice = i
       state.tries = (state.tries || 0) + 1
-      delete state.reveal
       ctx.grade(i === p.answer)
       update('.quiz [aria-pressed=true]')
     })
     button.setAttribute('aria-pressed', state.choice === i)
-    if (state.choice === i) button.className = correct ? 'right' : 'wrong'
+    if (chat) button.disabled = chosen || ctx.sending || !ctx.sendChoice
+    else if (state.choice === i) button.className = correct ? 'right' : 'wrong'
     choices.append(button)
   })
   sheet.append(choices)
   const controls = box('quiz-actions')
-  if (p.hint && !correct) {
+  if (p.hint && !chosen && !ctx.sending) {
     const toggle = action(
       state.hintOpen ? local('收起提示', 'Hide hint') : local('给我提示', 'Hint'),
       () => {
@@ -168,40 +205,22 @@ export function quiz(ctx) {
     controls.append(toggle)
     if (state.hintOpen) sheet.append(box('note hint', p.hint))
   }
-  if (chosen) {
-    // Optional scaffolding can point out the mistake without giving away
-    // the answer. Legacy questions with no guidance still explain immediately.
-    const wrong = p.feedback?.[state.choice]
-    const guided = !correct && (wrong || p.hint)
-    const show = correct || !guided || state.reveal
-    const why = show
-      ? (correct
-          ? ''
-          : local('正确选项为「', 'Correct answer “') + p.options[p.answer] + local('」。', '”. ')) +
-        p.why
-      : ''
-    sheet.append(
-      feedback(
-        correct,
-        wrong ||
-          (!state.hintOpen && p.hint) ||
-          (!show ? local('参照提示再试一次。', 'Use the hint to try again.') : ''),
-        why,
-      ),
+  if (chosen && !chat) {
+    const verdict = el(
+      'div',
+      'note grade ' + (correct ? 'right' : 'wrong'),
+      el('strong', '', correct ? local('答对了。', 'Correct. ') : local('答错了。', 'Incorrect. ')),
+      local('正确选项为「', 'Correct answer “') + p.options[p.answer] + local('」。', '”. '),
+      el('div', '', p.why),
     )
-    if (guided && !show)
-      controls.append(
-        action(local('查看解析', 'Show explanation'), () => {
-          state.reveal = true
-          update('.quiz-retry')
-        }),
-      )
+    if (detail && detail !== p.why) verdict.append(el('div', '', detail))
+    verdict.setAttribute('role', 'status')
+    sheet.append(verdict)
     controls.append(
       action(
         correct ? local('再做一次', 'Try again') : local('重新作答', 'Retry'),
         () => {
           delete state.choice
-          delete state.reveal
           delete state.hintOpen
           if (correct) delete state.tries
           update('.quiz button')
@@ -224,9 +243,11 @@ export function quiz(ctx) {
   ctx.summary =
     p.question +
     (chosen
-      ? correct
-        ? local('。已答对。', '. Correct.')
-        : local('。所选答案有误。', '. Incorrect.')
+      ? chat
+        ? local('。已提交。', '. Submitted.')
+        : correct
+          ? local('。已答对。', '. Correct.')
+          : local('。所选答案有误。', '. Incorrect.')
       : local('。尚未作答。', '. Not answered yet.'))
   return sheet
 }

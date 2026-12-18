@@ -1,3 +1,6 @@
+[data-vr-quiz-hidden] {
+  display: none !important;
+}
 .vr-slot {
   display: block !important;
   width: 100%;

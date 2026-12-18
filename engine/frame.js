@@ -54,6 +54,8 @@ const inputs = new Map()
 const send = (event, data) => parent.postMessage({ token, event, data }, '*')
 if (spec.type === 'board' && !draft && !standalone && !spec.static && parent !== window)
   ctx.exportCSV = (csv) => send('csv', csv)
+if (lesson?.kind === 'quiz' && lesson.grading === 'chat' && !draft && !standalone && parent !== window)
+  ctx.sendChoice = (i) => send('quizChoice', i)
 ctx.grade = (correct, frame = ctx.frame) => {
   if (!draft && parent !== window) send('grade', { correct, frame })
 }
@@ -440,6 +442,17 @@ if (total) {
 }
 window.addEventListener('message', async (e) => {
   if (e.source !== parent || e.data?.token !== token) return
+  if (e.data.event === 'quizReceipt' && ctx.sendChoice && ctx.sending) {
+    const i = e.data.data
+    ctx.sending = false
+    ctx.sendFailed = !Number.isInteger(i) || i < 0 || i >= lesson.options.length
+    if (!ctx.sendFailed) {
+      ctx.state.choice = i
+      delete ctx.state.hintOpen
+    }
+    draw()
+    return
+  }
   // The initial notification may have been missed while restoring a tab.
   // A pending render will finish naturally when Chromium resumes animation.
   if (e.data.event === 'resume' && !busy && !recovered && last >= 0) {

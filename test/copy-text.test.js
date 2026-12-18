@@ -189,7 +189,7 @@ test('盒图按语义分支还原嵌套伪代码，未显示的代码不应加�
   assert.ok(text.includes('按 i 选择\n  分支 5\n    结束\n  分支 其他\n    继续'))
 })
 
-test('带提示的错答在要求揭晓前只展示可见反馈，组卷等所有题提交后才展示解析', () => {
+test('单题作答即展示卡内解析，组卷等所有题提交后才展示解析', () => {
   const q = {
     question: '判断',
     options: ['甲', '乙'],
@@ -201,7 +201,8 @@ test('带提示的错答在要求揭晓前只展示可见反馈，组卷等所�
   const quiz = card('lesson', { kind: 'quiz', ...q })
   const before = figureText(quiz, { state: { choice: 1 } })
   assert.match(before, /我的选择 B\n错因/)
-  assert.doesNotMatch(before, /标准解析|正确选项|提示词/)
+  assert.match(before, /正确选项 A\n标准解析/)
+  assert.doesNotMatch(before, /提示词/)
   assert.match(figureText(quiz, { state: { choice: 1, reveal: true } }), /正确选项 A\n标准解析/)
   assert.match(figureText(quiz, { state: { choice: 0 } }), /正确选项 A\n标准解析/)
   assert.doesNotMatch(figureText(quiz, { state: { reveal: true } }), /标准解析/)

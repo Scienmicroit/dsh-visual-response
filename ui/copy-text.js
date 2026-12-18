@@ -1,3 +1,4 @@
+import { quizState } from '../engine/quiz-state.js'
 import { local } from '../locale/language.js'
 import { boardItems } from '../board.js'
 import { normalizeDrawing } from '../drawing.js'
@@ -207,29 +208,17 @@ function blocks(items, pad = '') {
   )
 }
 
-// Match the player's two different disclosure rules. The submitted flag alone
-// is insufficient: a quiz set is only graded after every answer is valid.
 function quiz(p, state) {
-  const set = p.questions
-  const i = state.current ?? 0
-  const q = set ? set[i] : p
-  const choice = set ? state.answers?.[i] : state.choice
-  const picked = (q, n) => Number.isInteger(n) && n >= 0 && n < q.options.length
-  const chosen = picked(q, choice)
-  const correct = choice === q.answer
-  const submitted =
-    set && state.submitted === true && set.every((question, j) => picked(question, state.answers?.[j]))
-  const feedback = chosen && q.feedback?.[choice]
-  const reveal = set ? submitted : chosen && (correct || state.reveal === true || !(feedback || q.hint))
-  const hint = state.hintOpen === true && (set ? !submitted : !correct)
+  const { q, choice, chosen, feedback, reveal } = quizState(p, state)
+  const hint = state.hintOpen === true && !reveal && !(chosen && p.grading === 'chat')
   const letter = (n) => String.fromCharCode(65 + n)
   return lines(
     q.question,
     q.diagram && blocks(q.diagram.blocks),
     ...q.options.map((option, n) => letter(n) + '. ' + option),
     chosen && local('我的选择 ', 'My answer ') + letter(choice),
-    (hint || (!set && chosen && !correct && !feedback)) && q.hint,
-    (set ? submitted : !correct) && feedback && (!reveal || feedback !== q.why) && feedback,
+    hint && q.hint,
+    feedback && feedback !== q.why && feedback,
     reveal && local('正确选项 ', 'Correct answer ') + letter(q.answer),
     reveal && q.why,
   )

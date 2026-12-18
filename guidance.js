@@ -102,6 +102,16 @@ export function instructions(scene, preset, inline, toolText, mode, detail, ptc 
       detail === 'auto' &&
       (en ? 'Answer detail: Auto. Match the question.' : '回答详尽度「自动」。按问题决定正文深度。'),
     detailGuidance(detail, en),
+    scene?.gradingReply &&
+      (en
+        ? 'Grade the selected letter against the previous quiz in display order. Give the verdict, correct choice and worked solution. Do not set a new question.'
+        : '用上一道题卡的语言，按选项顺序（从 A 起）判定用户选择，给出正误、正确选项、推导和所选项分析。不要再出题。'),
+    scene &&
+      !scene.noQuiz &&
+      (preset === 'visual-learning' || scene.keys.includes('quiz')) &&
+      (en
+        ? 'When setting a quiz use a fresh example. Never give away the answer, reasoning or eliminations in prose or hints. End the turn at the closing fence. For text-only practice wait for an attempt.'
+        : '自行出题时换用未解过的新例，题前、题后和文末均勿公布答案、解析或排除选项。作答邀请放在题前，题卡结束即停止输出，纯文字练习也先等用户作答。'),
   ]
     .filter(Boolean)
     .join('\n')

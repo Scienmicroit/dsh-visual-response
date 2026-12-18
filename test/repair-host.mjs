@@ -75,6 +75,50 @@ async function copySelection(first, last) {
   )
 }
 
+// A provider can still repeat the key in ordinary Markdown. Exercise the
+// real DSH renderer while the stream is open, after finishing and on replay.
+const quizPrompt = '来个小测。'
+const question = {
+  question: '2 + 3 = ?',
+  options: ['4', '5'],
+  answer: 1,
+  why: '相加得到五。',
+  hint: '再加一次。',
+}
+const quiz = figure({ type: 'lesson', title: '加法小测', content: { kind: 'quiz', ...question } })
+const set = figure({
+  type: 'lesson',
+  title: '联合练习',
+  content: {
+    kind: 'quizSet',
+    questions: [question, { ...question, question: '2 + 2 = ?', answer: 0, why: '相加得到四。' }],
+  },
+})
+const quizReply = [
+  '请先作答。',
+  quiz,
+  '正确答案是 **5**。如果选 4，少加了一次。',
+  '## 换一组',
+  set,
+  '### Answer key',
+  '1. B\n2. A',
+  '## 扩展',
+  '还可以试试减法。',
+].join('\n\n')
+const hardPrompt = '再来一道难一点的。'
+const requestedGrade = '我选择B选项，请你判定我的答案'
+const hard = figure({
+  type: 'lesson',
+  title: '分步推导',
+  content: {
+    kind: 'quiz',
+    grading: 'chat',
+    question: '把 3 倍增两次再减 1，结果为？',
+    options: ['10', '11', '12'],
+  },
+})
+const submissions = []
+const finish = Promise.withResolvers()
 const requests = []
 const server = createServer(async (req, res) => {
   const chunks = []
@@ -89,7 +133,20 @@ const server = createServer(async (req, res) => {
         (Array.isArray(m.content) && m.content.some((block) => block.text === prompt))),
   )
   let text = '堆排序讲解'
-  if (index >= 0) {
+  const practice = messages.some(
+    (m) =>
+      m.role === 'user' &&
+      (m.content === quizPrompt ||
+        (Array.isArray(m.content) && m.content.some((b) => b.text === quizPrompt))),
+  )
+  const lastUser = messages.findLast((m) => m.role === 'user')?.content
+  const input = Array.isArray(lastUser) ? lastUser.find((b) => b.type === 'text')?.text : lastUser
+  if (input === requestedGrade) {
+    submissions.push(input)
+    text = '判定正确。3 × 2 × 2 − 1 = 11。'
+  } else if (input === hardPrompt) text = hard + '\n\n偷偷提醒，算出来是十一。'
+  else if (practice) text = quizReply
+  else if (index >= 0) {
     requests.push(messages.slice(index))
     text = requests.length > 2 ? '重复修复' : answer(requests.length === 2)
   }
@@ -109,6 +166,7 @@ const server = createServer(async (req, res) => {
   })
   event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
   event('content_block_delta', { index: 0, delta: { type: 'text_delta', text } })
+  if (practice) await finish.promise
   event('content_block_stop', { index: 0 })
   event('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 160 } })
   event('message_stop')
@@ -229,7 +287,93 @@ try {
   console.log(
     'PASS DSH one repair, retained explanation, corrected chart, selection and message copy, replay',
   )
+
+  await box.fill(quizPrompt)
+  await box.press('Enter')
+  const spoiler = page.locator('p').filter({ hasText: '正确答案是 5。' })
+  const key = page.getByRole('heading', { name: 'Answer key', includeHidden: true })
+  const single = page.frameLocator('iframe[title="加法小测"]').last()
+  const group = page.frameLocator('iframe[title="联合练习"]').last()
+  const pick = (name) => single.getByRole('button', { name, exact: true }).click()
+  async function checkHidden() {
+    await spoiler.waitFor({ state: 'attached' })
+    await key.waitFor({ state: 'attached' })
+    assert.equal(await spoiler.isVisible(), false)
+    assert.equal(await key.isVisible(), false)
+    await page.getByText('还可以试试减法。', { exact: true }).waitFor()
+  }
+  await page.locator('[data-streaming] [data-vr-quiz]').first().waitFor()
+  await checkHidden()
+  finish.resolve()
+  const copy = page.locator('[data-turn-tail] > [data-clock="end"] button[aria-label="复制"]')
+  await copy.nth(1).waitFor()
+  await page.reload()
+  await single.getByText('给我提示').waitFor()
+  await checkHidden()
+  await pick('给我提示')
+  assert.equal(await single.locator('.grade').count(), 0)
+  await checkHidden()
+  await copy.last().click()
+  await page.waitForFunction(() => window.copyWrites.length)
+  const selected = await copySelection(
+    page.getByText('请先作答。', { exact: true }),
+    page.getByText('还可以试试减法。', { exact: true }),
+  )
+  for (const text of [selected.text, await page.evaluate(() => window.copyWrites.at(-1))]) {
+    assert.match(text, /请先作答。.*加法小测.*联合练习.*还可以试试减法。/s)
+    assert.doesNotMatch(text, /正确答案是|如果选|相加得到|Answer key|1\. B/)
+  }
+  await pick('4')
+  await single.getByText('相加得到五。').waitFor()
+  await checkHidden()
+  await pick('重新作答')
+  await checkHidden()
+  await pick('5')
+  await single.locator('.grade.right').waitFor()
+  await checkHidden()
+  await pick('再做一次')
+  await checkHidden()
+  await group.getByRole('radio').nth(1).check()
+  await group.getByText('下一题', { exact: true }).click()
+  await group.getByRole('radio').first().check()
+  await checkHidden()
+  await group.getByText('统一交卷', { exact: true }).click()
+  await group.getByText('重新答题', { exact: true }).waitFor()
+  await checkHidden()
+  assert.equal(await spoiler.isVisible(), false)
+  await group.getByText('重新答题', { exact: true }).click()
+  await checkHidden()
+  console.log('PASS DSH streaming, history, quiz and set disclosure, copy, hint, retry and reset')
+
+  await box.fill(hardPrompt)
+  await box.press('Enter')
+  const complex = page.frameLocator('iframe[title="分步推导"]').last()
+  const choose = complex.getByRole('button', { name: 'B. 11', exact: true })
+  await choose.waitFor()
+  const leak = page.locator('p').filter({ hasText: '偷偷提醒' })
+  await leak.waitFor({ state: 'attached' })
+  assert.equal(await leak.isVisible(), false)
+  await copy.nth(2).waitFor()
+  await copy.last().click()
+  await page.waitForFunction(() => window.copyWrites.at(-1)?.includes('倍增'))
+  assert.doesNotMatch(await page.evaluate(() => window.copyWrites.at(-1)), /偷偷提醒|正确选项/)
+  await box.fill('未发送的草稿')
+  await choose.evaluate((button) => button.click())
+  assert.deepEqual(submissions, [])
+  await choose.click()
+  await complex.getByText(/已发送选项 B/).waitFor()
+  await page.getByText('判定正确。3 × 2 × 2 − 1 = 11。', { exact: true }).waitFor()
+  assert.equal(await box.innerText(), '未发送的草稿')
+  assert.equal(await choose.isDisabled(), true)
+  assert.equal(await complex.locator('.grade').count(), 0)
+  await page.reload()
+  await complex.getByText(/已发送选项 B/).waitFor()
+  assert.equal(await choose.isDisabled(), true)
+  assert.equal(await leak.isVisible(), false)
+  assert.deepEqual(submissions, [requestedGrade])
+  console.log('PASS DSH chat choice, exact message, next turn, draft, click guard and no replay')
 } finally {
+  finish.resolve()
   await browser.close()
   server.close()
 }

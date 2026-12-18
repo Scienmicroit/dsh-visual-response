@@ -16,7 +16,9 @@ const runtime = (
     loader: { '.css': 'text' },
   })
 ).outputFiles[0].text
-const template = await fs.readFile('engine/frame.html', 'utf8')
+const template = (await fs.readFile('engine/frame.html', 'utf8'))
+  .replace('__LANG__', 'zh-CN')
+  .replace('__CONTENT_LANG__', '')
 const plan = {
   kind: 'plan',
   stages: [

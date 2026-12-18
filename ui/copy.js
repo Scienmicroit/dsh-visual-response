@@ -2,6 +2,7 @@ import { local } from '../locale/language.js'
 import { isId, storedFigures } from '../spec.js'
 import { parseInline, maxInlineLength } from './inline.js'
 import { progressKey, readProgress } from './progress.js'
+import { omitQuizAnswers, quizPolicy } from './quiz-answers.js'
 import { figureText } from './copy-text.js'
 
 // Do not retain detached frames or build a global history of a user's answers.
@@ -24,7 +25,7 @@ function selectedText(range) {
   const fragment = range.cloneContents()
   fragment
     .querySelectorAll(
-      'button,input,textarea,select,script,style,iframe,[hidden],[aria-hidden=true],.vr-tool,.vr-source,.vr-progress',
+      'button,input,textarea,select,script,style,iframe,[hidden],[data-vr-quiz-hidden],[aria-hidden=true],.vr-tool,.vr-source,.vr-progress',
     )
     .forEach((n) => n.remove())
   for (const n of fragment.querySelectorAll('br,p,div,h1,h2,h3,h4,h5,h6,li,pre,tr,blockquote'))
@@ -135,24 +136,26 @@ export function unavailable(raw) {
 }
 async function offlineText(raw, scope, loadRecord) {
   function describe(spec, id, owner = scope) {
-    return figureText(spec, readProgress(progressKey(owner, id, spec)))
+    const progress = readProgress(progressKey(owner, id, spec))
+    return { text: figureText(spec, progress), policy: quizPolicy(spec) }
   }
   try {
     if (!isId(raw)) return describe(parseInline(raw))
     const record = await loadRecord(raw)
-    if (record.id !== raw) return unavailable(raw)
+    if (record.id !== raw) return { text: unavailable(raw) }
     const group = storedFigures(record.spec)
-    if (group)
-      return [
-        record.spec.title,
-        record.spec.description,
-        ...group.map((spec, i) => describe(spec, null, scope + '/' + raw + '/' + i)),
-      ]
-        .filter(Boolean)
-        .join('\n\n')
+    if (group) {
+      const parts = group.map((spec, i) => describe(spec, null, scope + '/' + raw + '/' + i))
+      return {
+        text: [record.spec.title, record.spec.description, ...parts.map((p) => p.text)]
+          .filter(Boolean)
+          .join('\n\n'),
+        policy: parts.find((p) => p.policy)?.policy,
+      }
+    }
     return describe(record.spec, record.fromInline ? null : raw)
   } catch {
-    return unavailable(raw)
+    return { text: unavailable(raw) }
   }
 }
 export async function answerText(tokens, scope, keys, loadRecord) {
@@ -162,7 +165,7 @@ export async function answerText(tokens, scope, keys, loadRecord) {
     const owner = slot.closest('[data-chat-node-key]')?.dataset.chatNodeKey
     if (entry.scope !== scope || !keys.includes(owner) || !entry.key) continue
     if (!visible.has(entry.key)) visible.set(entry.key, [])
-    visible.get(entry.key).push(current(slot))
+    visible.get(entry.key).push({ text: current(slot), policy: slot.dataset?.vrQuiz })
   }
   const reads = new Map()
   const result = await Promise.all(
@@ -175,7 +178,13 @@ export async function answerText(tokens, scope, keys, loadRecord) {
       return reads.get(raw)
     }),
   )
-  return result.join('\n')
+  return result
+    .map((part, i) => {
+      if (typeof part !== 'string') return part.text
+      const policy = result[i - 1]?.policy
+      return policy === 'end' ? '' : policy ? omitQuizAnswers(part) : part
+    })
+    .join('\n')
 }
 
 // DSH's turnTail slot is adjacent to its native actions. Leave other turns,

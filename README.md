@@ -12,7 +12,7 @@
 
 ```sh
 dsh plugin --profile desktop add dsh-visual-response
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.1.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.2.tgz
 ```
 
 ## 使用
@@ -39,6 +39,7 @@ PTC 模式和极简模式都支持配图偏好与回答详尽度。普通图表�
 - **回答详尽度**控制正文长短，独立于推理强度。推理强度由 DSH 原生模型菜单管理。
 - **本会话工具**可在两个新增模式中调整联网和文件只读权限，仍受 DSH 权限限制。
 - 图卡可按类型播放、调参、复制文字、全屏查看或导出 PNG、离线 HTML。「追问」将当前画面信息填入输入框，由你确认发送。离线 HTML 保留导出时的界面语言和图卡支持保存的交互状态，分享前请检查输入值和作答内容。
+- **互动测验**　简单题点选后在卡内显示答案和解析。复杂题会提前标明，点选即向当前会话发送“我选择B选项，请你判定我的答案”（以所选字母为准），由模型在下一轮判题，会消耗模型用量。离线 HTML 不会发送消息。成组小测统一交卷后查看解析。
 
 ## 已知限制
 
@@ -69,4 +70,27 @@ mkdir -p outputs
 npm pack --pack-destination outputs
 ```
 
-[MIT 许可证](LICENSE) · 第三方许可见安装包中的 `dist/THIRD-PARTY.txt`。
+## 致谢与参考
+
+### 核心依赖与数据
+
+感谢以下项目的维护者和贡献者。
+
+- [Apache ECharts](https://github.com/apache/echarts) 绘制数据图表，[Mermaid](https://github.com/mermaid-js/mermaid) 渲染流程图、时序图等，[dagre-d3-es](https://github.com/tbo47/dagre-es) 为节点和连线自动布局。
+- [KaTeX](https://github.com/KaTeX/KaTeX) 排版数学公式，[Three.js](https://github.com/mrdoob/three.js) 渲染三维曲面。离线地图的陆地轮廓来自 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 的 1:110m 数据。
+- 插件通过 [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten) 在 [QuickJS](https://bellard.org/quickjs/) 中运行自定义脚本，使用 [DOMPurify](https://github.com/cure53/DOMPurify) 过滤 HTML 和 SVG，使用 [yaml](https://github.com/eemeli/yaml) 解析模式配置。
+
+### 设计参考
+
+以下项目为交互设计提供了参考，使用本插件无需安装它们。
+
+- [Zephinel/dsh-intelligent-ui](https://github.com/Zephinel/dsh-intelligent-ui) — 在正文中穿插图卡，允许单个会话覆盖全局偏好。
+- [rakutek/dsh-intelligent-ui](https://github.com/rakutek/dsh-intelligent-ui) — 边生成边预览图表，基于当前交互状态追问。
+- [yunyv/dsh-intelligent-ui](https://github.com/yunyv/dsh-intelligent-ui) — 局部修改已有图卡，保留可回看的历史版本。
+- [omdsh-dev/dsh-genui](https://github.com/omdsh-dev/dsh-genui) — 在同一轮回答中将校验错误反馈给模型，并在个别组件出错时保留可用内容。
+- [solstice621/dsh-better-answer-view](https://github.com/solstice621/dsh-better-answer-view) — 按阅读顺序复制正文和图卡文字，渲染后检查并修正排版。
+- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — 图卡从原位展开至全屏，退出时回到原位。
+
+## 许可证
+
+[MIT 许可证](LICENSE) · 第三方许可及数据来源见安装包中的 `dist/THIRD-PARTY.txt`。

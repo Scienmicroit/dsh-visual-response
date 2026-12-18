@@ -173,10 +173,11 @@ try {
       },
       { bars: data, width, height },
     )
+  const { format } = new Intl.NumberFormat('zh-CN', { maximumSignificantDigits: 17 })
   const assertLabels = (boxes, width, height, data) => {
     for (const value of data.series.flatMap((s) => s.data))
       assert.equal(
-        boxes.filter(([label]) => label === String(value)).length,
+        boxes.filter(([label]) => label === format(value)).length,
         1,
         'Missing label ' + value,
       )
@@ -187,6 +188,7 @@ try {
     }
   }
   for (const [width, height] of [
+    [1100, 376],
     [822, 376],
     [320, 376],
     [320, 220],
@@ -196,9 +198,11 @@ try {
     if (height > 220) {
       const zero = boxes.find((b) => b[0] === '0')[2]
       for (const n of bars.series.flatMap((s) => s.data)) {
-        const [, x, y, w, h] = boxes.find((b) => b[0] === String(n))
+        const [, x, y, w, h] = boxes.find((b) => b[0] === format(n))
         assert(n < 0 ? y > zero : y + h < zero + 6, 'Label on wrong side ' + n)
-        assert.equal(w < h, width === 320)
+        // Group separators and system font metrics can change the rotation threshold.
+        if (width === 320) assert(w < h)
+        if (width === 1100) assert(w > h)
       }
     }
   }

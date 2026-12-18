@@ -50,7 +50,7 @@ const library = {
     /折线|柱状|直方图|条形图|数据图|趋势|分布图|饼图|占比|散点|雷达图|数据对比|数据分析|统计图|\b(?:(?:bar|line|pie|radar|doughnut|donut|scatter|column)[ -]?(?:charts?|plots?|graphs?)|histograms?|scatter diagrams?|data analysis|trend line)\b/i,
   diagram:
     /流程图|时序图|顺序图|关系图|状态图|架构图|网络图|流程示意|握手|协议交互|报文交换|请求.{0,4}响应|通信过程|收发过程|消息传递|\b(?:mermaid|flow ?chart|(?:sequence|timing|state|network|architecture) ?diagrams?|(?:tcp|three[ -]way) handshake)\b/i,
-  quiz: /出.{0,8}题|练习题|测验|选择题|考考我|自测|统一判卷|统一交卷|错题重练|(?:[二两三四五六七八九十几多]|\d+)道题|\b(?:quiz(?:zes)?|practice (?:questions?|problems?|exercises?)|multiple[ -]choice questions?|test me|self[ -]test)\b/i,
+  quiz: /出.{0,12}题|再来一[道题]|考我一[道题]|再考我|给我一[道题]|练习题|小测(?!量)|测验|选择题|考考我|自测|统一判卷|统一交卷|错题重练|(?:[二两三四五六七八九十几多]|\d+)道题|\b(?:quiz(?:zes)?|(?:another|one more)(?: harder| easier)? (?:question|problem)|practice (?:questions?|problems?|exercises?)|multiple[ -]choice questions?|test me|self[ -]test)\b/i,
   custom: /自定义交互|交互程序|手写动画|动画代码|沙盘|小游戏|custom interactive/i,
   revision:
     /修改.{0,10}图|(?:刚才|这|上面|上个|前面).{0,6}图.{0,10}(?:修改|改|加|删|调|换)|上一张|原图|改成|改为|把.{0,10}图.{0,6}改|重画|修订|调整.{0,6}(参数|范围|滑块)|\b(?:edit|adjust|revise|modify|change|redraw|update|recolor) (?:the |this |that )?(?:(?:previous|last|above) )?(?:chart|graph|figure|plot|diagram|axis|slider|scale|range|color)s?\b/i,
@@ -118,12 +118,14 @@ export function sceneFor(text, previous, image = false) {
       /这道|题中|题里|这题|题目|讲解|解释|解答|怎么做|怎么选|\b(?:solve|answer|explain|review) (?:this|the|that)\b/i.test(
         q,
       )) &&
-    !/(?:出|给我|来|编|生成|设计).{0,6}(?:一道|两道|几道|练习题|测验|选择题|自测)|考考我|\b(?:quiz me|test me|give me|create|write|make|generate)\b/i.test(
+    !/(?:出|给我|来|编|生成|设计).{0,6}(?:一道|两道|几道|练习题|小测|测验|选择题|自测)|考考我|\b(?:quiz me|test me|give me|create|write|make|generate)\b/i.test(
       q,
     )
+  const gradingReply = /^我选择[A-H]选项，请你判定我的答案$/.test(q)
   const noQuiz =
+    gradingReply ||
     existingExercise ||
-    /(?:不必|不要|不用|无需|别|不需要|禁止).{0,5}(?:做题|练习|考我|出题|测验|自测|选择题|quiz)|\b(?:no|without|skip|avoid|omit|do not|don['’]t|no need to) (?:(?:give me|add|include|ask|create|generate|any|a|an|the) ){0,3}(?:quiz(?:zes)?|tests?|exercises?|practice|questions?|test me|multiple[ -]choice)\b/i.test(
+    /(?:不必|不要|不用|无需|别|不需要|禁止).{0,5}(?:做题|练习|考我|出题|小测|测验|自测|选择题|quiz)|\b(?:no|without|skip|avoid|omit|do not|don['’]t|no need to) (?:(?:give me|add|include|ask|create|generate|any|a|an|the) ){0,3}(?:quiz(?:zes)?|tests?|exercises?|practice|questions?|test me|multiple[ -]choice)\b/i.test(
       q,
     )
   if (noQuiz) keys = keys.filter((k) => k !== 'quiz')
@@ -234,6 +236,7 @@ export function sceneFor(text, previous, image = false) {
         q,
       ),
     noQuiz,
+    gradingReply,
     focused:
       /^(?:那|这里|这一步|这个|那这里)?(?:为什么|为何|怎么回事|凭什么|为啥)(?:呢|啊|呀)?[？?。！! ]*$|^(?:why|how come|why is that|why this step)[?！! ]*$/i.test(
         q,
