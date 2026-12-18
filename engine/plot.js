@@ -1,3 +1,4 @@
+import { numberLabel } from '../locale/format.js'
 import { colorsFor } from './palette.js'
 import { pieNotice } from './range.js'
 import * as ec from 'echarts/core'
@@ -35,7 +36,7 @@ function barLayout(option, fg) {
   pen.font = '12px system-ui'
   const width = (text) => Math.ceil(pen.measureText(String(text)).width)
   const numbers = option.series.flatMap((s) => s.data)
-  const widest = Math.max(...numbers.map(width))
+  const widest = Math.max(...numbers.map((n) => width(numberLabel(n))))
   const negative = numbers.some((n) => n < 0)
   const positive = numbers.some((n) => n >= 0)
   const name = option.yAxis.name
@@ -78,7 +79,12 @@ function barLayout(option, fg) {
     }
     for (const s of option.series) {
       s.barCategoryGap = rotate ? '8%' : undefined
-      s.label = { show: true, position: 'outside', color: fg, formatter: ({ value }) => String(value) }
+      s.label = {
+        show: true,
+        position: 'outside',
+        color: fg,
+        formatter: ({ value }) => numberLabel(value),
+      }
       s.labelLayout = rotate
         ? ({ dataIndex, rect }) => ({
             rotate: 90,
@@ -129,7 +135,7 @@ export function plot({ root, dark, spec, view, changed, resized, colorFor = () =
   const shared = keys.some((k) => colorFor(k))
   const polar = ['pie', 'radar'].includes(p.kind)
   const axis = {
-    axisLabel: { color: fg, hideOverlap: true },
+    axisLabel: { color: fg, hideOverlap: true, formatter: (value) => numberLabel(value) },
     splitLine: { lineStyle: { color: line } },
     axisLine: { lineStyle: { color: fg } },
   }
@@ -141,6 +147,7 @@ export function plot({ root, dark, spec, view, changed, resized, colorFor = () =
       show: !fixed,
       trigger: polar || p.kind === 'scatter' ? 'item' : 'axis',
       renderMode: 'richText',
+      valueFormatter: (value) => numberLabel(value),
       confine: true,
     },
     legend: {

@@ -16,11 +16,13 @@ function namedSorts(text) {
 // Direction, preparation and partition rules are algorithm-specific. For
 // example, scanning left is normal for insertion, but changes bubble sort.
 const variants = {
-  insertion: /二分插入|折半插入/,
-  bubble: /从右向左|右往左|(?:不|禁用|去掉|关闭|取消).{0,4}提前|双向冒泡/,
-  quick: /首(?:位|元|项)|(?:第一个|最左).{0,6}(?:枢|基准)|三路|随机|双指针|挖坑|严格小于|\bHoare\b/i,
-  heap: /小[根顶]堆/,
-  merge: /自底向上|非递归/,
+  insertion: /二分插入|折半插入|binary insertion/i,
+  bubble:
+    /从右向左|右往左|(?:不|禁用|去掉|关闭|取消).{0,4}提前|双向冒泡|right to left|no early (?:exit|stop)/i,
+  quick:
+    /首(?:位|元|项)|(?:第一个|最左).{0,6}(?:枢|基准)|三路|随机|双指针|挖坑|严格小于|first (?:element|pivot)|random pivot|three.way|\bHoare\b/i,
+  heap: /小[根顶]堆|min.heap/i,
+  merge: /自底向上|非递归|bottom.up/i,
   shell: /增量序列|自定义增量/,
   radix: /(?:二|八|十六)进制|\bMSD\b/i,
 }
@@ -56,21 +58,29 @@ function frequencies(kind, passes) {
     name,
   }))
 }
-function facts(run) {
+function facts(run, en = false) {
   const passes = run.stages.filter((s) => s.phase === 'pass')
   const details = []
   if (passes.length && passes.length <= 12) {
-    for (const [key, name] of [
-      ['shifts', '后移次数'],
-      ['comparisons', '比较次数'],
-      ['swaps', '实际交换次数'],
-      ['gap', '增量'],
-      ['place', '位权'],
-      ['heapSize', '剩余堆大小'],
-      ['destination', '落点下标（从 0 起）'],
+    for (const [key, name, english] of [
+      ['shifts', '后移次数', 'shifts'],
+      ['comparisons', '比较次数', 'comparisons'],
+      ['swaps', '实际交换次数', 'swaps'],
+      ['gap', '增量', 'gaps'],
+      ['place', '位权', 'place values'],
+      ['heapSize', '剩余堆大小', 'remaining heap sizes'],
+      ['destination', '落点下标（从 0 起）', 'destination indices (zero based)'],
     ])
       if (passes.every((s) => Number.isInteger(s[key])))
-        details.push(name + '依次为 ' + passes.map((s) => s[key]).join('、'))
+        details.push(
+          (en ? english + ' in order: ' : name + '依次为 ') +
+            passes.map((s) => s[key]).join(en ? ', ' : '、'),
+        )
+  }
+  if (en) {
+    const unit = { quick: 'partition', merge: 'merge', heap: 'extraction' }[run.kind] || 'pass'
+    const suffix = run.count === 1 ? '' : unit === 'pass' ? 'es' : 's'
+    return [run.kind + ' sort, ' + run.count + ' ' + unit + suffix, ...details].join('. ')
   }
   if (passes.length) {
     for (const { name, count } of frequencies(run.kind, passes))
@@ -79,7 +89,13 @@ function facts(run) {
   return [sortNames[run.kind] + sortTotal(run), ...details].join('。')
 }
 
-export function sortGuide(text) {
+export function sortGuide(text, en = false) {
+  if (
+    /\b(?:hint(?:s)? only|just a hint|no (?:answer|solution)|(?:do not|don['’]t) (?:give|reveal|show))\b/i.test(
+      text,
+    )
+  )
+    return ''
   if (text.length > 2400 || /\x60{3}|~~~|只提示|不要答案|先不.{0,3}(?:结果|答案)/.test(text)) return ''
   const kinds = namedSorts(text)
   if (kinds.length !== 1 || variant(text, kinds[0])) return ''
@@ -90,6 +106,12 @@ export function sortGuide(text) {
     return ''
   const input = parts.map(Number)
   if (!validSortInput(kinds[0], input)) return ''
+  if (en)
+    return (
+      'Check text and figures against the built-in ascending run. ' +
+      facts(sortRun(kinds[0], input), true) +
+      '.'
+    )
   return '本轮原数组按内置升序算法复算，正文与配图据此核对。' + facts(sortRun(kinds[0], input)) + '。'
 }
 

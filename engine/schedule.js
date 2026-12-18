@@ -1,3 +1,5 @@
+import { calendarLabel } from '../locale/format.js'
+import { local } from '../locale/language.js'
 import { calendarSelection, scheduleData } from '../schedule.js'
 import { box, el } from './view.js'
 import { colorsFor } from './palette.js'
@@ -6,28 +8,25 @@ import css from './schedule.css'
 document.head.appendChild(document.createElement('style')).textContent = css
 
 const percent = (n, total) => (100 * n) / total + '%'
-const short = (s) => s.slice(5).replace('-', '/')
-const dateLabel = (s) => s.slice(0, 4) + '年' + Number(s.slice(5, 7)) + '月' + Number(s.slice(8)) + '日'
 function dateRange(a, b) {
-  return a === b
-    ? dateLabel(a)
-    : dateLabel(a) + ' — ' + (a.slice(0, 4) === b.slice(0, 4) ? dateLabel(b).slice(5) : dateLabel(b))
+  if (a === b) return calendarLabel(a)
+  return calendarLabel(a) + ' — ' + calendarLabel(b, a.slice(0, 4) === b.slice(0, 4) ? 'short' : 'long')
 }
-
+const days = (n) => n + local(' 天', n === 1 ? ' day' : ' days')
 function gantt(ctx, rows) {
   const first = Math.min(...rows.map((t) => t.first))
   const last = Math.max(...rows.map((t) => t.last))
   const duration = last - first + 1
   const iso = (d) => new Date(d * 86400000).toISOString().slice(0, 10)
   const sameYear = iso(first).slice(0, 4) === iso(last).slice(0, 4)
-  const label = (s) => (sameYear ? short(s) : s.replaceAll('-', '/'))
+  const label = (s) => (sameYear ? calendarLabel(s, 'axis') : calendarLabel(s))
   const hasProgress = rows.some((t) => t.progress !== undefined)
   const view = box(
     'sc-gantt',
     box(
       'sc-heading',
       el('strong', '', dateRange(iso(first), iso(last))),
-      el('span', '', duration + ' 天'),
+      el('span', '', days(duration)),
     ),
   )
   if (hasProgress) view.classList.add('with-progress')
@@ -46,8 +45,8 @@ function gantt(ctx, rows) {
     tick.style.setProperty('--day', at)
     axis.append(tick)
   }
-  const head = box('sc-line sc-labels', el('span', '', '任务'), axis)
-  if (hasProgress) head.append(el('span', '', '进度'))
+  const head = box('sc-line sc-labels', el('span', '', local('任务', 'Task')), axis)
+  if (hasProgress) head.append(el('span', '', local('进度', 'Progress')))
   view.append(head)
 
   const palette = colorsFor(ctx.dark)
@@ -88,32 +87,43 @@ function calendar(ctx, rows, index) {
     'sc-calendar',
     box(
       'sc-heading',
-      el('strong', '', new Set(rows.map((e) => e.date)).size + ' 天 · ' + rows.length + ' 项'),
+      el(
+        'strong',
+        '',
+        days(new Set(rows.map((e) => e.date)).size) +
+          ' · ' +
+          rows.length +
+          local(' 项', rows.length === 1 ? ' item' : ' items'),
+      ),
       count,
     ),
   )
   function update() {
-    count.textContent = '已完成 ' + done.size + ' / ' + rows.length
+    count.textContent = local('已完成 ', 'Done ') + done.size + ' / ' + rows.length
     if (!fixed) ctx.state[key] = [...done].sort((a, b) => a - b)
   }
   let previous
   for (const event of rows) {
     const { date, name, start, end, overlap, index: i } = event
     if (date !== previous) {
-      const weekday = '日一二三四五六'[new Date(date + 'T00:00:00Z').getUTCDay()]
-      const when = el('time', 'sc-date', dateLabel(date), el('span', '', '周' + weekday))
+      const when = el(
+        'time',
+        'sc-date',
+        calendarLabel(date),
+        el('span', '', calendarLabel(date, 'weekday')),
+      )
       when.dateTime = date
       view.append(when)
       previous = date
     }
-    const hours = start ? start + (end ? ' – ' + end : '') : '全天'
+    const hours = start ? start + (end ? ' – ' + end : '') : local('全天', 'All day')
     const entry = el(fixed ? 'div' : 'label', 'sc-event')
     const symbol = el('span', 'sc-symbol')
     const task = el('span', 'sc-text', name)
     const control = el('input', '')
     if (!fixed) {
       control.type = 'checkbox'
-      control.setAttribute('aria-label', dateLabel(date) + ' ' + hours + ' ' + name)
+      control.setAttribute('aria-label', calendarLabel(date) + ' ' + hours + ' ' + name)
       control.onchange = () => {
         if (control.checked) done.add(i)
         else done.delete(i)
@@ -124,7 +134,7 @@ function calendar(ctx, rows, index) {
       entry.append(control)
     }
     entry.append(symbol, el('span', 'sc-time', hours), task)
-    if (overlap) entry.append(el('span', 'sc-overlap', '时间重叠'))
+    if (overlap) entry.append(el('span', 'sc-overlap', local('时间重叠', 'Overlap')))
     function paint() {
       const selected = done.has(i)
       control.checked = control.defaultChecked = selected
@@ -142,7 +152,15 @@ export function scheduleView(ctx, item, index) {
   const { rows, issues } = scheduleData(item)
   const view = item.kind === 'gantt' ? gantt(ctx, rows) : calendar(ctx, rows, index)
   if (issues.length) {
-    const note = box('sc-issues', '已略过 ' + issues.length + ' 项无效记录，请检查日期、时间或字段。')
+    const note = box(
+      'sc-issues',
+      local('已略过 ', 'Skipped ') +
+        issues.length +
+        local(
+          ' 项无效记录，请检查日期、时间或字段。',
+          ' invalid entries. Check dates, times and fields.',
+        ),
+    )
     note.setAttribute('role', 'status')
     view.append(note)
   }

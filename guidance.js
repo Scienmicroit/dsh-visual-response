@@ -1,7 +1,9 @@
+import { inlineEN, toolEN, depthEN, preferencesEN, rolesZH, rolesEN } from './locale/prompts.js'
 // Keep the stable prefix cacheable. Component instructions are added on demand
 // as a short runtime context. Never interpolate input into these instructions.
 export const inlineGuidance = [
   '## 对话内可视化（visualize）',
+  '正文与图中文字遵循用户的语言要求，默认跟随本轮提问。保留 JSON 字段名和枚举。每幅图顶层写 language，中文为 "zh"，英文为 "en"。',
   '先在正文回答。可图文并茂。逐图判断，固定关系与并排比较优先静态图，探索变量、回放过程或练习适合交互演示。两种形式可单用或混用。闲聊、简单事实和纯文字要求直接答。勿编造数据。',
   '多图自主决定分卡或合卡。讲解目标不同、标注拥挤或需要看清细节时优先分卡，每卡用独立的 dsh-visual 代码块，穿插在相应段落。共用控件或同轴对照更清楚时可合卡。用户指定的布局优先。',
   '内置图紧跟对应段落，代码块首行完整写 ```dsh-visual，下一行写一个 JSON，末行写 ```。无需调用工具或 ID。顶层依次写 title、type、可选参数、content。board、drawing、lesson、chart、function 的 content 用对象，diagram (Mermaid)、formula (KaTeX)、svg (原创简图)、surface (Math 表达式) 用字符串。静态 chart/function 在顶层设 "static":true 且省略 controls。交互图省略 static。',
@@ -19,7 +21,11 @@ export const visualGuidance =
   functionExample +
   '\n' +
   '仅修订已有图或内置图无法表达的自定义程序才调用 visualize，按报错修正后重试 visualize，成功时只引用一次返回的 ID 围栏。'
-export function guidanceForPreference(base, selected) {
+export function guidanceForPreference(base, selected, en = false) {
+  if (en) {
+    if (selected === 'off') return preferencesEN.off
+    return [base, preferencesEN[selected]].filter(Boolean).join('\n')
+  }
   if (selected === 'off')
     return '当前会话已关闭可视化回答。用 Markdown 回答，不调用 visualize，不输出 dsh-visual 围栏或改用其他工具绘图。'
   if (selected === 'rich')
@@ -38,8 +44,63 @@ const responseDepth = {
   detailed:
     '回答详尽度「详尽」。正文先直答，再写清依据、关键步骤及原因，带入具体例子，核对结果和易错边界。图旁说明怎么看、得到什么结论。无需在正文复述内部思考。',
 }
-export function detailGuidance(value) {
+export function detailGuidance(value, en = false) {
+  if (en)
+    return Object.hasOwn(depthEN, value)
+      ? depthEN[value] + ' Depth and visuals are independent. The current request takes precedence.'
+      : ''
   return Object.hasOwn(responseDepth, value)
     ? responseDepth[value] + ' 详略只控制最终正文，配图偏好独立，本轮明确要求优先。'
     : ''
+}
+
+export function instructions(scene, preset, inline, toolText, mode, detail) {
+  const en = !!scene?.english
+  const roles = en ? rolesEN : rolesZH
+  const base = inline ? (en ? inlineEN : inlineGuidance) : en ? toolEN : toolText
+  return [
+    Object.hasOwn(roles, preset) && roles[preset],
+    guidanceForPreference(base, mode, en),
+    detailGuidance(detail, en),
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+// Only vetted constants and language codes enter the context.
+export function turnLanguage(scene, mode) {
+  if (mode === 'off') return ''
+  const en = scene.english
+  const lang = scene.chartLanguage ?? (en ? 'en' : 'zh')
+  if (!en && !scene.explicitLanguage && lang === 'zh') return ''
+  const visual = !scene.plain
+  const hint = en
+    ? 'Answer in English unless the user requests otherwise. Examples illustrate syntax only.'
+    : scene.explicitLanguage
+      ? '按要求用中文作答。'
+      : ''
+  const card = !visual
+    ? ''
+    : en
+      ? 'Use ' +
+        (lang === 'en' ? 'English' : 'Chinese') +
+        ' for chart labels and titles. Include top-level "language":"' +
+        lang +
+        '" in each inline dsh-visual object.'
+      : '图题和图中文字用' +
+        (lang === 'zh' ? '中文' : '英文') +
+        '，每幅图顶层写 "language":"' +
+        lang +
+        '"。'
+  const playback =
+    en &&
+    visual &&
+    mode === 'rich' &&
+    !scene.limited &&
+    !scene.fixed &&
+    !scene.focused &&
+    scene.keys.some((k) => ['sort', 'trace', 'system', 'structures'].includes(k))
+      ? 'For state changes, prefer a lesson with the given data. Choose a snapshot or playback as useful.'
+      : ''
+  return [hint, card, playback].filter(Boolean).join(' ')
 }

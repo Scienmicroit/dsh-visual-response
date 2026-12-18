@@ -16,8 +16,11 @@ test('sorting guidance separates passes from playback positions, even on fixed c
   ]) {
     const scene = sceneFor(prompt)
     const hints = sceneText(scene, true, true)
-    assert.match(hints, /初始状态、完成提示不计趟数/)
-    assert.match(hints, /逐趟对照.*static/)
+    assert.match(
+      hints,
+      scene.english ? /Initial and final notices are not passes/ : /初始状态、完成提示不计趟数/,
+    )
+    assert.match(hints, scene.english ? /static.*pass summary/ : /逐趟对照.*static/)
     assert.doesNotMatch(hints, /静态状态对照例/)
     if (scene.fixed) assert.doesNotMatch(hints, /播放器初态/)
   }

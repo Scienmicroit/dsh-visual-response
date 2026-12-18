@@ -1,3 +1,5 @@
+import { region } from '../locale/language.js'
+import { local } from '../locale/language.js'
 import { sizeGraph, waitForText } from './measure.js'
 import { Graph } from 'dagre-d3-es/src/graphlib/graph.js'
 import { layout } from 'dagre-d3-es/src/dagre/layout.js'
@@ -16,7 +18,7 @@ const pos = (x, y) => 'translate(' + x + ' ' + y + ')'
 // segments that cannot fit, preserving words and graphemes where possible.
 function labels(graph, staging, compact) {
   const meter = document.createElement('canvas').getContext('2d')
-  const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' })
+  const segmenter = new Intl.Segmenter(region(), { granularity: 'grapheme' })
   const blocks = []
   function prepare(record, edge) {
     if (!record.label) return
@@ -254,11 +256,16 @@ export async function render(ctx) {
     const skippedNodes = raw.nodes.length - nodes.length
     const skippedEdges = (raw.edges?.length || 0) - edges.length
     const skipped = [
-      skippedNodes && skippedNodes + ' 个无效节点',
-      skippedEdges && skippedEdges + ' 条无效连线',
+      skippedNodes && skippedNodes + local(' 个无效节点', ' invalid nodes'),
+      skippedEdges && skippedEdges + local(' 条无效连线', ' invalid edges'),
     ].filter(Boolean)
-    const note = skipped.length ? '已略过 ' + skipped.join('和 ') + '。' : ''
-    const fallback = issues.length > skippedNodes + skippedEdges ? '部分样式已恢复默认。' : ''
+    const note = skipped.length
+      ? local('已略过 ', 'Skipped ') + skipped.join(local('和 ', ' and ')) + local('。', '. ')
+      : ''
+    const fallback =
+      issues.length > skippedNodes + skippedEdges
+        ? local('部分样式已恢复默认。', 'Some styles were reset.')
+        : ''
     const warning = box('partial', note + fallback)
     warning.setAttribute('role', 'status')
     view.append(warning)
@@ -268,10 +275,10 @@ export async function render(ctx) {
       lookup.get(e.from).label +
       (e.arrow ? ' → ' : ' — ') +
       lookup.get(e.to).label +
-      (e.label ? '（' + e.label + '）' : ''),
+      (e.label ? local('（', ' (') + e.label + local('）', ')') : ''),
   )
   const isolated = nodes.filter((n) => !edges.some((e) => n.id === e.from || n.id === e.to))
-  ctx.summary = [...descriptions, ...isolated.map((n) => n.label), ...issues].join('。')
+  ctx.summary = [...descriptions, ...isolated.map((n) => n.label), ...issues].join(local('。', '. '))
 }
 
 render.setup = (ctx) => {

@@ -1,3 +1,5 @@
+import { local } from './locale/language.js'
+const englishUnits = { 操作: 'Operation', 访问: 'Visit', 时刻: 'Time', 周期: 'Cycle', 快照: 'Snapshot' }
 // Playback positions are zero-based. A state before the first event is
 // position 0, not an operation. A user-authored trace has no implied events.
 const units = new Map([
@@ -24,23 +26,26 @@ export function progress(kind, frame, total) {
   if (!unit || !Number.isInteger(total) || total < 1 || !Number.isInteger(frame)) return
   const index = Math.max(0, Math.min(frame, total - 1))
   const offset = unit === '快照' ? 1 : 0
-  return unit + ' ' + (index + offset) + ' / ' + (total - 1 + offset)
+  return local(unit, englishUnits[unit]) + ' ' + (index + offset) + ' / ' + (total - 1 + offset)
 }
 
-export function predictionTarget(kind, frame) {
+export function predictionTarget(kind, frame, translate = local) {
   switch (units.get(kind)) {
     case '访问':
-      return '第' + (frame + 1) + '次访问'
+      return translate('第' + (frame + 1) + '次访问', 'Visit ' + (frame + 1))
     case '操作':
-      return '第' + (frame + 1) + '次操作'
+      return translate('第' + (frame + 1) + '次操作', 'Operation ' + (frame + 1))
     case '周期':
-      return '第' + (frame + 1) + '拍'
+      return translate('第' + (frame + 1) + '拍', 'Cycle ' + (frame + 1))
     case '时刻':
-      return '时间段 [' + frame + ', ' + (frame + 1) + ')'
+      return translate(
+        '时间段 [' + frame + ', ' + (frame + 1) + ')',
+        'Interval [' + frame + ', ' + (frame + 1) + ')',
+      )
     case '快照':
-      return '第' + (frame + 2) + '张快照'
+      return translate('第' + (frame + 2) + '张快照', 'Snapshot ' + (frame + 2))
     default:
-      return '播放第' + (frame + 1) + '步之后'
+      return translate('播放第' + (frame + 1) + '步之后', 'After step ' + (frame + 1))
   }
 }
 
@@ -49,6 +54,17 @@ export function predictionTarget(kind, frame) {
 export function frameFor(text, kind, cues) {
   const label = text.trim()
   const unit = units.get(kind)
+  const english = /^(step|operation|visit|cycle|snapshot|time)\s+(0|[1-9]\d{0,3})\s*[·｜|]\s*\S/i.exec(
+    label,
+  )
+  if (english) {
+    const labelUnit = english[1].toLowerCase(),
+      n = Number(english[2])
+    if (labelUnit !== 'time' && n === 0) return null
+    if (labelUnit === 'step') return n - 1
+    if (labelUnit !== englishUnits[unit]?.toLowerCase()) return null
+    return labelUnit === 'snapshot' ? n - 1 : n
+  }
   const m = label.match(
     /^(?:播放)?第\s*([1-9]\d{0,3})\s*(步|拍|个?时钟周期|次访问|次操作|张快照)\s*[·｜]\s*\S/u,
   )

@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import { isId, storedFigures } from '../spec.js'
 import { parseInline, maxInlineLength } from './inline.js'
 import { progressKey, readProgress } from './progress.js'
@@ -14,7 +15,7 @@ function parts(node) {
   return [...node.querySelectorAll(selector)].filter((n) => mounted.has(n))
 }
 function current(node) {
-  return mounted.get(node)?.read() || '（图表暂时不可用）'
+  return mounted.get(node)?.read() || local('（图表暂时不可用）', '(Chart temporarily unavailable)')
 }
 
 // Operate on cloned text fragments only. Never move the user's selection or
@@ -130,7 +131,7 @@ export function unavailable(raw) {
       if (labels.length) return labels.join('\n')
     } catch {}
   }
-  return '（图表暂时不可用）'
+  return local('（图表暂时不可用）', '(Chart temporarily unavailable)')
 }
 async function offlineText(raw, scope, loadRecord) {
   function describe(spec, id, owner = scope) {
@@ -198,10 +199,10 @@ export function bindAnswerCopy(marker, turn, tokens, scope, keys, loadRecord, fe
     if (!marker.isConnected) return
     try {
       await navigator.clipboard.writeText(text)
-      feedback('已复制图文')
+      feedback(local('已复制图文', 'Copied text and visuals'))
       timer = setTimeout(() => feedback(''), 1400)
     } catch {
-      feedback('请选中回答后手动复制')
+      feedback(local('请选中回答后手动复制', 'Select the reply and copy it manually'))
     }
   }
   tail.addEventListener('click', click, true)

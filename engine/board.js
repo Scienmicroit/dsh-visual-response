@@ -1,3 +1,5 @@
+import { numberLabel } from '../locale/format.js'
+import { local } from '../locale/language.js'
 import { boardItems } from '../board.js'
 import { mapView } from './geography.js'
 import { scheduleView } from './schedule.js'
@@ -10,7 +12,7 @@ document.head.appendChild(document.createElement('style')).textContent = css
 
 function metric(ctx, item, index) {
   const label = item.label || item.title
-  const value = el('strong', 'metric-value', String(item.value))
+  const value = el('strong', 'metric-value', numberLabel(item.value))
   if (item.unit) value.append(el('small', '', item.unit))
   const tile = box('metric', el('span', '', label), value)
   tile.style.setProperty('--tone', ctx.colorFor(label) || colorsFor(ctx.dark)[index % 6])
@@ -64,7 +66,12 @@ export function render(ctx) {
     } catch {
       part.classList.add('item-error')
       part.setAttribute('role', 'status')
-      part.replaceChildren('第 ' + (index + 1) + ' 项未显示。' + (error || '组件暂时无法绘制。'))
+      part.replaceChildren(
+        local('第 ', 'Item ') +
+          (index + 1) +
+          local(' 项未显示。', ' could not be displayed.') +
+          (error || local('组件暂时无法绘制。', 'Component unavailable.')),
+      )
     }
   }
   ctx.root.replaceChildren(board)

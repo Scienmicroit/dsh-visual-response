@@ -61,7 +61,8 @@ export async function checkDiagrams(sources, signal) {
   })
 }
 
-export async function problems(text, signal) {
+export async function problems(text, signal, english = false) {
+  const say = (zh, en) => (english ? en : zh)
   // DSH presents the last assistant step as the answer. Limit re-generation
   // cost and never ask for a fragment that would displace the user's prose.
   if (text.length > 16000 || !text.includes('dsh-vis')) return []
@@ -72,7 +73,7 @@ export async function problems(text, signal) {
   const lessons = []
   for (const [i, raw] of blocks.slice(0, 16).entries()) {
     if (isId(raw)) continue
-    const index = '第' + (i + 1) + '幅'
+    const index = say('第' + (i + 1) + '幅', 'Figure ' + (i + 1))
     try {
       const spec = parseInline(raw)
       if (spec.type === 'lesson') lessons.push(spec)
@@ -84,31 +85,53 @@ export async function problems(text, signal) {
         spec.type === 'svg' &&
         !/<(?:path|rect|circle|ellipse|line|polyline|polygon|text)\b/i.test(spec.content)
       )
-        errors.push(index + ' SVG 缺少图元')
+        errors.push(index + say(' SVG 缺少图元', ' SVG is missing graphic elements'))
     } catch (e) {
       // No interpolated source, exception snippets or tool arguments in notices.
       const hint =
         e instanceof ExpressionError
-          ? '核对 expr 的变量、滑块和函数名，指数函数可写 Math.exp(-x)'
+          ? say(
+              '核对 expr 的变量、滑块和函数名，指数函数可写 Math.exp(-x)',
+              'Check expr variables, sliders and function names, for example Math.exp(-x)',
+            )
           : e instanceof SyntaxError || /JSON/.test(e.message)
-            ? '检查 JSON 引号、转义与括号'
+            ? say('检查 JSON 引号、转义与括号', 'Check JSON quoting, escapes and brackets')
             : /chart|series|labels/.test(e.message)
-              ? '核对图表类型、标签与每列数据的长度和数值'
+              ? say(
+                  '核对图表类型、标签与每列数据的长度和数值',
+                  'Check chart type, labels, lengths and values',
+                )
               : /domain|range/.test(e.message)
-                ? '检查范围和滑块初值'
+                ? say('检查范围和滑块初值', 'Check ranges and slider defaults')
                 : /svg/i.test(e.message)
-                  ? '使用单个带 viewBox 的纯静态 SVG'
-                  : '检查内置类型、必填字段、字段类型与下标'
+                  ? say('使用单个带 viewBox 的纯静态 SVG', 'Use one static SVG with a viewBox')
+                  : say(
+                      '检查内置类型、必填字段、字段类型与下标',
+                      'Check built-in types, required fields, data types and indices',
+                    )
       errors.push(index + ' ' + hint)
     }
   }
   const bad = await checkDiagrams(diagrams, signal).catch(() => [])
-  for (const i of bad) errors.push(indices[i] + ' 检查 Mermaid 语法、括号和连线，流程图可改用 drawing')
+  for (const i of bad)
+    errors.push(
+      indices[i] +
+        say(
+          ' 检查 Mermaid 语法、括号和连线，流程图可改用 drawing',
+          ' Check Mermaid syntax, brackets and edges. Consider drawing for flowcharts',
+        ),
+    )
   if (!signal?.aborted && !errors.length && blocks.length <= 16 && !blocks.some(isId)) {
     const conflict =
       sortConflict(prose, lessons) ||
       (blocks.length === 1 && lessons.length === 1 && runConflict(prose, lessons[0]))
-    if (conflict) errors.push(conflict)
+    if (conflict)
+      errors.push(
+        say(
+          conflict,
+          'Check totals against the supplied operations. Exclude the initial state and count actual events.',
+        ),
+      )
   }
   return errors
 }
@@ -166,12 +189,13 @@ export function registerRepair(ctx, active, current) {
         if (!eligible()) return
         const text = lastAnswer(session, turn)
         if (!text) return
-        const errors = await problems(text, signal)
+        const english = current(agent).english
+        const errors = await problems(text, signal, english)
         if (!errors.length || !eligible() || lastAnswer(session, turn) !== text) return
         attempted.set(session, turn)
         const source = {
           form: 'notice',
-          summary: '图形校验未通过，正在修正',
+          summary: english ? 'Correcting an invalid visual' : '图形校验未通过，正在修正',
           ...(session.header?.version >= 4 ? { kind: 'plugin:' + plugin } : { kind: 'plugin', plugin }),
         }
         agent.steer({
@@ -181,10 +205,13 @@ export function registerRepair(ctx, active, current) {
           content: [
             {
               type: 'text',
-              text:
-                '图形校验未通过。' +
-                errors.join('。') +
-                '。请完整重发当前最终回答，只修正出错的讲解或 dsh-visual 围栏，保留原题数据、正确的讲解和图。不要调用工具或解释修复过程。',
+              text: english
+                ? 'Visual validation failed. ' +
+                  errors.join('. ') +
+                  '. Resend the complete final answer, correcting only the failed explanations or dsh-visual fences. Preserve inputs, correct diagrams and prose. No tools or discussion of repairs.'
+                : '图形校验未通过。' +
+                  errors.join('。') +
+                  '。请完整重发当前最终回答，只修正出错的讲解或 dsh-visual 围栏，保留原题数据、正确的讲解和图。不要调用工具或解释修复过程。',
             },
           ],
         })

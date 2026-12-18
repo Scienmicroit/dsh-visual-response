@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { evaluate, variables } from './vm.js'
@@ -18,7 +19,9 @@ export async function render({ root, dark, spec, state, view, changed }) {
     heights.length !== 4225 ||
     !heights.every((z) => Number.isFinite(z) && Math.abs(z) < 1e9)
   )
-    throw Error('曲面在采样区域内必须为有限数值。')
+    throw Error(
+      local('曲面在采样区域内必须为有限数值。', 'The surface must be finite in the sampled region.'),
+    )
   if (!renderer) {
     renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
     root.append(renderer.domElement)
@@ -69,8 +72,8 @@ export async function render({ root, dark, spec, state, view, changed }) {
   mesh.geometry.computeVertexNormals()
   renderer.render(scene, camera)
   document.querySelector('#note').textContent =
-    '拖动旋转 · 滚轮缩放 · x, y ∈ [−5, 5]' +
-    (max > 4 ? ' · z 轴显示比例 ×' + (4 / max).toPrecision(3) : '')
+    local('拖动旋转 · 滚轮缩放 · x, y ∈ [−5, 5]', 'Drag to rotate · Scroll to zoom · x, y ∈ [−5, 5]') +
+    (max > 4 ? local(' · z 轴显示比例 ×', ' · z scale × ') + (4 / max).toPrecision(3) : '')
 }
 export function png() {
   return renderer.domElement.toDataURL()

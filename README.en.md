@@ -12,7 +12,7 @@ To install from the command line, launch DSH once to initialize it, then quit th
 
 ```sh
 dsh plugin --profile desktop add dsh-visual-response
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.1.1.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.2.0.tgz
 ```
 
 ## Usage
@@ -25,12 +25,16 @@ Choose a mode before sending your first message, then ask your question as usual
 | Visual Chat (可视化对话) | Everyday questions, planning, decisions, and data comparisons | Which of these three options fits my budget and keeps my commute short? |
 | Visual Learning (可视化学习) | Step-by-step explanations, worked examples, predictions, and practice | How can a page fault occur without evicting a page? |
 
+Menus, controls and the default names and descriptions of **Visual Chat** and **Visual Learning** follow the DSH interface. Other interface languages fall back to English. Custom names stay intact. Older DSH versions may show the original names.
+
+Replies and charts normally follow the question. You can request different languages, for example “Explain insertion sort in English with Chinese labels.” Switching the interface preserves previous replies and chart text. Built-in explanations use the language saved on each card, or the interface language for untagged cards.
+
 Click the line chart icon in the message composer to change settings for the **current conversation** (当前会话) or set **global defaults** (全局默认). Changes take effect on your next request.
 
 - **Visual preference** (配图偏好) offers Auto, Rich, Minimal, and Off. Depending on the question, the model can use static diagrams, interactive demos, or both, and split them across multiple cards.
-- **Answer detail** (回答详尽度) controls how much explanation you get, independently of reasoning effort. Changing **reasoning effort** (推理强度) also updates the DSH model settings, including the default for new conversations.
+- **Answer detail** (回答详尽度) controls how much explanation you get, independently of reasoning effort. Use the DSH model menu to adjust reasoning effort.
 - In Visual Chat and Visual Learning, use **Conversation tools** (本会话工具) to adjust web access and read-only file access. DSH permissions still apply.
-- Depending on the card, you can play a demo, adjust parameters, copy text, view the card in full screen, or export a PNG or an offline HTML file. **Follow up** (追问) adds details about the current view to your draft so you can review it before sending.
+- Depending on the card, you can play a demo, adjust parameters, copy text, view the card in full screen, or export a PNG or an offline HTML file. **Follow up** (追问) adds details about the current view to your draft so you can review it before sending. Offline HTML preserves the interface language and supported card state at export. Check any inputs and quiz responses before sharing.
 
 ## Known limitations
 

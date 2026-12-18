@@ -531,15 +531,10 @@ try {
   assert.match(requests.at(-1).recent, /分阶段计划/)
   await saveOption(await openPreferences('回答详尽度'), '详尽')
   await saveOption(await openPreferences(), '图文并茂')
-  await openPreferences('推理强度')
-  assert.equal(await section('推理强度').count(), 1)
-  assert.equal(await option(submenu, 'Low').count(), 1)
-  assert.equal(await option(submenu, 'High').count(), 1)
-  await saveOption(submenu, 'Low')
-  await openPreferences('推理强度')
-  await checkOption(submenu, 'Low')
+  await openPreferences()
+  assert.equal(await section('推理强度').count(), 0)
   await checkOption(preferences, '图文并茂')
-  await shot('rich-low')
+  await shot('rich')
   await closePreferences()
   const viewport = page.viewportSize()
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -565,19 +560,17 @@ try {
   })
   assert.match(requests.at(-1).recent, /试分配流程/)
   assert.match(requests.at(-1).instructions, /回答详尽度「详尽」/)
-  assert.equal(requests.at(-1).effort, 'low')
-  await saveOption(await openPreferences('推理强度'), 'High')
-  await openPreferences('推理强度')
-  await checkOption(submenu, 'High')
-  await closePreferences()
+  const nativeEffort = requests.at(-1).effort
+  await saveOption(await openPreferences('回答详尽度'), '适中')
   await send(learning, {
     title: '概念检验',
     prompt: '怎样理解多个进程的死锁避免？',
     answer: '可用资源充足还要检查未来能否依次完成。',
     names: [],
   })
-  assert.match(requests.at(-1).instructions, /回答详尽度「详尽」/)
-  assert.equal(requests.at(-1).effort, 'high')
+  assert.match(requests.at(-1).instructions, /回答详尽度「适中」/)
+  assert.equal(requests.at(-1).effort, nativeEffort)
+  await saveOption(await openPreferences('回答详尽度'), '详尽')
   await saveOption(await openPreferences(), '简洁')
   await saveOption(await openPreferences('本会话工具'), '按需联网')
   await saveOption(await openPreferences('本会话工具'), '只读文件和图片')
@@ -623,6 +616,73 @@ try {
       await choose(standard)
       await send(standard, item)
     }
+  }
+  // Fresh browser context, same DSH server. UI locale must not determine
+  // the language of a new request, or change the preset's identity.
+  const other = await browser.newPage({ locale: 'en-US', viewport: { width: 1320, height: 1040 } })
+  other.setDefaultTimeout(7500)
+  other.on('pageerror', (e) => errors.push(e.message))
+  try {
+    await other.goto(url)
+    await other
+      .getByText('Continue', { exact: true })
+      .first()
+      .click({ timeout: 2200 })
+      .catch(() => {})
+    const trigger = other
+      .locator('button[aria-haspopup=menu]:enabled')
+      .filter({ hasText: /Standard mode|Visual Learning|Visual Chat/ })
+      .first()
+    await trigger.waitFor()
+    await trigger.click()
+    const menu = other.getByRole('menu')
+    await menu.getByText('Visual Chat', { exact: true }).waitFor()
+    await menu.getByText(/Chat, plan, compare/).waitFor()
+    await menu.getByText(/Explore concepts and problems/).waitFor()
+    await menu.getByText('Visual Learning', { exact: true }).click()
+    await trigger.filter({ hasText: 'Visual Learning' }).waitFor()
+    const submit = async (prompt, answer) => {
+      pending = { prompt, answer, title: 'Learning' }
+      const composer = other.locator('[data-composer-input]').first()
+      await composer.fill(prompt)
+      await composer.press('Enter')
+      await other.getByText(answer, { exact: true }).first().waitFor()
+      await other.getByText('Visual Learning', { exact: true }).first().waitFor()
+      return requests.at(-1)
+    }
+    await other.keyboard.press('ControlOrMeta+Alt+Comma')
+    const settings = other.getByRole('button', { name: 'Agent presets', exact: true })
+    await settings.first().waitFor()
+    assert.equal(await settings.count(), 1)
+    await settings.click()
+    await other
+      .getByRole('button', { name: /Visual Chat/ })
+      .first()
+      .waitFor()
+    await other
+      .getByRole('button', { name: /Visual Learning/ })
+      .first()
+      .waitFor()
+    await other.keyboard.press('Escape')
+    await settings.waitFor({ state: 'hidden' })
+    console.log('PASS single Agent presets settings section, localized names')
+    const first = await submit('Explain insertion sort on [5, 1, 4] step by step.', 'Two passes.')
+    assert.deepEqual(first.names, [])
+    assert.match(first.instructions, /You are in Visual Learning/)
+    assert.doesNotMatch(first.instructions, /当前为「可视化|对话内可视化|本轮自适应讲解|排序直接写/)
+    assert.match(first.recent, /Check text and figures against/)
+    assert.match(first.recent, /Adaptive explanation/)
+    const second = await submit('请用中文解释插入排序为什么要后移。', '后移是为了给待插入元素让出位置。')
+    assert.match(second.recent, /排序直接写/)
+    assert.doesNotMatch(second.recent, /Answer in English/)
+    console.log(
+      'PASS English preset picker, current preset label, first-turn English and Chinese follow-up',
+    )
+  } catch (e) {
+    console.log('English picker state', (await other.locator('body').innerText()).slice(-750))
+    throw e
+  } finally {
+    await other.close()
   }
   assert.deepEqual(errors, [])
   console.log(

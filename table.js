@@ -1,3 +1,5 @@
+import { compareLabels } from './locale/format.js'
+import { local } from './locale/language.js'
 const fields = ['kind', 'title', 'columns', 'rows']
 const text = (s, max) =>
   typeof s === 'string' &&
@@ -22,14 +24,27 @@ export function tableData(item) {
     !rows.length ||
     rows.length > 200
   )
-    throw Error('表格需要 1–12 个不同列名和 1–200 行数据')
+    throw Error(
+      local(
+        '表格需要 1–12 个不同列名和 1–200 行数据',
+        'Provide 1–12 distinct column names and 1–200 rows',
+      ),
+    )
   const issues = []
   const kept = rows.filter((row, i) => {
     if (Array.isArray(row) && row.length === columns.length && row.every(cell)) return true
-    issues.push('第 ' + (i + 1) + ' 行列数或内容无效，已跳过')
+    issues.push(
+      local('第 ', 'Row ') +
+        (i + 1) +
+        local(
+          ' 行列数或内容无效，已跳过',
+          ' has invalid content or a mismatched column count. Skipped.',
+        ),
+    )
     return false
   })
-  if (!kept.length) throw Error('表格缺少与列对应的有效数据')
+  if (!kept.length)
+    throw Error(local('表格缺少与列对应的有效数据', 'No valid rows match the table columns'))
   return { rows: kept, issues }
 }
 
@@ -45,7 +60,6 @@ export function tableState(saved, count) {
   return { query, column: valid ? saved.column : -1, order: valid ? saved.order : 0 }
 }
 
-const compare = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' }).compare
 const normalize = (v) =>
   String(v ?? '')
     .normalize('NFKC')
@@ -67,7 +81,7 @@ export function visibleRows(rows, { query, column, order }) {
     const first = numeric(x),
       second = numeric(y)
     if (first !== second) return first ? -1 : 1
-    return order * (first ? Number(x) - Number(y) : compare(x, y))
+    return order * (first ? Number(x) - Number(y) : compareLabels(x, y))
   })
 }
 

@@ -1,3 +1,4 @@
+import { local } from './locale/language.js'
 // Points use named longitude and latitude fields to avoid ambiguous tuples.
 const object = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const keys = (v, allowed) => Object.keys(v).every((k) => allowed.includes(k))
@@ -14,7 +15,9 @@ export function geography(item) {
     !item.points.length ||
     item.points.length > 24
   )
-    throw Error('地图需要 1–24 个带名称和经纬度的地点')
+    throw Error(
+      local('地图需要 1–24 个带名称和经纬度的地点', 'Provide 1–24 named locations with coordinates'),
+    )
   const points = [],
     issues = []
   item.points.forEach((p, index) => {
@@ -27,9 +30,20 @@ export function geography(item) {
       (p.note === undefined || text(p.note, 320))
     )
       points.push({ ...p, index })
-    else issues.push('第 ' + (index + 1) + ' 个地点的名称、坐标或说明无效')
+    else
+      issues.push(
+        local('第 ', 'Location ') +
+          (index + 1) +
+          local(' 个地点的名称、坐标或说明无效', ' has an invalid name, coordinates or description'),
+      )
   })
-  if (!points.length) throw Error('请检查地点名称、经度 lon 和纬度 lat')
+  if (!points.length)
+    throw Error(
+      local(
+        '请检查地点名称、经度 lon 和纬度 lat',
+        'Check location name, longitude (lon) and latitude (lat)',
+      ),
+    )
   return { points, issues }
 }
 

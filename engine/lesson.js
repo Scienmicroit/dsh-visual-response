@@ -1,3 +1,4 @@
+import { narrative as local } from '../locale/language.js'
 import { setupSet, setView } from './quiz-set.js'
 import { everydayKinds, everydayState } from '../everyday.js'
 import { everydayView } from './everyday-view.js'
@@ -51,7 +52,10 @@ function sine({ lesson, state }) {
     w = state.w ?? lesson.w ?? 1
   const fmt = (x) => Number(x.toFixed(3))
   const label = 'y = ' + (a === 1 ? '' : a + ' ') + 'sin(' + (w === 1 ? '' : w) + 'x)'
-  const view = box('wave', box('legend', el('strong', '', label), el('span', '', '基准  sin(x)')))
+  const view = box(
+    'wave',
+    box('legend', el('strong', '', label), el('span', '', local('基准  sin(x)', 'Reference sin(x)'))),
+  )
   const ns = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(ns, 'svg')
   svg.setAttribute('viewBox', '0 0 620 260')
@@ -113,20 +117,20 @@ function sine({ lesson, state }) {
     svg,
     box(
       'readout',
-      '振幅 ' +
+      local('振幅 ', 'Amplitude ') +
         a +
-        '　角频率 ' +
+        local('　角频率 ', ' Angular frequency ') +
         w +
-        '　周期 ≈ ' +
+        local('　周期 ≈ ', ' Period ≈ ') +
         fmt((2 * Math.PI) / w) +
-        '　频率 ≈ ' +
+        local('　频率 ≈ ', ' Frequency ≈ ') +
         fmt(w / (2 * Math.PI)),
     ),
   )
   return view
 }
 function emptySequence() {
-  return el('span', 'empty-sequence', '[] 空序列')
+  return el('span', 'empty-sequence', local('[] 空序列', '[] Empty sequence'))
 }
 function traceOverview({ steps, names, lines }, colorFor) {
   const list = el('ol', 'trace-overview')
@@ -182,7 +186,7 @@ function linkedTrace(ctx, i) {
   const summary = []
   if (!values.length) {
     vars.append(emptySequence())
-    summary.push('空序列 []')
+    summary.push(local('空序列 []', 'Empty sequence []'))
   }
   values.forEach((value, n) => {
     const name = names?.[n] ?? '[' + n + ']'
@@ -199,13 +203,13 @@ function linkedTrace(ctx, i) {
   })
   stage.append(vars, box('note', note))
   ctx.summary = [
-    line ? '第 ' + line + ' 行' : code,
-    block ? '图块 ' + block : '',
-    summary.join('，'),
+    line ? local('第 ', 'Line ') + line + local(' 行', '') : code,
+    block ? local('图块 ', 'Block ') + block : '',
+    summary.join(local('，', ', ')),
     note,
   ]
     .filter(Boolean)
-    .join('。')
+    .join(local('。', '. '))
   return stage
 }
 
@@ -233,13 +237,19 @@ function sequence(ctx) {
           (i === peer ? ' peer' : '') +
           (i === hole ? ' hole' : ''),
         el('b', '', v),
-        el('small', '', '[' + i + ']' + (i === hole ? ' 待写' : '')),
+        el('small', '', '[' + i + ']' + (i === hole ? local(' 待写', ' pending') : '')),
       ),
     ),
   )
   const head = box(
     'operation',
-    el('code', '', code || progress(p.kind, index, seq.length) || '第 ' + (index + 1) + ' 步'),
+    el(
+      'code',
+      '',
+      code ||
+        progress(p.kind, index, seq.length) ||
+        local('第 ', 'Step ') + (index + 1) + local(' 步', ''),
+    ),
   )
   const total = ctx.sort?.count && seq[index].phase !== 'complete' ? sortTotal(ctx.sort) : ''
   if (label) {
@@ -251,16 +261,16 @@ function sequence(ctx) {
   const stage = box('sequence', head, row, box('note', note))
   stage.dataset.frames = seq.length
   ctx.summary =
-    (label ? label + '，' : '') +
-    (total ? total + '，' : '') +
-    '数组 [' +
+    (label ? label + local('，', ', ') : '') +
+    (total ? total + local('，', ', ') : '') +
+    local('数组 [', 'Array [') +
     values.join(', ') +
     ']' +
-    (key === undefined ? '' : '，key = ' + key) +
-    (hole === undefined ? '' : '，待写下标 ' + hole) +
-    '。' +
+    (key === undefined ? '' : local('，key = ', ', key = ') + key) +
+    (hole === undefined ? '' : local('，待写下标 ', ', write index ') + hole) +
+    local('。', '. ') +
     (code || '') +
-    '。' +
+    local('。', '. ') +
     note
   return stage
 }

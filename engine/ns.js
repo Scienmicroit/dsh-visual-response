@@ -1,3 +1,4 @@
+import { narrative as local } from '../locale/language.js'
 import { el, box, svg } from './view.js'
 
 // A width hint in CSS pixels. Respect authored line breaks; let very long
@@ -66,8 +67,14 @@ export function nsView(p) {
   function structure(blocks = []) {
     const list = box('blocks')
     if (!blocks.length) {
-      const empty = box('stmt skip', (p.empty ?? (book ? 'arrow' : 'text')) === 'arrow' ? '↓' : '跳过')
-      empty.setAttribute('aria-label', '空操作，继续下一步')
+      const empty = box(
+        'stmt skip',
+        (p.empty ?? (book ? 'arrow' : 'text')) === 'arrow' ? '↓' : local('跳过', 'Skip'),
+      )
+      empty.setAttribute(
+        'aria-label',
+        local('空操作，继续下一步', 'No operation. Continue to the next step.'),
+      )
       list.append(empty)
     }
     for (const b of blocks) {
@@ -79,7 +86,8 @@ export function nsView(p) {
         target = b.call ? box('stmt call', el('span', '', b.call)) : box('stmt', b)
         list.append(target)
       } else if (b.if) {
-        const [t, f] = b.labels ?? p.labels ?? (book ? ['T', 'F'] : ['是', '否'])
+        const [t, f] =
+          b.labels ?? p.labels ?? (book ? ['T', 'F'] : [local('是', 'Yes'), local('否', 'No')])
         const [yesArm, noArm] = branches(b)
         const yes = { name: t, cls: 'yes', content: structure(b.then), size: yesArm.width }
         const no = { name: f, cls: 'no', content: structure(b.else), size: noArm.width }
@@ -111,14 +119,14 @@ export function nsView(p) {
         const side = b.side ?? (book && b.until ? 'right' : 'left')
         const body = box('loop ' + side, structure(b.body))
         const prefix = b.for
-          ? '循环 '
+          ? local('循环 ', 'Loop ')
           : b.while
             ? book
               ? 'Do-While '
-              : '当 '
+              : local('当 ', 'While ')
             : book
               ? 'Do-Until '
-              : '直到 '
+              : local('直到 ', 'Until ')
         target = box('test', b.label ?? prefix + (b.for || b.while || b.until))
         list.append(box('repeat', ...(b.until ? [body, target] : [target, body])))
       }

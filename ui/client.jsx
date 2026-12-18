@@ -1,7 +1,8 @@
-import { mathKinds } from '../math.js'
+import { installPresetNames } from './preset-names.js'
+import { connectLocale, useLanguage, t } from './locale.js'
+import { languageTag } from '../locale/language.js'
 import { actionsFor, intents, actionPrompt } from '../actions.js'
 import { answerColors } from './palette.js'
-import { modelDirectory } from './effort.js'
 import { recordGrade } from './learning.jsx'
 import { softwareKinds } from '../software.js'
 import React, { useState, useRef, useEffect, useMemo } from 'react'
@@ -22,7 +23,6 @@ import { observeVisibility, watchFrame } from './visibility.js'
 import { ExpressionError } from '../math.js'
 
 const api = '/api/dsh-visual-response/'
-const renderTimeout = '加载超时 · 图表在可见区域等待了 15 秒，仍未完成绘制。'
 const icons = {
   copy: 'M9 8h11v13H9z M5 16H3V3h11v2',
   reset: 'M3 11a9 9 0 1 1 2 7M3 4v7h7',
@@ -60,8 +60,18 @@ function makePage(spec, dark, nonce, code, draft, initial, bindings, standalone 
     bindings,
     standalone,
   }).replaceAll('<', '\\u003c')
-  return template.replace(/__TOKEN__|__DATA__|__RUNTIME__/g, (k) =>
-    k === '__DATA__' ? data : k === '__TOKEN__' ? nonce : code.replace(/<\/script/gi, '<\\/script'),
+  return template.replace(/__LANG__|__CONTENT_LANG__|__TOKEN__|__DATA__|__RUNTIME__/g, (k) =>
+    k === '__LANG__'
+      ? languageTag()
+      : k === '__CONTENT_LANG__'
+        ? spec.language === 'zh' || spec.language === 'en'
+          ? spec.language
+          : ''
+        : k === '__DATA__'
+          ? data
+          : k === '__TOKEN__'
+            ? nonce
+            : code.replace(/<\/script/gi, '<\\/script'),
   )
 }
 function save(blob, name) {
@@ -96,6 +106,8 @@ function useDark(ref) {
   return dark
 }
 function Card({ copyKey, record, code, draft = false, scope, history, insert, grade, seed }) {
+  const language = useLanguage()
+  const renderTimeout = t('timeout')
   const { id, spec, version } = record
   const lesson = useMemo(() => (spec.type === 'lesson' ? JSON.parse(spec.content) : null), [spec])
   const maxWidth = useMemo(() => (draft ? undefined : figureWidth(spec, lesson)), [draft, spec, lesson])
@@ -131,7 +143,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
   useEffect(() => {
     if (!draft) return registerCopy(slot.current, copyKey, scope, text)
   }, [mounted, progress, draft, copyKey, scope, error])
-  const nonce = useMemo(token, [attempt, dark, id, mounted, key, progress])
+  const nonce = useMemo(token, [attempt, dark, id, mounted, key, progress, language])
   const retried = useRef(false)
   const [theme, setTheme] = useState(null)
   React.useLayoutEffect(() => {
@@ -203,7 +215,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
           const target = progress.pending
           delete progress.pending
           if (target < data.total) send('seek', target)
-          else notify('原图中找不到这一步。')
+          else notify(t('missingStep'))
         }
       }
       if (event === 'summary' && asked.current && !draft && typeof data === 'string') {
@@ -214,10 +226,10 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
             ? question(record, progress.current, data)
             : actionPrompt(action, record, progress.current, data)
         if (dialog.current.hasAttribute('data-modal')) motion.current?.close()
-        if (insert?.(text)) notify('已追加到输入框，编辑后可发送。')
+        if (insert?.(text)) notify(t('appended'))
         else {
           setManual(text)
-          notify('可复制下方追问。')
+          notify(t('copyHint'))
         }
       }
       if (event === 'ready') {
@@ -242,7 +254,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
         save(new Blob([data], { type: 'text/csv;charset=utf-8' }), basename + '.csv')
       }
       if (event === 'escape') motion.current?.close()
-      if (event === 'exportError') notify('图片导出失败，可改用 HTML。')
+      if (event === 'exportError') notify(t('imageFail'))
       if (event === 'png' && typeof data === 'string' && data.startsWith('data:image/png;base64,')) {
         const bytes = Uint8Array.from(atob(data.split(',')[1]), (c) => c.charCodeAt(0))
         save(new Blob([bytes], { type: 'image/png' }), basename + '.png')
@@ -281,42 +293,29 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
     reset((v) => v + 1)
   }
   const exportHTML = () => {
-    const math =
-      mounted.type === 'function' ||
-      (mounted.type === 'lesson' && mathKinds.includes(JSON.parse(mounted.content).kind))
+    // Serialize the same card-local state as a reload, without the chat,
+    // grade history, visible-text cache or any host bindings.
     const standalone =
-      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DSH Visual Response</title><style>body{margin:0}iframe{display:block;width:100%;height:100dvh;border:0}</style><iframe sandbox="allow-scripts" srcdoc="' +
-      makePage(
-        mounted,
-        dark,
-        token(),
-        code,
-        false,
-        math ? progress.current : undefined,
-        theme?.bindings,
-        true,
-      )
+      '<!doctype html><html lang="' +
+      languageTag() +
+      '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DSH Visual Response</title><style>body{margin:0}iframe{display:block;width:100%;height:100dvh;border:0}</style><iframe sandbox="allow-scripts" srcdoc="' +
+      makePage(mounted, dark, token(), code, false, progress.current, theme?.bindings, true)
         .replaceAll('&', '&amp;')
         .replaceAll('"', '&quot;')
         .replaceAll('<', '&lt;') +
-      '"></iframe>'
+      '"></iframe></html>'
     save(new Blob([standalone], { type: 'text/html' }), basename + '.html')
   }
   const repair = async () => {
     try {
       await navigator.clipboard.writeText(
         id
-          ? '请重新调用 visualize 修正「' +
-              spec.title +
-              '」，previous 为 ' +
-              id +
-              '。错误信息为 ' +
-              error
-          : '请在正文中重新绘制「' + spec.title + '」。错误信息为 ' + error,
+          ? t('repairTool') + spec.title + t('previous') + id + t('errorPrefix') + error
+          : t('redraw') + spec.title + t('redrawError') + error,
       )
-      notify('已复制，请粘贴到对话中重新生成。')
+      notify(t('repairCopied'))
     } catch {
-      notify('请在对话中要求重新生成这张图。')
+      notify(t('repairFail'))
     }
   }
   const readOnly =
@@ -326,7 +325,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
   const actions = draft ? [] : actionsFor(mounted)
   const compact = !!readOnly && !draft && !history && version <= 1
   const modal = phase !== 'inline'
-  const full = modal ? '退出全屏' : '全屏'
+  const full = modal ? t('exitFull') : t('full')
   return (
     <div ref={slot} className="vr-slot" data-figure={compact || undefined} style={{ maxWidth }}>
       <dialog open ref={dialog} className="vr-card" data-dark={dark} aria-label={spec.title}>
@@ -335,32 +334,32 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
           {history}
           {draft ? (
             <span className="vr-progress" role="status">
-              正在绘制
+              {t('rendering')}
             </span>
           ) : (
-            <div className="vr-actions" role="group" aria-label="图表操作">
+            <div className="vr-actions" role="group" aria-label={t('actions')}>
               <button
                 type="button"
                 disabled={!ready || !!error}
-                title="将画面信息追加到输入框，不会自动发送"
+                title={t('addTip')}
                 onClick={() => {
                   asked.current = true
                   send('question')
                 }}
               >
-                追问
+                {t('follow')}
               </button>
               <button
                 type="button"
-                aria-label="复制图表文字"
-                title="复制图表文字"
+                aria-label={t('copy')}
+                title={t('copy')}
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(text())
-                    notify('已复制图表文字。')
+                    notify(t('copied'))
                   } catch {
                     setCopyFallback(true)
-                    notify('请选中下方文字手动复制。')
+                    notify(t('manualCopy'))
                   }
                 }}
               >
@@ -374,8 +373,8 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
               </button>
               <button
                 type="button"
-                title="查看源码"
-                aria-label="查看源码"
+                title={t('source')}
+                aria-label={t('source')}
                 aria-pressed={source}
                 onClick={() => {
                   send('pause')
@@ -385,7 +384,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
                 <Icon name="source" />
               </button>
               {!readOnly && (
-                <button type="button" title="重置" aria-label="重置" onClick={restart}>
+                <button type="button" title={t('reset')} aria-label={t('reset')} onClick={restart}>
                   <Icon name="reset" />
                 </button>
               )}
@@ -403,7 +402,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
         </div>
         {temporary && (
           <div className="vr-example">
-            <span>正在对照正文原例，临时操作不会覆盖你的进度。</span>
+            <span>{t('preview')}</span>
             <button
               type="button"
               onClick={() => {
@@ -411,7 +410,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
                 setExample(null)
               }}
             >
-              返回我的进度
+              {t('returnProgress')}
             </button>
           </div>
         )}
@@ -440,7 +439,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
           />
           {!ready && !error && (
             <div className="vr-loading" role="status">
-              正在绘制…
+              {t('drawing')}
             </div>
           )}
           {source && (
@@ -453,18 +452,20 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
         </div>
         {!draft && !source && (error || copyFallback) && (
           <div className="vr-readable">
-            <strong>图表文字</strong>
+            <strong>{t('chartText')}</strong>
             <div>{text()}</div>
-            {copyFallback && !error && <button onClick={() => setCopyFallback(false)}>收起</button>}
+            {copyFallback && !error && (
+              <button onClick={() => setCopyFallback(false)}>{t('collapse')}</button>
+            )}
           </div>
         )}
         {ready && !error && actions.length > 0 && (
-          <div className="vr-follow" role="group" aria-label="继续对话">
+          <div className="vr-follow" role="group" aria-label={t('continue')}>
             {actions.map((action) => (
               <button
                 key={action}
                 type="button"
-                title="将当前画面和追问追加到输入框，确认后发送"
+                title={t('followHint')}
                 onClick={() => {
                   asked.current = action
                   send('question')
@@ -473,14 +474,14 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
                 {intents[action][0]}
               </button>
             ))}
-            <span>可编辑后发送</span>
+            <span>{t('editFirst')}</span>
           </div>
         )}
         {!draft && error && (
           <div className="vr-alert" role="alert">
             <span>{error}</span>
-            <button onClick={restart}>重试</button>
-            <button onClick={repair}>复制修复请求</button>
+            <button onClick={restart}>{t('retry')}</button>
+            <button onClick={repair}>{t('copyRepair')}</button>
           </div>
         )}
         {!draft && (notice || (!error && spec.description)) && (
@@ -491,7 +492,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
         {manual && (
           <div className="vr-alert">
             <textarea
-              aria-label="追问内容"
+              aria-label={t('followText')}
               rows={4}
               readOnly
               value={manual}
@@ -502,14 +503,14 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(manual)
-                  notify('已复制，请粘贴到对话中。')
+                  notify(t('paste'))
                   setManual('')
                 } catch {
-                  notify('请选中文字手动复制。')
+                  notify(t('selectText'))
                 }
               }}
             >
-              复制追问
+              {t('copyFollow')}
             </button>
             <button
               type="button"
@@ -518,7 +519,7 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
                 notify('')
               }}
             >
-              关闭
+              {t('close')}
             </button>
           </div>
         )}
@@ -528,14 +529,14 @@ function Card({ copyKey, record, code, draft = false, scope, history, insert, gr
 }
 async function load(path, signal) {
   const res = await fetch(api + path, { signal })
-  if (!res.ok) throw Error('无法加载图形，请确认插件已启用且本地记录仍在。')
+  if (!res.ok) throw Error(t('loadError'))
   return res
 }
 function loadMessage(signal, record = false) {
-  const target = record ? '本地图表记录' : '绘图组件'
+  const target = record ? t('record') : t('renderer')
   if (signal.aborted && signal.reason?.name === 'TimeoutError')
-    return '加载超时 · 读取' + target + '超过 20 秒，请重试。'
-  return '加载失败 · 无法读取' + target + (record ? '，请确认原记录仍在。' : '，请确认插件已启用。')
+    return t('loadTimeout') + target + t('timeoutLimit')
+  return t('loadFailed') + target + (record ? t('checkRecord') : t('checkPlugin'))
 }
 function Fallback({ scope, copyKey, text, children }) {
   const ref = useRef()
@@ -543,7 +544,7 @@ function Fallback({ scope, copyKey, text, children }) {
   return (
     <div ref={ref} className="vr-fallback">
       <div className="vr-readable">
-        <strong>图表文字</strong>
+        <strong>{t('chartText')}</strong>
         <div>{text}</div>
       </div>
       {children}
@@ -575,7 +576,7 @@ function Pending({ anchor, spec }) {
     : { minHeight: spec?.height || 260 }
   return (
     <div ref={anchor} className="vr-slot vr-pending" style={style} aria-busy="true">
-      <div className="vr-status">{spec?.title || '正在加载可视化…'}</div>
+      <div className="vr-status">{spec?.title || t('loading')}</div>
     </div>
   )
 }
@@ -596,7 +597,7 @@ function Visual({ id, insert, scope, grade }) {
     let fallback
     ;(async () => {
       const record = await (await load('record?id=' + current, signal)).json()
-      if (record.id !== current) throw Error('图形标识不匹配')
+      if (record.id !== current) throw Error(t('idMismatch'))
       const figures = storedFigures(record.spec)
       if (figures) {
         if (!signal.aborted) {
@@ -636,11 +637,11 @@ function Visual({ id, insert, scope, grade }) {
   const back = () => setPath(path.slice(0, -1))
   const history =
     older || path.length > 1 ? (
-      <span className="vr-history" aria-label="版本历史">
+      <span className="vr-history" aria-label={t('history')}>
         <button
           type="button"
-          title="上一版本"
-          aria-label="上一版本"
+          title={t('previousVersion')}
+          aria-label={t('previousVersion')}
           disabled={pending || !older || path.includes(older)}
           onClick={() => setPath([...path, older])}
         >
@@ -649,8 +650,8 @@ function Visual({ id, insert, scope, grade }) {
         v{loaded.record.version}
         <button
           type="button"
-          title="下一版本"
-          aria-label="下一版本"
+          title={t('nextVersion')}
+          aria-label={t('nextVersion')}
           disabled={pending || path.length === 1}
           onClick={back}
         >
@@ -658,7 +659,7 @@ function Visual({ id, insert, scope, grade }) {
         </button>
         {path.length > 2 && (
           <button type="button" onClick={() => setPath([id])}>
-            返回原图
+            {t('original')}
           </button>
         )}
       </span>
@@ -683,8 +684,8 @@ function Visual({ id, insert, scope, grade }) {
       >
         <div className="vr-status">
           {error.message}
-          {path.length > 1 && <button onClick={back}>返回</button>}
-          <button onClick={() => setRetry(retry + 1)}>重试</button>
+          {path.length > 1 && <button onClick={back}>{t('back')}</button>}
+          <button onClick={() => setRetry(retry + 1)}>{t('retry')}</button>
         </div>
       </Fallback>
     )
@@ -750,7 +751,7 @@ function Inline({ copyKey, spec, draft = false, scope, insert, grade }) {
               retryLoad((n) => n + 1)
             }}
           >
-            重试
+            {t('retry')}
           </button>
         </div>
       </Fallback>
@@ -787,23 +788,24 @@ function Progress({ raw, title, type }) {
   if (draft) return <Inline key={draft.type} spec={draft} draft />
   return (
     <div className="vr-status vr-progress" role="status">
-      {title || '正在生成可视化'}
-      {type === 'interactive' && prefix ? ' · 已接收 ' + prefix.length + ' 字符' : ''}
+      {title || t('generating')}
+      {type === 'interactive' && prefix ? t('received') + prefix.length + t('characters') : ''}
     </div>
   )
 }
 
 function Fence({ code, children, streaming, scope, insert, grade }) {
+  const language = useLanguage()
   const raw = code.trim()
   const result = useMemo(() => {
     if (!raw.startsWith('{')) return null
-    if (streaming && !raw.endsWith('}')) return { error: '图形 JSON 不完整' }
+    if (streaming && !raw.endsWith('}')) return { error: t('json') }
     try {
       return { spec: parseInline(raw) }
     } catch (e) {
       return { error: e.message, expression: e instanceof ExpressionError }
     }
-  }, [raw, streaming])
+  }, [raw, streaming, language])
   const spec = result?.spec
   if (isId(raw)) return <Visual scope={scope} key={raw} id={raw} insert={insert} grade={grade} />
   if (spec) return <Inline copyKey={raw} spec={spec} scope={scope} insert={insert} grade={grade} />
@@ -813,7 +815,8 @@ function Fence({ code, children, streaming, scope, insert, grade }) {
     <Fallback scope={scope} copyKey={raw} text={unavailable(raw)}>
       <details className="vr-invalid">
         <summary>
-          {result?.expression ? '表达式错误' : '图形解析失败'} · {result?.error || '图形过大'} · 查看源码
+          {result?.expression ? t('expression') : t('parse')} · {result?.error || t('oversize')}
+          {t('openSource')}
         </summary>
         <pre>{raw.slice(0, maxInlineLength)}</pre>
       </details>
@@ -821,6 +824,7 @@ function Fence({ code, children, streaming, scope, insert, grade }) {
   )
 }
 function Tool({ block, phase, insert, scope, grade }) {
+  useLanguage()
   const [show, toggle] = useState(false)
   if (phase !== 'result') {
     // DSH republishes only fields observed during render, even if block
@@ -831,20 +835,21 @@ function Tool({ block, phase, insert, scope, grade }) {
     return <Progress raw={content || ''} type={type || 'tool'} title={title} />
   }
   if (block.isError)
-    return <span className="vr-status">{block.content?.[0]?.text || '可视化生成失败'}</span>
+    return <span className="vr-status">{block.content?.[0]?.text || t('generationError')}</span>
   const id = resultId(block)
   if (!isId(id)) return <span>DSH Visual Response</span>
   return (
     <div>
       <button type="button" className="vr-tool" aria-expanded={show} onClick={() => toggle(!show)}>
         <Icon name="graph" />
-        {show ? '收起预览' : '查看可视化'}
+        {show ? t('hide') : t('show')}
       </button>
       {show && <Visual scope={scope} key={id} id={id} insert={insert} grade={grade} />}
     </div>
   )
 }
 function Tail({ useChat, turn, insert, scope, grade }) {
+  useLanguage()
   const missing = useChat((snapshot) => missingIds(snapshot, turn.turn))
   const blocks = useChat(
     (snapshot) => snapshot.timeline?.turns?.get(turn.turn)?.data?.get('turn-tail')?.closing?.blocks,
@@ -889,8 +894,10 @@ function Tail({ useChat, turn, insert, scope, grade }) {
   )
 }
 export const plugin = {
-  inject: ['slots', 'sessions', 'conversation'],
+  inject: ['slots', 'sessions', 'conversation', 'locale'],
   apply(ctx) {
+    ctx.effect(() => connectLocale(ctx.locale), 'dsh-visual-response.locale')
+    installPresetNames(ctx)
     const fence = 'conversation.chat.markdown.fence',
       tool = 'tool.call.toolview'
     ctx.effect(() => {
@@ -935,7 +942,7 @@ export const plugin = {
         {
           name: left,
           id: 'dsh-visual-response/mode',
-          inject: (session) => ({ session, directory: modelDirectory(ctx, session) }),
+          inject: (session) => ({ session }),
         },
         Modes,
       ),

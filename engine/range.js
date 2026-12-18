@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 // A zero denominator has no shares. Recompute on legend changes, including
 // when the user hides the last category with a positive value.
 export function pieNotice(p, hidden = []) {
@@ -8,7 +9,9 @@ export function pieNotice(p, hidden = []) {
     visible = true
     if (value > 0) return ''
   }
-  return visible ? '总量为 0，无法计算占比' : '没有显示的数据'
+  return visible
+    ? local('总量为 0，无法计算占比', 'The total is zero. Shares are undefined.')
+    : local('没有显示的数据', 'No data shown')
 }
 
 // Explicit ranges are the requested starting window, not a hard clip.

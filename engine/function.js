@@ -1,3 +1,4 @@
+import { narrative as local, local as ui } from '../locale/language.js'
 import { plot, plotBox, png as chartImage } from './plot.js'
 import { png as snapshot } from './snapshot.js'
 import { detailNote } from '../math.js'
@@ -18,7 +19,7 @@ export async function render(ctx) {
   const state = { ...ctx.state }
   if (p.detail?.only && !ctx.draft) {
     ctx.root.classList.add('detail-only')
-    ctx.summary = p.curves.map((c) => c.name + ' = ' + c.expr).join('，')
+    ctx.summary = p.curves.map((c) => c.name + ' = ' + c.expr).join(local('，', ', '))
     const plan = detailPlan(p, state)
     ctx.summary = detailNote({ ...p.detail, x: plan.range }) + '\n' + ctx.summary
     ctx.root.replaceChildren(await renderDetail(ctx, p, expr, plan, state))
@@ -47,11 +48,17 @@ export async function render(ctx) {
       Number.isFinite(row[j]) && Math.abs(row[j]) <= Number.MAX_VALUE / 4 ? row[j] : null,
     ]),
   }))
-  if (!series.some((l) => l.data.some((d) => d[1] !== null))) throw Error('当前区间没有有效函数值。')
+  if (!series.some((l) => l.data.some((d) => d[1] !== null)))
+    throw Error(ui('当前区间没有有效函数值。', 'No valid function values in this interval.'))
   const y = functionRange(series, p.y)
   for (const curve of series) curve.data = splitSteps(curve.data)
   const gaps = series.some((curve) => curve.data.some(([, v]) => v === null))
-  ctx.summary = gaps ? '部分取样无效或变化过快，图中已断开连线。有限取样不能判定间断类型。' : ''
+  ctx.summary = gaps
+    ? local(
+        '部分取样无效或变化过快，图中已断开连线。有限取样不能判定间断类型。',
+        'The curve breaks at invalid samples and rapid changes. Finite samples cannot classify a discontinuity.',
+      )
+    : ''
   document.getElementById('note').textContent = ctx.summary
   const options = { kind: 'line', series, x: [lo, hi], y }
   if (ctx.draft) return plot(ctx, options)
@@ -65,7 +72,10 @@ export async function render(ctx) {
     const note = document.getElementById('note')
     const resized = () => {
       const hint = suggest(ctx, { ...plotBox(), lines, xs })
-      note.textContent = [ctx.summary, hint && hint.label + '，请结合数值判断。']
+      note.textContent = [
+        ctx.summary,
+        hint && hint.label + local('，请结合数值判断。', '. Check the numerical values.'),
+      ]
         .filter(Boolean)
         .join(' ')
     }

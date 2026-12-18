@@ -1,3 +1,5 @@
+import { local } from '../locale/language.js'
+import './language.js'
 import { fitSvgBounds } from './svg-bounds.js'
 import { namedColors } from './palette.js'
 import { layoutGuard } from './layout.js'
@@ -12,6 +14,8 @@ const root = $('#root'),
   controls = $('#controls')
 document.documentElement.classList.toggle('dark', dark)
 document.body.dataset.kind = spec.type
+// Only chart content can differ from the language of the player.
+if (spec.language) root.lang = spec.language
 const lesson = spec.type === 'lesson' ? JSON.parse(spec.content) : null
 const ctx = {
   spec,
@@ -198,14 +202,17 @@ function publish() {
 function pause() {
   clearTimeout(timer)
   timer = null
-  if ($('#play')) $('#play').textContent = '播放'
+  if ($('#play')) $('#play').textContent = local('播放', 'Play')
 }
 function report(error) {
   pause()
   readyPending = false
   pendingQuestion = false
   recovered = true
-  const label = error instanceof ExpressionError ? '表达式错误' : '绘制失败'
+  const label =
+    error instanceof ExpressionError
+      ? local('表达式错误', 'Expression error')
+      : local('绘制失败', 'Rendering failed')
   const message = label + ' · ' + String(error?.message || error).slice(0, 400)
   $('#error').textContent = message
   send('failure', message)
@@ -298,8 +305,10 @@ for (const c of spec.controls || []) {
 }
 if (spec.numbers && !spec.static) {
   const form = document.createElement('div')
-  form.innerHTML =
-    '<label>初始数组<input aria-label="初始数组" type="text" maxlength="500" spellcheck="false"><button>应用</button></label>'
+  form.innerHTML = local(
+    '<label>初始数组<input aria-label="初始数组" type="text" maxlength="500" spellcheck="false"><button>应用</button></label>',
+    '<label>Initial array<input aria-label="Initial array" type="text" maxlength="500" spellcheck="false"><button>Apply</button></label>',
+  )
   const field = form.querySelector('input')
   const nums = restored.numbers
   ctx.state.numbers =
@@ -331,8 +340,11 @@ if (spec.numbers && !spec.static) {
     ) {
       field.setCustomValidity(
         lesson?.kind === 'radix'
-          ? '基数排序需要 1 至 50 个整数。'
-          : '请输入 1 至 50 个以逗号或空格分隔的数字。',
+          ? local('基数排序需要 1 至 50 个整数。', 'Radix sort requires 1 to 50 integers.')
+          : local(
+              '请输入 1 至 50 个以逗号或空格分隔的数字。',
+              'Enter 1 to 50 numbers separated by spaces or commas.',
+            ),
       )
       field.reportValidity()
       return
@@ -349,6 +361,11 @@ if (total) {
   const seek = $('#seek'),
     play = $('#play')
   if (lesson && spec.numbers) $('#counter').classList.add('sort-counter')
+  $('#prev').setAttribute('aria-label', local('上一步', 'Previous step'))
+  $('#next').setAttribute('aria-label', local('下一步', 'Next step'))
+  $('#speed').setAttribute('aria-label', local('速度', 'Speed'))
+  seek.setAttribute('aria-label', local('播放进度', 'Playback progress'))
+  play.textContent = local('播放', 'Play')
   seek.max = total - 1
   const show = (value) => {
     ctx.frame = Math.max(0, Math.min(total - 1, value))
@@ -357,7 +374,12 @@ if (total) {
     $('#counter').textContent = position || ctx.frame + 1 + ' / ' + total
     seek.setAttribute(
       'aria-valuetext',
-      position || '播放第 ' + (ctx.frame + 1) + ' 步，共 ' + total + ' 步',
+      position ||
+        local('播放第 ', 'Step ') +
+          (ctx.frame + 1) +
+          local(' 步，共 ', ' of ') +
+          total +
+          local(' 步', ''),
     )
   }
   syncLength = (n) => {
@@ -408,7 +430,7 @@ if (total) {
       draw()
     }
     if (ctx.frame === total - 1) show(-1)
-    play.textContent = '暂停'
+    play.textContent = local('暂停', 'Pause')
     if (ctx.frame === 0) draw()
     timer = setTimeout(tick, 1000 / (spec.fps || 1) / speed)
   }

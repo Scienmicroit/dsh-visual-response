@@ -1,3 +1,4 @@
+import { narrative as local } from '../locale/language.js'
 // The inset has its own samples. Zooming a raster or cropping the original
 // thousand points loses the very features we want to inspect.
 export function localWindow(p, s, zoomRadius) {
@@ -179,7 +180,7 @@ export function crowding(xs, lines, x, y, width, height) {
         }
       }
       return {
-        label: '起伏密集',
+        label: local('起伏密集', 'Dense oscillations'),
         focus: 'oscillation',
         anchor,
         x: [Math.max(x[0], anchor - radius), Math.min(x[1], anchor + radius)],
@@ -201,7 +202,9 @@ export function crowding(xs, lines, x, y, width, height) {
         if (i - first >= 5 && span >= 12 * dx && span > length) {
           length = span
           best = {
-            label: largest ? '曲线间距很小' : '取样位置重叠',
+            label: largest
+              ? local('曲线间距很小', 'Nearby curves')
+              : local('取样位置重叠', 'Overlapping samples'),
             pair: [a.index, b.index],
             x: [xs[first], xs[i]],
           }

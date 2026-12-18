@@ -1,3 +1,4 @@
+import { narrative as local } from '../locale/language.js'
 import { spatial, spatialSketch, closeup } from './spatial.js'
 import { drawing, el, box } from './view.js'
 import { derivative, integral, approach, vectors, transform, crossesJump } from './calculus.js'
@@ -13,7 +14,7 @@ const teal = 'var(--accent)',
 const finite = Number.isFinite
 const fmt = (x) =>
   !finite(x)
-    ? '未定义或非有限'
+    ? local('未定义或非有限', 'Undefined or nonfinite')
     : Math.abs(x) > 1e5 || (x !== 0 && Math.abs(x) < 1e-4)
       ? x.toExponential(3).replace(/\.?0+e/, 'e')
       : String(Number(x.toFixed(6)))
@@ -143,28 +144,57 @@ function plane(title, lo, hi, bottom, top) {
 
 function limitNote({ center, estimate: { value, reason, witnesses } }) {
   if (reason === 'domain')
-    return '部分位置没有有限函数值，无法确认双侧极限。可分别考察左右两侧的定义域。'
-  if (reason === 'precision') return '取样间距或数值超出可用精度，无法确认极限。'
+    return local(
+      '部分位置没有有限函数值，无法确认双侧极限。可分别考察左右两侧的定义域。',
+      'Some sample values are not finite. Check the domain on each side before inferring a two-sided limit.',
+    )
+  if (reason === 'precision')
+    return local(
+      '取样间距或数值超出可用精度，无法确认极限。',
+      'Sample spacing or values exceed available precision. The limit is uncertain.',
+    )
   if (reason === 'stable') {
-    const marker = finite(center) ? '实心点表示该点的函数值。' : '空心点只标出估计位置。'
-    return '多个距离的左右取样趋近于 ' + fmt(value) + '。' + marker + '有限取样不能证明极限存在。'
+    const marker = finite(center)
+      ? local('实心点表示该点的函数值。', 'A filled dot marks the function value.')
+      : local('空心点只标出估计位置。', 'An open dot marks an estimate only.')
+    return (
+      local('多个距离的左右取样趋近于 ', 'Samples on both sides at several distances approach ') +
+      fmt(value) +
+      local('。', '. ') +
+      marker +
+      local('', ' ') +
+      local('有限取样不能证明极限存在。', 'Finite samples cannot prove a limit exists.')
+    )
   }
   const [low, high] = witnesses
-  const sample = ({ dx, v }) => 'h ≈ ' + Number(dx.toPrecision(6)) + ' 时约为 ' + fmt(v)
+  const sample = ({ dx, v }) =>
+    'h ≈ ' + Number(dx.toPrecision(6)) + local(' 时约为 ', ' gives approximately ') + fmt(v)
   const detail =
     fmt(low.v) === fmt(high.v)
-      ? '加密取样的最大值与最小值相差约 ' + fmt(high.v - low.v) + '。'
-      : '对比 f(a + h)，' + sample(low) + '，' + sample(high) + '。'
-  const warning = reason === 'sides' ? '左右取样仍有差异' : '加密取样仍不稳定'
-  return warning + '，无法确认极限。' + detail
+      ? local('加密取样的最大值与最小值相差约 ', 'The spread of the denser samples is about ') +
+        fmt(high.v - low.v) +
+        local('。', '. ')
+      : local('对比 f(a + h)，', 'Compare f(a + h). ') +
+        sample(low) +
+        local('，', ', ') +
+        sample(high) +
+        local('。', '. ')
+  const warning =
+    reason === 'sides'
+      ? local('左右取样仍有差异', 'Left and right samples still differ')
+      : local('加密取样仍不稳定', 'Denser samples remain unstable')
+  return warning + local('，无法确认极限。', '. The limit is uncertain. ') + detail
 }
 
 const slopeWarnings = {
-  center: '切点没有有限函数值',
-  domain: '部分位置没有有限函数值，无法比较两侧差商',
-  precision: '取样精度不足，差分可能丢失有效数字',
-  sides: '左右差商仍有差异',
-  unstable: '不同距离的差商尚未稳定',
+  center: local('切点没有有限函数值', 'The function is not finite at this point'),
+  domain: local(
+    '部分位置没有有限函数值，无法比较两侧差商',
+    'Some samples are not finite, so the two sides cannot be compared',
+  ),
+  precision: local('取样精度不足，差分可能丢失有效数字', 'Limited precision may cause cancellation'),
+  sides: local('左右差商仍有差异', 'The one-sided slopes still differ'),
+  unstable: local('不同距离的差商尚未稳定', 'Slopes at different distances have not stabilized'),
 }
 
 // The main plot owns its scale. Adding or removing an inset must never
@@ -229,8 +259,8 @@ function calculus(p, s, f) {
   const zoomRadius = zoom ? radius : undefined
   if (p.detail?.only) {
     const legends = []
-    if (marks.length && finite(diff?.slope)) legends.push(['估算切线', blue])
-    if (marks.length && finite(diff?.secant)) legends.push(['割线', amber])
+    if (marks.length && finite(diff?.slope)) legends.push([local('估算切线', 'Estimated tangent'), blue])
+    if (marks.length && finite(diff?.secant)) legends.push([local('割线', 'Secant'), amber])
     const note = limit && marks.length ? limitNote(nearby) : ''
     return { title, marks, zoomRadius, legends, stats: [], note }
   }
@@ -264,7 +294,7 @@ function calculus(p, s, f) {
   }
   const pad = Math.max(1e-90, (max - min || 2) * 0.13)
   const plot = plane(title, lo, hi, min - pad, max + pad)
-  const legends = [['函数', teal]]
+  const legends = [[local('函数', 'Function'), teal]]
   let stats, note, isolated
   if (area) {
     const { bars, width, sum, ref } = integral(f, a, b, n)
@@ -281,20 +311,31 @@ function calculus(p, s, f) {
           0.14,
         )
     isolated = plot.curve(samples, f)
-    legends.push(['正贡献', blue], ['负贡献', amber])
+    legends.push([local('正贡献', 'Positive area'), blue], [local('负贡献', 'Negative area'), amber])
     stats = [
-      ['中点和', fmt(sum)],
-      ['细分参考值', finite(ref) ? '≈ ' + fmt(ref) : '不稳定'],
-      ['分段宽度 Δx', fmt(width)],
+      [local('中点和', 'Midpoint sum'), fmt(sum)],
+      [
+        local('细分参考值', 'Finer estimate'),
+        finite(ref) ? '≈ ' + fmt(ref) : local('不稳定', 'Unstable'),
+      ],
+      [local('分段宽度 Δx', 'Width Δx'), fmt(width)],
     ]
     note =
       finite(sum) && finite(ref)
-        ? '将区间分为 ' +
+        ? local('将区间分为 ', 'Split the interval into ') +
           n +
-          ' 段，取各段中点的函数值乘以 Δx，再相加。' +
-          (a > b ? '上下限已反转，贡献的符号随之反转。' : '下方矩形按负值计入。') +
-          '参考值为 512 段中点和。'
-        : '采样存在无定义点、异常值或收敛较慢。当前中点和不能用于判断积分是否存在。'
+          local(
+            ' 段，取各段中点的函数值乘以 Δx，再相加。',
+            ' parts and add each midpoint value times Δx. ',
+          ) +
+          (a > b
+            ? local('上下限已反转，贡献的符号随之反转。', 'Reversing the limits reverses the signs.')
+            : local('下方矩形按负值计入。', 'Rectangles below the axis count as negative.')) +
+          local('参考值为 512 段中点和。', ' The reference uses 512 midpoint rectangles.')
+        : local(
+            '采样存在无定义点、异常值或收敛较慢。当前中点和不能用于判断积分是否存在。',
+            'Some samples are undefined, extreme or slow to converge. This sum cannot establish integrability.',
+          )
   } else if (limit) {
     const { h: dist, left, right, center, estimate } = nearby
     isolated = plot.curve(samples, f)
@@ -308,17 +349,23 @@ function calculus(p, s, f) {
     if (dist <= radius) {
       plot.dot(at - dist, left, blue)
       plot.dot(at + dist, right, amber)
-      legends.push(['左侧取样', blue], ['右侧取样', amber])
+      legends.push([local('左侧取样', 'Left sample'), blue], [local('右侧取样', 'Right sample'), amber])
     }
-    if (visible.length) legends.push(['补充取样', muted])
+    if (visible.length) legends.push([local('补充取样', 'Extra samples'), muted])
     stats = [
       ['f(' + fmt(at - dist) + ')', fmt(left)],
       ['f(' + fmt(at) + ')', fmt(center)],
       ['f(' + fmt(at + dist) + ')', fmt(right)],
     ]
     note = limitNote(nearby)
-    if (dist > radius) note += '主图已放大中心区域，左右取样点在图外，数值见上方。'
-    else if (zoom) note += '横轴随 k 放大。'
+    if (dist > radius)
+      note +=
+        local('', ' ') +
+        local(
+          '主图已放大中心区域，左右取样点在图外，数值见上方。',
+          'The main plot zooms in on the center. The side samples are outside the plot. See the values above.',
+        )
+    else if (zoom) note += local('横轴随 k 放大。', ' The x-axis zooms in as k increases.')
   } else {
     const { y, other, slope, secant, reason } = diff
     isolated = plot.curve(samples, f)
@@ -328,26 +375,40 @@ function calculus(p, s, f) {
     if (finite(slope)) through(slope, blue)
     if (h !== 0) plot.dot(at + h, other, amber)
     plot.dot(at, y, blue)
-    if (finite(slope)) legends.push(['估算切线', blue])
-    if (finite(secant)) legends.push(['割线', amber])
+    if (finite(slope)) legends.push([local('估算切线', 'Estimated tangent'), blue])
+    if (finite(secant)) legends.push([local('割线', 'Secant'), amber])
     stats = [
       ['f(x₀)', fmt(y)],
-      ['割线斜率', h === 0 ? 'h = 0' : fmt(secant)],
-      ['切线斜率', finite(slope) ? '≈ ' + fmt(slope) : '无法确认'],
+      [local('割线斜率', 'Secant slope'), h === 0 ? 'h = 0' : fmt(secant)],
+      [
+        local('切线斜率', 'Tangent slope'),
+        finite(slope) ? '≈ ' + fmt(slope) : local('无法确认', 'Uncertain'),
+      ],
     ]
     const secantNote =
       h === 0
-        ? 'h 为 0 时两点重合，差商没有定义。'
+        ? local(
+            'h 为 0 时两点重合，差商没有定义。',
+            'At h = 0 the points coincide and the difference quotient is undefined.',
+          )
         : !finite(secant)
-          ? '当前两点无法计算有限差商。'
-          : '割线斜率等于 [f(x₀ + h) − f(x₀)] / h。'
+          ? local('当前两点无法计算有限差商。', 'These points do not give a finite difference quotient.')
+          : local('割线斜率等于 [f(x₀ + h) − f(x₀)] / h。', 'Secant slope = [f(x₀ + h) − f(x₀)] / h.')
     note =
       secantNote +
+      local('', ' ') +
       (finite(slope)
-        ? '蓝线根据两侧多个距离的差商估算，有限取样不能证明可导。'
-        : slopeWarnings[reason] + '，暂不画切线。')
+        ? local(
+            '蓝线根据两侧多个距离的差商估算，有限取样不能证明可导。',
+            'The blue line estimates the tangent from both sides at several distances. Sampling cannot prove differentiability.',
+          )
+        : slopeWarnings[reason] + local('，暂不画切线。', '. Tangent omitted.'))
   }
-  if (isolated) note += '变化过密处用散点表示，断线不能证明间断。'
+  if (isolated)
+    note += local(
+      '变化过密处用散点表示，断线不能证明间断。',
+      ' Dots mark dense changes. A gap alone does not establish a discontinuity.',
+    )
   const plotArea = {
     surface: plot.image,
     uncertain: zoom || isolated,
@@ -358,7 +419,7 @@ function calculus(p, s, f) {
     x: [lo, hi],
     y: [min - pad, max + pad],
     xs: samples.map(([x]) => x),
-    lines: [{ name: '函数', index: 0, data: samples.map(([, y]) => y) }],
+    lines: [{ name: local('函数', 'Function'), index: 0, data: samples.map(([, y]) => y) }],
     spacing: area ? Math.abs(b - a) : limit ? nearby.h : Math.abs(h),
   }
   return { title, plot, legends, stats, note, marks, zoomRadius, area: plotArea }
@@ -368,13 +429,26 @@ function calculus(p, s, f) {
 // may turn even when that orientation is preserved (e.g. a rotation).
 function describeTransform(det, [x, y], [u, v]) {
   const grid =
-    Math.abs(det) < 1e-10 ? '网格压缩到直线或一点。' : det < 0 ? '网格定向翻转。' : '网格定向保持不变。'
-  if (!x && !y) return grid + '原向量为零向量，没有方向。'
-  if (!u && !v) return grid + '原向量被映到原点。'
+    Math.abs(det) < 1e-10
+      ? local('网格压缩到直线或一点。', 'The grid collapses to a line or point.')
+      : det < 0
+        ? local('网格定向翻转。', 'Orientation reverses.')
+        : local('网格定向保持不变。', 'Orientation is preserved.')
+  if (!x && !y)
+    return grid + local('原向量为零向量，没有方向。', 'The original zero vector has no direction.')
+  if (!u && !v) return grid + local('原向量被映到原点。', 'The vector maps to the origin.')
   const scale = Math.hypot(x, y) * Math.hypot(u, v)
-  if (Math.abs(x * v - y * u) > 1e-10 * scale) return grid + '当前向量与原向量不共线。'
+  if (Math.abs(x * v - y * u) > 1e-10 * scale)
+    return grid + local('当前向量与原向量不共线。', 'The vectors are not collinear.')
   const factor = Math.abs(x) >= Math.abs(y) ? u / x : v / y
-  return grid + '当前向量与原向量' + (factor < 0 ? '反向' : '同向') + '，Bv = ' + fmt(factor) + 'v。'
+  return (
+    grid +
+    local('当前向量与原向量', 'The two vectors point in ') +
+    (factor < 0 ? local('反向', 'opposite directions') : local('同向', 'the same direction')) +
+    local('，Bv = ', ', Bv = ') +
+    fmt(factor) +
+    local('v。', 'v.')
+  )
 }
 
 function geometry(p, s, spec) {
@@ -423,43 +497,49 @@ function geometry(p, s, spec) {
     plot.arrow(result, blue)
     plot.arrow(v, teal, true)
     legends = [
-      ['第一基向量', muted],
-      ['第二基向量', amber],
-      ['原向量 v', teal],
-      ['变换结果', blue],
+      [local('第一基向量', 'First basis vector'), muted],
+      [local('第二基向量', 'Second basis vector'), amber],
+      [local('原向量 v', 'Original v'), teal],
+      [local('变换结果', 'Transformed'), blue],
     ]
     stats = [
-      ['当前坐标', vec(result)],
-      ['最终 Av', vec(model.target)],
-      ['当前行列式', fmt(det)],
+      [local('当前坐标', 'Coordinates'), vec(result)],
+      [local('最终 Av', 'Final Av'), vec(model.target)],
+      [local('当前行列式', 'Determinant'), fmt(det)],
     ]
     note =
-      '当前变换 B = (1 − t)I + tA，t = ' +
+      local('当前变换 B = (1 − t)I + tA，t = ', 'Current transform B = (1 − t)I + tA, t = ') +
       fmt(t) +
-      '。单位正方形的像面积为 |det B| = ' +
+      local('。单位正方形的像面积为 |det B| = ', '. Transformed unit square area = abs(det B) = ') +
       fmt(Math.abs(det)) +
-      '。' +
+      local('。', '. ') +
       describeTransform(det, v, result)
   } else if (direction) {
     const { angle } = model
     plot.arrow(v, blue)
     plot.arrow(u, teal, true)
     legends = [
-      ['向量 u', teal],
-      ['向量 v', blue],
+      [local('向量 u', 'Vector u'), teal],
+      [local('向量 v', 'Vector v'), blue],
     ]
     stats = [
       ['|u|', fmt(Math.hypot(...u))],
       ['|v|', fmt(Math.hypot(...v))],
-      ['夹角', finite(angle) ? fmt(angle) + '°' : '未定义'],
+      [local('夹角', 'Angle'), finite(angle) ? fmt(angle) + '°' : local('未定义', 'Undefined')],
     ]
     note = !finite(angle)
-      ? '零向量没有确定方向。'
+      ? local('零向量没有确定方向。', 'A zero vector has no direction.')
       : Math.abs(180 - angle) < 1e-12
-        ? '两个向量在同一直线上，方向相反。'
+        ? local(
+            '两个向量在同一直线上，方向相反。',
+            'The vectors are collinear and point in opposite directions.',
+          )
         : angle < 1e-12
-          ? '两个向量在同一直线上，方向相同。'
-          : '两个向量不在同一直线上。'
+          ? local(
+              '两个向量在同一直线上，方向相同。',
+              'The vectors are collinear and point in the same direction.',
+            )
+          : local('两个向量不在同一直线上。', 'The vectors are not collinear.')
   } else {
     const { sum, dot, projection, angle } = model
     plot.line(u, sum, blue, 1.5, '5 4')
@@ -468,27 +548,37 @@ function geometry(p, s, spec) {
     plot.arrow(v, blue)
     plot.arrow(sum, amber)
     legends = [
-      ['向量 u', teal],
-      ['向量 v', blue],
-      ['和向量', amber],
+      [local('向量 u', 'Vector u'), teal],
+      [local('向量 v', 'Vector v'), blue],
+      [local('和向量', 'Sum'), amber],
     ]
     if (projection) {
       plot.line(v, projection, muted, 1.6, '4 3')
       plot.line([0, 0], projection, muted, 1.6, '4 3')
       plot.dot(...projection, muted, true)
-      legends.push(['投影点', muted])
+      legends.push([local('投影点', 'Projection'), muted])
     }
     stats = [
       ['u + v', vec(sum)],
-      ['点积 u · v', fmt(dot)],
-      ['夹角', finite(angle) ? fmt(angle) + '°' : '未定义'],
+      [local('点积 u · v', 'Dot product u · v'), fmt(dot)],
+      [local('夹角', 'Angle'), finite(angle) ? fmt(angle) + '°' : local('未定义', 'Undefined')],
     ]
     note =
-      '用平行四边形法则作和向量。' +
+      local('用平行四边形法则作和向量。', 'Use the parallelogram rule to add the vectors.') +
       (projection
-        ? 'v 在 u 上的正交投影为 ' + vec(projection) + '。'
-        : 'u 为零向量，无法指定投影方向。') +
-      (finite(angle) ? '点积等于两向量长度的乘积乘以夹角余弦。' : '零向量没有确定方向。')
+        ? local('v 在 u 上的正交投影为 ', 'The orthogonal projection of v onto u is ') +
+          vec(projection) +
+          local('。', '. ')
+        : local(
+            'u 为零向量，无法指定投影方向。',
+            'The zero vector u does not define a projection direction.',
+          )) +
+      (finite(angle)
+        ? local(
+            '点积等于两向量长度的乘积乘以夹角余弦。',
+            'The dot product equals the product of the lengths times the cosine of the angle.',
+          )
+        : local('零向量没有确定方向。', 'A zero vector has no direction.'))
   }
   return { title, plot, legends, stats, note }
 }
@@ -516,7 +606,7 @@ export function mathView(ctx) {
     ...Object.entries(s).map(([k, v]) => k + '=' + v),
     ...stats.map((pair) => pair.join(' ')),
     note,
-  ].join('。')
+  ].join(local('。', '. '))
   const extra = !fn && closeup(p, s)
   const solo = p.detail?.only && (fn || extra)
   const view = box('sequence math', box('operation', heading, key))

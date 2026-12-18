@@ -1,3 +1,4 @@
+import { narrative as local } from '../locale/language.js'
 import { instruction, integer, pvOp, replacement, schedulers } from '../systems.js'
 
 // The player, transcript and repair check must simulate the same valid inputs.
@@ -50,7 +51,10 @@ export function semaphore(initial, ops) {
       value,
       waiting: [],
       executed,
-      note: 'P 先减 1，结果为负就阻塞。V 先加 1，结果不大于 0 时唤醒队首。',
+      note: local(
+        'P 先减 1，结果为负就阻塞。V 先加 1，结果不大于 0 时唤醒队首。',
+        'P decrements S and blocks if S becomes negative. V increments S and wakes the first waiting process if S is still zero or negative.',
+      ),
     },
   ]
   for (const [actor, op] of ops) {
@@ -58,26 +62,42 @@ export function semaphore(initial, ops) {
     let note, event, woken
     if (waiting.includes(actor)) {
       event = 'blocked'
-      note = actor + ' 仍在等待队列中，无法执行 ' + op + '。信号量保持不变。'
+      note =
+        actor +
+        local(' 仍在等待队列中，无法执行 ', ' is still waiting and cannot perform ') +
+        op +
+        local('。信号量保持不变。', '. The semaphore is unchanged.')
     } else if (op === 'P') {
       value--
       if (value < 0) {
         waiting.push(actor)
         event = 'wait'
-        note = '减 1 后 S < 0，' + actor + ' 阻塞，排到等待队列末尾。'
+        note =
+          local('减 1 后 S < 0，', 'After decrementing, S < 0. ') +
+          actor +
+          local(' 阻塞，排到等待队列末尾。', ' blocks and joins the end of the queue.')
       } else {
         event = 'pass'
-        note = '减 1 后 S ≥ 0，' + actor + ' 申请成功，继续运行。'
+        note =
+          local('减 1 后 S ≥ 0，', 'After decrementing, S ≥ 0. ') +
+          actor +
+          local(' 申请成功，继续运行。', ' acquires the resource and continues.')
       }
     } else {
       value++
       if (value <= 0) {
         woken = waiting.shift()
         event = 'wake'
-        note = '加 1 后 S ≤ 0，唤醒队首 ' + woken + '。它转入就绪态，不再重复执行 P。'
+        note =
+          local('加 1 后 S ≤ 0，唤醒队首 ', 'After incrementing, S ≤ 0. Wake the first process ') +
+          woken +
+          local('。它转入就绪态，不再重复执行 P。', '. It becomes ready without repeating P.')
       } else {
         event = 'release'
-        note = '加 1 后 S > 0，没有等待进程，增加一份可用资源。'
+        note = local(
+          '加 1 后 S > 0，没有等待进程，增加一份可用资源。',
+          'After incrementing, S > 0. No process is waiting. One more resource is available.',
+        )
       }
     }
     if (event !== 'blocked') executed++
@@ -87,11 +107,21 @@ export function semaphore(initial, ops) {
 }
 
 export const scheduleNames = {
-  fcfs: '先来先服务',
-  sjf: '短作业优先',
-  srtf: '最短剩余时间优先',
-  rr: '时间片轮转',
-  hrrn: '高响应比优先',
+  get fcfs() {
+    return local('先来先服务', 'First come, first served')
+  },
+  get sjf() {
+    return local('短作业优先', 'Shortest job first')
+  },
+  get srtf() {
+    return local('最短剩余时间优先', 'Shortest remaining time first')
+  },
+  get rr() {
+    return local('时间片轮转', 'Round robin')
+  },
+  get hrrn() {
+    return local('高响应比优先', 'Highest response ratio next')
+  },
 }
 export function schedule(jobs, policy, quantum) {
   const left = jobs.map((j) => j[2]),
@@ -120,7 +150,13 @@ export function schedule(jobs, policy, quantum) {
       current,
     })
   arrivals()
-  snap(null, '每一步运行一个时间单位。到达时刻相同按输入顺序进入就绪队列。')
+  snap(
+    null,
+    local(
+      '每一步运行一个时间单位。到达时刻相同按输入顺序进入就绪队列。',
+      'Each step is one time unit. Simultaneous arrivals enter the ready queue in input order.',
+    ),
+  )
   const compare = (i, j) => {
     if (policy === 'hrrn') {
       // Wait / service comparison without floating point tie-breaking.
@@ -140,20 +176,35 @@ export function schedule(jobs, policy, quantum) {
     if (current === null && ready.length) current = ready.shift()
     const cpu = current
     let note
-    if (cpu === null) note = '没有已到达的就绪进程，CPU 空闲。'
+    if (cpu === null)
+      note = local('没有已到达的就绪进程，CPU 空闲。', 'No ready process has arrived. The CPU is idle.')
     else {
       const [name, start, burst] = jobs[cpu]
-      if (before === cpu) note = name + ' 继续运行。'
-      else if (before !== null) note = name + ' 剩余时间更短，抢占 ' + jobs[before][0] + '。'
+      if (before === cpu) note = name + local(' 继续运行。', ' continues running.')
+      else if (before !== null)
+        note =
+          name +
+          local(' 剩余时间更短，抢占 ', ' has a shorter remaining time and preempts ') +
+          jobs[before][0] +
+          local('。', '. ')
       else if (policy === 'hrrn')
         note =
           name +
-          ' 的响应比最高，(等待时间 + 服务时间) / 服务时间 = ' +
+          local(
+            ' 的响应比最高，(等待时间 + 服务时间) / 服务时间 = ',
+            ' has the highest response ratio (wait + burst) / burst = ',
+          ) +
           Number(((time - start + burst) / burst).toFixed(3)) +
-          '。'
+          local('。', '. ')
       else if (policy === 'sjf' || policy === 'srtf')
-        note = name + ' 的' + (policy === 'sjf' ? '服务' : '剩余') + '时间最短，为 ' + left[cpu] + '。'
-      else note = name + ' 从就绪队首获得 CPU。'
+        note =
+          name +
+          local(' 的', ' has the shortest ') +
+          (policy === 'sjf' ? local('服务', 'burst') : local('剩余', 'remaining')) +
+          local('时间最短，为 ', ' time of ') +
+          left[cpu] +
+          local('。', '. ')
+      else note = name + local(' 从就绪队首获得 CPU。', ' takes the CPU from the front of the queue.')
       left[cpu]--
       busy++
       used++
@@ -166,11 +217,25 @@ export function schedule(jobs, policy, quantum) {
         done[cpu] = time
         completed++
         current = null
-        note += jobs[cpu][0] + ' 在 t = ' + time + ' 完成。'
+        note =
+          note.trimEnd() +
+          local('', ' ') +
+          jobs[cpu][0] +
+          local(' 在 t = ', ' finishes at t = ') +
+          time +
+          local(' 完成。', '.')
       } else if (policy === 'rr' && used === quantum) {
         ready.push(cpu)
         current = null
-        note += '时间片用完，' + jobs[cpu][0] + ' 在同期到达的进程之后排到队尾。'
+        note =
+          note.trimEnd() +
+          local('', ' ') +
+          local('时间片用完，', 'The time slice expires. ') +
+          jobs[cpu][0] +
+          local(
+            ' 在同期到达的进程之后排到队尾。',
+            ' joins the end of the queue after simultaneous arrivals.',
+          )
       }
     }
     if (current === null) used = 0
@@ -196,7 +261,15 @@ export function paging(refs, count, policy) {
     replacements,
     rate: hits + faults ? Number(((100 * faults) / (hits + faults)).toFixed(2)) + '%' : '—',
   })
-  const frames = [{ ...snapshot(), note: '页框初始为空。访问的页不在内存中就会缺页，即使还有空页框。' }]
+  const frames = [
+    {
+      ...snapshot(),
+      note: local(
+        '页框初始为空。访问的页不在内存中就会缺页，即使还有空页框。',
+        'Frames start empty. A reference to an absent page causes a fault even if a frame is free.',
+      ),
+    },
+  ]
   for (const [t, ref] of refs.entries()) {
     let index = slots.indexOf(ref),
       victim = null,
@@ -204,18 +277,33 @@ export function paging(refs, count, policy) {
     const hit = index >= 0
     if (hit) {
       hits++
-      reason = '页 ' + ref + ' 已在页框 ' + (index + 1) + '，本次命中。'
+      reason =
+        local('页 ', 'Page ') +
+        ref +
+        local(' 已在页框 ', ' is in frame ') +
+        (index + 1) +
+        local('，本次命中。', '. Hit.')
     } else {
       faults++
       index = slots.indexOf(null)
-      if (index >= 0) reason = '还有空位，直接装入页框 ' + (index + 1) + '。'
+      if (index >= 0)
+        reason =
+          local('还有空位，直接装入页框 ', 'Free space available. Load into frame ') +
+          (index + 1) +
+          local('。', '. ')
       else {
         if (policy === 'fifo') {
           index = hand
-          reason = '最早装入，命中不会改变装入次序'
+          reason = local(
+            '最早装入，命中不会改变装入次序',
+            'was loaded first. Hits do not change this order',
+          )
         } else if (policy === 'lru') {
           index = recent.indexOf(Math.min(...recent))
-          reason = '上次访问在第 ' + (recent[index] + 1) + ' 次，距现在最久'
+          reason =
+            local('上次访问在第 ', 'was last used at reference ') +
+            (recent[index] + 1) +
+            local(' 次，距现在最久', ', the least recent')
         } else if (policy === 'opt') {
           const next = slots.map((v) => {
             const i = refs.indexOf(v, t + 1)
@@ -224,8 +312,13 @@ export function paging(refs, count, policy) {
           index = next.indexOf(Math.max(...next))
           reason =
             next[index] === Infinity
-              ? '后续不再访问（并列时选较小的页框号）'
-              : '下次在第 ' + (next[index] + 1) + ' 次才访问，距现在最远'
+              ? local(
+                  '后续不再访问（并列时选较小的页框号）',
+                  'will not be used again (ties go to the lower frame index)',
+                )
+              : local('下次在第 ', 'will next be used at reference ') +
+                (next[index] + 1) +
+                local(' 次才访问，距现在最远', ', the farthest in the future')
         } else {
           let cleared = 0
           while (bits[hand]) {
@@ -234,11 +327,23 @@ export function paging(refs, count, policy) {
             hand = (hand + 1) % count
           }
           index = hand
-          reason = (cleared ? '指针先清除 ' + cleared + ' 个访问位，' : '') + '在此遇到访问位 0'
+          reason =
+            (cleared
+              ? local('指针先清除 ', 'has a zero reference bit after clearing ') +
+                cleared +
+                local(' 个访问位，', cleared === 1 ? ' reference bit' : ' reference bits')
+              : '') + local('在此遇到访问位 0', cleared ? '' : 'has a zero reference bit')
         }
         victim = slots[index]
         replacements++
-        reason = '淘汰页 ' + victim + '，' + reason + '。装入页 ' + ref + '。'
+        reason =
+          local('淘汰页 ', 'Evict page ') +
+          victim +
+          local('，', ', which ') +
+          reason +
+          local('。装入页 ', '. Load page ') +
+          ref +
+          local('。', '. ')
       }
       slots[index] = ref
       hand = (index + 1) % count
@@ -251,13 +356,27 @@ export function paging(refs, count, policy) {
 }
 
 export const stageNames = {
-  IF: '取指',
-  ID: '译码',
-  EX: '执行',
-  MEM: '访存',
-  WB: '写回',
-  hold: '取指冻结',
-  stall: '译码停顿',
+  get IF() {
+    return local('取指', 'Fetch')
+  },
+  get ID() {
+    return local('译码', 'Decode')
+  },
+  get EX() {
+    return local('执行', 'Execute')
+  },
+  get MEM() {
+    return local('访存', 'Memory')
+  },
+  get WB() {
+    return local('写回', 'Write back')
+  },
+  get hold() {
+    return local('取指冻结', 'Fetch held')
+  },
+  get stall() {
+    return local('译码停顿', 'Decode stalled')
+  },
 }
 export function pipeline(instructions, forwarding) {
   const writers = new Map(),
@@ -298,34 +417,47 @@ export function pipeline(instructions, forwarding) {
         note =
           'I' +
           (i + 1) +
-          ' 需要 I' +
+          local(' 需要 I', ' needs I') +
           (wait.index + 1) +
-          ' 的 ' +
+          local(' 的 ', ' with value ') +
           wait.reg +
-          '。' +
+          local('。', '. ') +
           (forwarding
-            ? '加载结果在访存结束才可用，即使转发也要停顿一拍。'
-            : '未开启转发，译码阶段要等到写回周期才能读寄存器。') +
-          '本拍 EX 插入气泡。'
+            ? local(
+                '加载结果在访存结束才可用，即使转发也要停顿一拍。',
+                'Load data is ready only after MEM. Forwarding still requires a one-cycle stall.',
+              )
+            : local(
+                '未开启转发，译码阶段要等到写回周期才能读寄存器。',
+                'Without forwarding, ID must wait for WB to read the register.',
+              )) +
+          local('本拍 EX 插入气泡。', 'Insert a bubble in EX this cycle.')
         return 'stall'
       }
       return ['EX', 'MEM', 'WB'][cycle - ex]
     })
-    if (!cycle) note = '五级顺序单发射。每列一个时钟周期，白格表示该指令未占用流水级。'
+    if (!cycle)
+      note = local(
+        '五级顺序单发射。每列一个时钟周期，白格表示该指令未占用流水级。',
+        'Five stages, single issue, in order. Each column is one cycle. Blank cells are inactive.',
+      )
     else if (cycle === total)
       note =
-        '共 ' +
+        local('共 ', 'Total ') +
         total +
-        ' 拍，理想用时 ' +
+        local(' 拍，理想用时 ', ' cycles. Ideal time ') +
         (instructions.length + 4) +
-        ' 拍，数据相关引入 ' +
+        local(' 拍，数据相关引入 ', ' cycles. Data hazards add ') +
         stalls +
-        ' 拍停顿。'
+        local(' 拍停顿。', ' stall cycles.')
     else if (!note) {
       focus = stages.indexOf('EX')
       const lead = focus >= 0 ? focus : stages.findIndex(Boolean)
-      note = 'I' + (lead + 1) + ' 进入' + stageNames[stages[lead]] + '阶段。'
-      if (focus >= 0 && rows[focus].wait) note += '所需的 ' + rows[focus].wait.reg + ' 已可用。'
+      note =
+        'I' + (lead + 1) + local(' 进入', ' enters ') + stageNames[stages[lead]] + local('阶段。', '.')
+      if (focus >= 0 && rows[focus].wait)
+        note +=
+          local('所需的 ', ' needs ') + rows[focus].wait.reg + local(' 已可用。', ', now available.')
     }
     frames.push({
       cycle,
@@ -360,58 +492,71 @@ export function systemSummary(p, s, x) {
       return [
         x.actor && x.actor + ' · ' + x.op + '(S)',
         'S = ' + x.value,
-        '已执行 ' + x.executed + ' 次',
-        '等待 [' + x.waiting.join(', ') + ']',
+        local('已执行 ', 'Completed ') +
+          x.executed +
+          local(' 次', x.executed === 1 ? ' time' : ' times'),
+        local('等待 [', 'Waiting [') + x.waiting.join(', ') + ']',
         x.note,
       ]
         .filter(Boolean)
-        .join('。')
+        .join(local('。', '. '))
     case 'paging':
       return [
-        s.policy.toUpperCase() + ' · ' + s.slots + ' 个页框',
-        x.ref != null && '访问页 ' + x.ref,
-        '页框 [' + x.slots.map((v) => v ?? '空').join(', ') + ']',
-        '缺页 ' +
+        s.policy.toUpperCase() + ' · ' + s.slots + local(' 个页框', ' frames'),
+        x.ref != null && local('访问页 ', 'Page ') + x.ref,
+        local('页框 [', 'Frames [') + x.slots.map((v) => v ?? local('空', 'Empty')).join(', ') + ']',
+        local('缺页 ', 'Faults ') +
           x.faults +
-          ' 次，命中 ' +
+          local(' 次，命中 ', ', hits ') +
           x.hits +
-          ' 次，置换 ' +
+          local(' 次，置换 ', ', replacements ') +
           x.replacements +
-          ' 次，缺页率 ' +
+          local(' 次，缺页率 ', ', fault rate ') +
           x.rate,
-        s.policy === 'clock' && '访问位 [' + x.bits.join(', ') + ']，指针指向框 ' + (x.hand + 1),
+        s.policy === 'clock' &&
+          local('访问位 [', 'Reference bits [') +
+            x.bits.join(', ') +
+            local(']，指针指向框 ', '], pointer at frame ') +
+            (x.hand + 1),
         x.note,
       ]
         .filter(Boolean)
-        .join('。')
+        .join(local('。', '. '))
     case 'schedule': {
       const stats = jobStats(p.jobs, x)
       return [
         s.policy.toUpperCase() + (s.policy === 'rr' ? ' (q = ' + s.quantum + ')' : ''),
-        't = ' + x.time + '，运行 ' + x.busy + '，空闲 ' + x.idle,
+        't = ' + x.time + local('，运行 ', ', running ') + x.busy + local('，空闲 ', ', idle ') + x.idle,
         stats.averageWaiting != null &&
-          '平均等待 ' + stats.averageWaiting + '，平均周转 ' + stats.averageTurnaround,
+          local('平均等待 ', 'Avg. wait ') +
+            stats.averageWaiting +
+            local('，平均周转 ', ', mean turnaround ') +
+            stats.averageTurnaround,
         ...p.jobs.map(
           ([id], i) =>
             id +
-            ' 剩余 ' +
+            local(' 剩余 ', ' Remaining ') +
             x.left[i] +
-            '，等待 ' +
+            local('，等待 ', ', wait ') +
             stats.waiting[i] +
-            '，周转 ' +
+            local('，周转 ', ', turnaround ') +
             (stats.turnaround[i] ?? '—'),
         ),
         x.note,
       ]
         .filter(Boolean)
-        .join('。')
+        .join(local('。', '. '))
     }
     case 'pipeline':
       return [
-        s.forwarding ? '有转发' : '无转发',
-        '已完成 ' + x.completed + ' 条，停顿 ' + x.stalls + ' 拍',
-        x.stages.map((v, k) => 'I' + (k + 1) + ' ' + (stageNames[v] || '—')).join('，'),
+        s.forwarding ? local('有转发', 'Forwarding') : local('无转发', 'No forwarding'),
+        local('已完成 ', 'Done ') +
+          x.completed +
+          local(' 条，停顿 ', ' instructions, stalls ') +
+          x.stalls +
+          local(' 拍', ' cycles'),
+        x.stages.map((v, k) => 'I' + (k + 1) + ' ' + (stageNames[v] || '—')).join(local('，', ', ')),
         x.note,
-      ].join('。')
+      ].join(local('。', '. '))
   }
 }

@@ -1,3 +1,4 @@
+import { local } from './locale/language.js'
 import { geography } from './geography.js'
 import { checkSchedule } from './schedule.js'
 import { checkTable } from './table.js'
@@ -7,7 +8,8 @@ const text = (v, max = 160) => typeof v === 'string' && v.trim() && v.length <= 
 const known = (obj, fields) => Object.keys(obj).every((k) => fields.includes(k))
 
 function checkItem(item) {
-  if (!object(item) || (item.title !== undefined && !text(item.title))) throw Error('检查组件标题和类型')
+  if (!object(item) || (item.title !== undefined && !text(item.title)))
+    throw Error(local('检查组件标题和类型', 'Check component title and type'))
   if (item.kind === 'map') return geography(item).issues
   if (['gantt', 'calendar'].includes(item.kind)) return checkSchedule(item)
   if (item.kind === 'table') return checkTable(item)
@@ -19,7 +21,7 @@ function checkItem(item) {
       (item.unit !== undefined && !text(item.unit, 24)) ||
       (item.detail !== undefined && !text(item.detail, 240))
     )
-      throw Error('指标需要名称和数值')
+      throw Error(local('指标需要名称和数值', 'Provide a name and value for each metric'))
     return []
   }
   if (item.kind === 'compare') {
@@ -39,10 +41,12 @@ function checkItem(item) {
           o.points.every((p) => text(p, 320)),
       )
     )
-      throw Error('比较需要 2–6 个带名称和要点的方案')
+      throw Error(
+        local('比较需要 2–6 个带名称和要点的方案', 'Compare 2–6 named options with key points'),
+      )
     return []
   }
-  throw Error('暂不支持此组件')
+  throw Error(local('暂不支持此组件', 'Unsupported component'))
 }
 
 // A flat group only. No nested pages, programs or arbitrary UI nodes.
@@ -56,7 +60,9 @@ export function boardItems(p) {
     p.items.length > 12 ||
     (p.columns !== undefined && ![1, 2, 3, 4].includes(p.columns))
   )
-    throw Error('board 需要 1–12 个 items，columns 为 1–4')
+    throw Error(
+      local('board 需要 1–12 个 items，columns 为 1–4', 'Use 1–12 board items and 1–4 columns'),
+    )
   const entries = p.items.map((item, index) => {
     try {
       return { index, item, issues: checkItem(item) }
@@ -64,6 +70,7 @@ export function boardItems(p) {
       return { index, error: e.message }
     }
   })
-  if (!entries.some((entry) => entry.item)) throw Error('没有可显示的组件。' + entries[0].error)
+  if (!entries.some((entry) => entry.item))
+    throw Error(local('没有可显示的组件。', 'No displayable components.') + entries[0].error)
   return entries
 }

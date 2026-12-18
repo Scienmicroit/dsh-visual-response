@@ -1,6 +1,6 @@
 import { turnScenes, ordinary, sceneText, illustration } from './scenes.js'
 import { currentPreset, isLearningSession } from './adaptive.js'
-import { inlineGuidance, guidanceForPreference, detailGuidance } from './guidance.js'
+import { instructions, turnLanguage } from './guidance.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdir, writeFile, rename, unlink } from 'node:fs/promises'
@@ -158,8 +158,8 @@ export function registerVisual(ctx, tool, prefs) {
     text: ({ scope }) => {
       const { mode, detail } = setting(scope)
       if (mode !== 'off' && !active(scope)) return ''
-      const base = inlineOnly(scope) ? inlineGuidance : tool.guidance.text
-      return [guidanceForPreference(base, mode), detailGuidance(detail)].filter(Boolean).join('\n')
+      const preset = currentPreset(ctx, scope?.session?.id, scope)
+      return instructions(current(scope), preset, inlineOnly(scope), tool.guidance.text, mode, detail)
     },
   })
   ctx.systemPrompt.context?.({
@@ -171,7 +171,11 @@ export function registerVisual(ctx, tool, prefs) {
       if (!scene || !active(scope)) return ''
       const learning = isLearningSession(ctx, scope?.session?.id, scope)
       const { mode } = setting(scope)
-      return [sceneText(scene, inlineOnly(scope), learning, mode), illustration(scene, mode, learning)]
+      return [
+        sceneText(scene, inlineOnly(scope), learning, mode),
+        illustration(scene, mode, learning),
+        turnLanguage(scene, mode),
+      ]
         .filter(Boolean)
         .join('\n')
     },

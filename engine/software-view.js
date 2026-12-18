@@ -1,3 +1,4 @@
+import { narrative as local } from '../locale/language.js'
 import { drawing, box, el } from './view.js'
 import { sizeGraph } from './measure.js'
 import { softwareLayout } from './software-layout.js'
@@ -8,62 +9,76 @@ const ink = 'var(--fg)',
   bg = 'var(--bg)'
 const tint = (color, strength = 9) => 'color-mix(in srgb,' + color + ' ' + strength + '%,var(--bg))'
 const symbols = {
-  inheritance: '空心三角指向父类',
-  realization: '虚线三角指向接口',
-  dependency: '虚线箭头指向被依赖者',
-  composition: '实心菱形在整体端',
-  aggregation: '空心菱形在整体端',
+  inheritance: local('空心三角指向父类', 'Hollow triangle points to superclass'),
+  realization: local('虚线三角指向接口', 'Dashed line to interface'),
+  dependency: local('虚线箭头指向被依赖者', 'Dashed arrow points to dependency'),
+  composition: local('实心菱形在整体端', 'Filled diamond at whole'),
+  aggregation: local('空心菱形在整体端', 'Hollow diamond at whole'),
 }
 
 // SVG text follows paint order. Keep endpoints together in a follow-up so
 // the model can distinguish, for example, owner and part or source and sink.
 function describe(p) {
   const links = {
-    association: '关联',
-    composition: '组合',
-    aggregation: '聚合',
-    inheritance: '继承',
-    realization: '实现',
-    dependency: '依赖',
-    include: '包含',
-    extend: '扩展',
+    association: local('关联', 'Association'),
+    composition: local('组合', 'Composition'),
+    aggregation: local('聚合', 'Aggregation'),
+    inheritance: local('继承', 'Inheritance'),
+    realization: local('实现', 'Realization'),
+    dependency: local('依赖', 'Dependency'),
+    include: local('包含', 'Include'),
+    extend: local('扩展', 'Extend'),
   }
   const details = (p.relations || p.flows || []).map(([a, b, k, v, f, t]) => {
-    if (p.kind === 'dfd') return a + ' → ' + b + '（' + k + '）'
+    if (p.kind === 'dfd') return a + ' → ' + b + local('（', ' (') + k + local('）', ')')
     if (p.kind === 'er')
       return (
         a +
-        '（' +
+        local('（', ' (') +
         v +
-        '）— ' +
+        local('）— ', ')— ') +
         k +
-        (t?.length ? '〔' + t.join('、') + '〕' : '') +
+        (t?.length ? '〔' + t.join(local('、', ', ')) + '〕' : '') +
         ' — ' +
         b +
-        '（' +
+        local('（', ' (') +
         f +
-        '）'
+        local('）', ')')
       )
-    const ends = [a + (f ? '（' + f + '）' : ''), b + (t ? '（' + t + '）' : '')]
-    return ends.join(' — ' + (links[k] || '关联') + (v ? '〔' + v + '〕' : '') + ' → ')
+    const ends = [
+      a + (f ? local('（', ' (') + f + local('）', ')') : ''),
+      b + (t ? local('（', ' (') + t + local('）', ')') : ''),
+    ]
+    return ends.join(
+      ' — ' + (links[k] || local('关联', 'Association')) + (v ? '〔' + v + '〕' : '') + ' → ',
+    )
   })
   if (p.kind === 'er')
     return (
-      'E-R 图。' +
-      [...details, ...p.entities.map((e) => e.name + '〔' + (e.fields || []).join('、') + '〕')].join(
-        '。',
-      )
+      local('E-R 图。', 'ER diagram. ') +
+      [
+        ...details,
+        ...p.entities.map((e) => e.name + '〔' + (e.fields || []).join(local('、', ', ')) + '〕'),
+      ].join(local('。', '. '))
     )
-  if (p.kind === 'dfd') return '数据流图。' + details.join('。')
-  if (p.kind === 'usecase') return '用例图。系统边界为' + p.system + '。' + details.join('。')
+  if (p.kind === 'dfd')
+    return local('数据流图。', 'Data flow diagram. ') + details.join(local('。', '. '))
+  if (p.kind === 'usecase')
+    return (
+      local('用例图。系统边界为', 'Use case diagram. System boundary ') +
+      p.system +
+      local('。', '. ') +
+      details.join(local('。', '. '))
+    )
   return (
-    'UML 类图。' +
+    local('UML 类图。', 'UML class diagram. ') +
     [
       ...details,
       ...p.classes.map(
-        (c) => c.name + '〔' + [...(c.fields || []), ...(c.methods || [])].join('、') + '〕',
+        (c) =>
+          c.name + '〔' + [...(c.fields || []), ...(c.methods || [])].join(local('、', ', ')) + '〕',
       ),
-    ].join('。')
+    ].join(local('。', '. '))
   )
 }
 
@@ -286,22 +301,26 @@ export function softwareView(ctx) {
   if (p.kind === 'uml') notes = [...new Set(paths.map((e) => symbols[e.type]).filter(Boolean))]
   if (p.kind === 'er' && p.notation === 'chen')
     notes = [
-      '矩形表示实体',
-      '菱形表示联系',
-      '椭圆表示属性',
-      ...(nodes.some((n) => n.primary) ? ['下划线标出键属性'] : []),
+      local('矩形表示实体', 'Rectangles are entities'),
+      local('菱形表示联系', 'Diamonds are relationships'),
+      local('椭圆表示属性', 'Ovals are attributes'),
+      ...(nodes.some((n) => n.primary) ? [local('下划线标出键属性', 'Underlined keys')] : []),
     ]
   if (p.kind === 'er' && p.notation !== 'chen')
     notes = [
-      ...(nodes.some((n) => n.rows.some((r) => r.key?.includes('PK'))) ? ['PK 主键'] : []),
-      ...(nodes.some((n) => n.rows.some((r) => r.key?.includes('FK'))) ? ['FK 外键'] : []),
+      ...(nodes.some((n) => n.rows.some((r) => r.key?.includes('PK')))
+        ? [local('PK 主键', 'PK Primary key')]
+        : []),
+      ...(nodes.some((n) => n.rows.some((r) => r.key?.includes('FK')))
+        ? [local('FK 外键', 'FK Foreign key')]
+        : []),
     ]
   if (p.kind === 'dfd')
     notes = [
-      ...(p.external?.length ? ['矩形表示外部实体'] : []),
-      '圆形表示加工',
-      ...(p.stores?.length ? ['平行线表示数据存储'] : []),
-      '箭头表示数据流',
+      ...(p.external?.length ? [local('矩形表示外部实体', 'Rectangles are external entities')] : []),
+      local('圆形表示加工', 'Circles are processes'),
+      ...(p.stores?.length ? [local('平行线表示数据存储', 'Parallel lines indicate data stores')] : []),
+      local('箭头表示数据流', 'Arrows indicate data flow'),
     ]
   if (notes.length) view.append(box('se-guide', ...notes.map((n) => el('span', '', n))))
   return view

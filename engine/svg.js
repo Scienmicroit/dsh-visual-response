@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import { sanitize } from './sanitize.js'
 import { svgViewBox } from '../spec.js'
 import { svg as element } from './view.js'
@@ -39,7 +40,8 @@ function annotate(svg) {
     if (t.childElementCount) continue
     const lines = t.textContent.trim().split(/\r\n?|\n/)
     if (lines.length < 2) continue
-    if ((count += lines.length) > 2500) throw Error('请减少多行标注。')
+    if ((count += lines.length) > 2500)
+      throw Error(local('请减少多行标注。', 'Use fewer multiline labels.'))
     const mode = t.closest('[writing-mode]')?.getAttribute('writing-mode')?.trim()
     const vertical = mode === 'vertical-rl' || mode === 'vertical-lr'
     const axis = vertical ? 'y' : 'x'
@@ -93,7 +95,7 @@ export async function render({ root, spec, draft, colorFor }) {
     !(svg instanceof SVGSVGElement) ||
     !svg.querySelector('path,rect,circle,ellipse,line,polyline,polygon,text')
   ) {
-    throw Error('请提供一幅包含图形或文字的 SVG。')
+    throw Error(local('请提供一幅包含图形或文字的 SVG。', 'Provide an SVG with visible shapes or text.'))
   }
   const bounds = svgViewBox(spec.content)
   svg.setAttribute('viewBox', bounds.join(' '))

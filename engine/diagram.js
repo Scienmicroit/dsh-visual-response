@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import { waitForText } from './measure.js'
 import { quoteLabels } from '../ui/mermaid.js'
 export { png } from './snapshot.js'
@@ -268,7 +269,7 @@ export async function render(ctx) {
     return window.mermaid.render('visualDiagram', quoted)
   })
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
-  if (doc.querySelector('parsererror')) throw Error('图形解析失败')
+  if (doc.querySelector('parsererror')) throw Error(local('图形解析失败', 'Could not parse diagram'))
   for (const el of doc.querySelectorAll('script,iframe,object,embed,image,a,animate,set')) el.remove()
   for (const el of doc.querySelectorAll('*'))
     for (const attr of el.getAttributeNames()) if (/^on|href$/i.test(attr)) el.removeAttribute(attr)

@@ -1,6 +1,30 @@
+import { local } from '../locale/language.js'
+import { t } from './locale.js'
 import { useState, useEffect, useRef } from 'react'
 import { progressKey } from './progress.js'
 
+const feedback = {
+  启发提示: 'Hints',
+  入门引导: 'Getting started',
+  原题换解: 'A different approach',
+  核对思路: 'Review the reasoning',
+  概念详解: 'In-depth explanation',
+  原题分步: 'Step by step',
+  对比辨析: 'Compare concepts',
+  完整解题: 'Full solution',
+  原题拆解: 'Break down the problem',
+  精简结论: 'Brief conclusion',
+  辨析错因: 'Review mistakes',
+  换例拆解: 'Try another example',
+  巩固关键条件: 'Review key conditions',
+  深入拓展: 'Go deeper',
+  换例演示: 'Another example',
+  解释这一步: 'Explain this step',
+  已改对: 'Corrected',
+  答对: 'Correct',
+  待巩固: 'Needs practice',
+}
+const describe = (message) => local(message, feedback[message] ?? message)
 const endpoint = '/api/dsh-visual-response/learning'
 let pending = Promise.resolve()
 // Preserve click order even when a second selection immediately corrects the first.
@@ -72,14 +96,14 @@ export function useLearning(session, mode, active) {
   const enabled = current?.enabled
   const info =
     mode === 'off'
-      ? '可视化已关闭，讲解调整已暂停。'
+      ? t('paused')
       : !enabled
-        ? '本会话不再根据追问和作答调整讲解。'
+        ? t('disabled')
         : [
-            current?.last && '最近作答 · ' + current.last,
-            current?.strategy && '上次建议 · ' + current.strategy,
+            current?.last && t('recent') + describe(current.last),
+            current?.strategy && t('suggested') + describe(current.strategy),
           ]
             .filter(Boolean)
-            .join('　') || (cleared ? '已清除本次讲解记录。' : '根据追问和作答调整下一次讲解。')
+            .join('　') || (cleared ? t('cleared') : t('adaptTip'))
   return { enabled, info, busy, error, sync }
 }

@@ -1,6 +1,7 @@
+import { local } from '../locale/language.js'
 import { drawing, el, box } from './view.js'
 import { transform, vectors } from './calculus.js'
-import { sketchWarning } from '../math.js'
+import { localizedSketchWarning } from '../math.js'
 
 const teal = 'var(--accent)',
   blue = 'var(--blue)',
@@ -56,8 +57,8 @@ export function inclineModel({ mass, angle, g }) {
 export function spatial(p, s) {
   const circle = p.kind === 'chord'
   const title = circle
-    ? '圆心角 ' + s.angle + '° · 半径 ' + s.radius
-    : '斜面倾角 ' + s.angle + '° · 质量 ' + s.mass + ' kg'
+    ? local('圆心角 ', 'Central angle ') + s.angle + local('° · 半径 ', '° · Radius ') + s.radius
+    : local('斜面倾角 ', 'Incline ') + s.angle + local('° · 质量 ', '° · Mass ') + s.mass + ' kg'
   const plot = diagram(title)
   const { add, line, arrow, label } = plot
   if (circle) {
@@ -73,24 +74,34 @@ export function spatial(p, s) {
     add('path', { d: 'M' + b + 'A108 108 0 0 1 ' + c, stroke: teal, 'stroke-width': 3, fill: 'none' })
     add('circle', { cx: 260, cy: 126, r: 4, fill: muted })
     label(243, 132, 'O')
-    if (s.angle === 180) label(424, 132, '弦 = 直径', blue)
+    if (s.angle === 180) label(424, 132, local('弦 = 直径', 'Chord = diameter'), blue)
     return {
       title,
       plot,
       legends: [
-        ['弦', blue],
-        [s.angle === 180 ? '半圆弧' : '劣弧', teal],
-        ['弦心距', amber],
+        [local('弦', 'Chord'), blue],
+        [s.angle === 180 ? local('半圆弧', 'Semicircle') : local('劣弧', 'Minor arc'), teal],
+        [local('弦心距', 'Center distance'), amber],
       ],
       stats: [
-        ['弦长', fmt(chord)],
-        ['弧长', fmt(arc)],
-        ['弦心距', fmt(distance)],
+        [local('弦长', 'Chord length'), fmt(chord)],
+        [local('弧长', 'Arc length'), fmt(arc)],
+        [local('弦心距', 'Center distance'), fmt(distance)],
       ],
       note:
         s.angle === 180
-          ? '弦经过圆心，成为直径。弦心距为 0，弓高等于半径 ' + s.radius + '。'
-          : '弓高为 ' + fmt(rise) + '，即半径减弦心距。半弦长为 r sin(θ/2)，弧长为 rθ（θ 用弧度）。',
+          ? local(
+              '弦经过圆心，成为直径。弦心距为 0，弓高等于半径 ',
+              'The chord is a diameter. Its distance to the center is zero and the sagitta equals the radius ',
+            ) +
+            s.radius +
+            local('。', '. ')
+          : local('弓高为 ', 'Sagitta ') +
+            fmt(rise) +
+            local(
+              '，即半径减弦心距。半弦长为 r sin(θ/2)，弧长为 rθ（θ 用弧度）。',
+              ' = radius minus center distance. Half-chord = r sin(θ/2). Arc length = rθ in radians.',
+            ),
     }
   }
   const { weight, parallel, normal } = inclineModel(s)
@@ -108,7 +119,12 @@ export function spatial(p, s) {
   arrow(a, other, blue)
   add('circle', { cx: a[0], cy: a[1], r: 5, fill: muted })
   if (s.angle === 0 || s.angle === 90)
-    label(360, 140, s.angle ? '沿面 = mg' : '垂直 = mg', s.angle ? teal : blue)
+    label(
+      360,
+      140,
+      s.angle ? local('沿面 = mg', 'Parallel = mg') : local('垂直 = mg', 'Normal = mg'),
+      s.angle ? teal : blue,
+    )
   else {
     line([a[0] - 124, a[1]], a, muted, true)
     const end = along(-42)
@@ -119,9 +135,9 @@ export function spatial(p, s) {
     title,
     plot,
     legends: [
-      ['重力', amber],
-      ['沿斜面向下', teal],
-      ['垂直压向斜面', blue],
+      [local('重力', 'Weight'), amber],
+      [local('沿斜面向下', 'Down slope'), teal],
+      [local('垂直压向斜面', 'Into slope'), blue],
     ],
     stats: [
       ['mg', fmt(weight) + ' N'],
@@ -130,10 +146,21 @@ export function spatial(p, s) {
     ],
     note:
       s.angle === 90
-        ? '斜面竖直，重力全部沿斜面向下，垂直于斜面的分量为 0。'
+        ? local(
+            '斜面竖直，重力全部沿斜面向下，垂直于斜面的分量为 0。',
+            'On a vertical plane all the weight acts along the plane. The normal component is zero.',
+          )
         : s.angle === 0
-          ? '斜面水平，重力全部垂直压向斜面，沿斜面的分量为 0。'
-          : '取 g = ' + s.g + ' m/s²。两分量的矢量和等于重力，计算合力时只能计入一次。',
+          ? local(
+              '斜面水平，重力全部垂直压向斜面，沿斜面的分量为 0。',
+              'On a horizontal plane the normal component equals the weight. The parallel component is zero.',
+            )
+          : local('取 g = ', 'Using g = ') +
+            s.g +
+            local(
+              ' m/s²。两分量的矢量和等于重力，计算合力时只能计入一次。',
+              ' m/s². The components add up to the weight. Count it only once.',
+            ),
   }
 }
 
@@ -142,19 +169,22 @@ export function spatial(p, s) {
 export function closeup(p, s) {
   if (p.kind === 'chord') {
     const { rise } = circleModel(s)
-    return (108 * rise) / s.radius < 10 ? '放大弓高' : null
+    return (108 * rise) / s.radius < 10 ? local('放大弓高', 'Zoom sagitta') : null
   }
   if (p.kind === 'incline') {
     const { parallel, normal, weight } = inclineModel(s)
     const length = (174 * Math.min(parallel, normal)) / weight
-    return length > 0 && length < 24 ? '放大小分量' : null
+    return length > 0 && length < 24 ? local('放大小分量', 'Zoom component') : null
   }
-  return '辅助草图'
+  return local('辅助草图', 'Sketch')
 }
 
 function bow(s) {
   const { rise, arc, chord } = circleModel(s)
-  const { image, add, line, label } = diagram('弦到弧顶的距离，沿法向夸大', 198)
+  const { image, add, line, label } = diagram(
+    local('弦到弧顶的距离，沿法向夸大', 'Exaggerated distance from chord to arc'),
+    198,
+  )
   // Shift the short arc to a horizontal chord. Normalize its height and
   // width independently; stable subtraction matters for very small angles.
   const data = Array.from({ length: 65 }, (_, i) => {
@@ -168,12 +198,17 @@ function bow(s) {
   line([260, 34], [260, 127], amber, true)
   line([260, 115], [272, 115], amber)
   line([272, 115], [272, 127], amber)
-  label(260, 23, '弧顶', teal)
-  label(260, 153, '弦的中点', blue)
-  label(260, 184, '弓高 h = ' + fmt(rise), amber)
+  label(260, 23, local('弧顶', 'Arc apex'), teal)
+  label(260, 153, local('弦的中点', 'Chord midpoint'), blue)
+  label(260, 184, local('弓高 h = ', 'Sagitta h = ') + fmt(rise), amber)
   return [
     image,
-    '将弦转到水平，放大弦与弧的间隙。弓高 h = r − 弦心距，弧长比弦长多 ' + fmt(arc - chord) + '。',
+    local(
+      '将弦转到水平，放大弦与弧的间隙。弓高 h = r − 弦心距，弧长比弦长多 ',
+      'The chord is horizontal and the gap is enlarged. Sagitta = radius minus center distance. Arc length exceeds chord length by ',
+    ) +
+      fmt(arc - chord) +
+      local('。', '. '),
   ]
 }
 function component(s) {
@@ -182,8 +217,11 @@ function component(s) {
   const ratio = Math.min(parallel, normal) / weight
   const scale = Math.floor(0.8 / ratio)
   const color = along ? teal : blue
-  const name = along ? '沿斜面向下' : '垂直压向斜面'
-  const { image, line, label, arrow, add } = diagram('小分量的方向与它随倾角的变化', 172)
+  const name = along ? local('沿斜面向下', 'Down slope') : local('垂直压向斜面', 'Into slope')
+  const { image, line, label, arrow, add } = diagram(
+    local('小分量的方向与它随倾角的变化', 'Direction of the smaller component as the angle changes'),
+    172,
+  )
   const dx = cos(s.angle),
     dy = -sin(s.angle)
   const a = [120 + (along ? 57 : -57), 76]
@@ -193,7 +231,7 @@ function component(s) {
   arrow(a, along ? at(-k) : [a[0] - dy * k, a[1] + dx * k], color)
   add('circle', { cx: a[0], cy: a[1], r: 4, fill: muted })
   label(120, 23, name, color)
-  label(120, 149, '箭头放大 ' + scale + ' 倍')
+  label(120, 149, local('箭头放大 ', 'Arrow enlarged ') + scale + local(' 倍', '×'))
   const lo = along ? 0 : 80
   const pt = (i) => [275 + i * 20, 120 - (83 * (along ? sin(lo + i) : cos(lo + i))) / sin(10)]
   const [x, y] = pt(s.angle - lo)
@@ -207,22 +245,33 @@ function component(s) {
   })
   line([x, y], [x, 120], color, true)
   add('circle', { cx: x, cy: y, r: 5, fill: color })
-  label(375, 23, '分量占重力的 ' + fmt(ratio * 100) + '%', color)
+  label(375, 23, local('分量占重力的 ', 'Share of weight ') + fmt(ratio * 100) + '%', color)
   label(275, 149, lo + '°')
   label(475, 149, lo + 10 + '°')
   return [
     image,
-    '当前分量为 ' +
+    local('当前分量为 ', 'Component ') +
       fmt(weight * ratio) +
-      ' N。' +
-      (along ? '斜面越接近水平，沿面分量越接近零。' : '斜面越接近竖直，垂直分量越接近零。'),
+      local(' N。', ' N.') +
+      (along
+        ? local(
+            '斜面越接近水平，沿面分量越接近零。',
+            'The parallel component tends to zero as the plane approaches horizontal.',
+          )
+        : local(
+            '斜面越接近竖直，垂直分量越接近零。',
+            'The normal component tends to zero as the plane approaches vertical.',
+          )),
   ]
 }
 function directions(p, s) {
   const matrix = p.kind === 'transform'
   const a = matrix ? [s.vx, s.vy] : [s.ux, s.uy],
     b = matrix ? transform(s).result : [s.vx, s.vy]
-  const { image, add, arrow, line, label } = diagram('分开对比两个向量的方向', 202)
+  const { image, add, arrow, line, label } = diagram(
+    local('分开对比两个向量的方向', 'Compare vector directions'),
+    202,
+  )
   for (const [i, value] of [a, b].entries()) {
     const x = i ? 380 : 140,
       y = 84
@@ -231,16 +280,35 @@ function directions(p, s) {
     add('circle', { cx: x, cy: y, r: 66, stroke: 'var(--rule)', fill: 'none', 'stroke-width': 1.5 })
     line([x - 72, y], [x + 72, y], muted, true)
     line([x, y - 72], [x, y + 72], muted, true)
-    const name = matrix ? (i ? '变换结果' : '原向量') : i ? 'v' : 'u'
+    const name = matrix
+      ? i
+        ? local('变换结果', 'Transformed')
+        : local('原向量', 'Original')
+      : i
+        ? 'v'
+        : 'u'
     if (norm > 0) arrow([x, y], [x + (66 * value[0]) / norm, y - (66 * value[1]) / norm], color)
-    label(x, 186, name + (norm ? ' · 长度 ' + fmt(norm) : ' · 零向量'), color)
+    label(
+      x,
+      186,
+      name + (norm ? local(' · 长度 ', ' · Length ') + fmt(norm) : local(' · 零向量', ' · Zero vector')),
+      color,
+    )
   }
   const { angle } = vectors({ ux: a[0], uy: a[1], vx: b[0], vy: b[1] })
   return [
     image,
     Number.isFinite(angle)
-      ? '仅比较方向。非零向量按单位长度显示，夹角 ' + fmt(angle) + '°。'
-      : '零向量没有方向，夹角未定义。',
+      ? local(
+          '仅比较方向。非零向量按单位长度显示，夹角 ',
+          'Direction only. Nonzero vectors have unit length here. Angle ',
+        ) +
+        fmt(angle) +
+        local('°。', '°.')
+      : local(
+          '零向量没有方向，夹角未定义。',
+          'A zero vector has no direction, so the angle is undefined.',
+        ),
   ]
 }
 export function spatialSketch(p, s) {
@@ -250,10 +318,10 @@ export function spatialSketch(p, s) {
     'math-details',
     box(
       'detail-pane detail-sketch',
-      box('detail-heading', el('strong', '', '辅助草图 · 非等比例')),
+      box('detail-heading', el('strong', '', local('辅助草图 · 非等比例', 'Sketch · Not to scale'))),
       image,
       box('detail-caption', note),
-      el('aside', 'detail-warning', sketchWarning),
+      el('aside', 'detail-warning', localizedSketchWarning()),
     ),
   )
 }

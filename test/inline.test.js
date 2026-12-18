@@ -1,3 +1,5 @@
+import { sorts } from '../lessons.js'
+import { validate } from '../spec.js'
 import { createTool } from '../index.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -253,4 +255,90 @@ test('nested plot settings receive exactly the same validation as top-level opti
     inlineSpec({ ...chart, content: series, static: true }),
   )
   assert.throws(() => inlineSpec({ ...chart, content: { ...series, controls } }))
+})
+
+test('sorting input may sit beside the lesson kind without bypassing bounds or resolving conflicting arrays', () => {
+  for (const kind of sorts) {
+    const numbers = [7, 3, 5, 2]
+    const content = Object.freeze({ kind, numbers })
+    const input = { type: 'lesson', language: 'en', title: 'Trace sort', content }
+    const normalized = parseInline(JSON.stringify(input))
+    assert.deepEqual(normalized.numbers, numbers)
+    assert.deepEqual(JSON.parse(normalized.content), { kind })
+    assert.equal(normalized.language, 'en')
+    assert.deepEqual(inlineSpec({ ...input, numbers }), normalized)
+    assert.deepEqual(validate({ ...input, content: JSON.stringify(content) }), normalized)
+    assert.deepEqual(input.content.numbers, numbers)
+    assert.throws(() => inlineSpec({ ...input, numbers: [3, 7, 5, 2] }), /Conflicting/)
+    for (const bad of [[], Array(51).fill(1), [1, '2'], false])
+      assert.throws(() => inlineSpec({ ...input, content: { kind, numbers: bad } }))
+    assert.throws(() =>
+      inlineSpec({ ...input, static: true, content: { kind, numbers: Array(13).fill(1) } }),
+    )
+    assert.throws(() => inlineSpec({ ...input, content: { kind, numbers, unexpected: true } }))
+  }
+  for (const kind of ['radix', 'stack', 'trace'])
+    assert.throws(() =>
+      inlineSpec({ type: 'lesson', title: 'Invalid', content: { kind, numbers: [1.5] } }),
+    )
+})
+
+test('mixed function plots keep the parabola and tangent, with mathematical caret precedence', async () => {
+  const input = {
+    title: 'At (2, 4): parabola and its tangent',
+    type: 'function',
+    static: true,
+    language: 'en',
+    content: {
+      curves: [
+        { name: 'Parabola y = x^2', expr: 'x^2' },
+        { name: 'Tangent y = 4*x - 4', expr: '4*x - 4' },
+      ],
+      x: [-0.5, 4],
+      y: [-2, 12],
+    },
+  }
+  const saved = parseInline(JSON.stringify(input))
+  assert.equal(saved.description, undefined)
+  assert.deepEqual(
+    JSON.parse(saved.content).curves.map((c) => c.expr),
+    ['Math.pow(x,2)', '4*x - 4'],
+  )
+  const graph = (content) =>
+    inlineSpec({
+      title: 'Surface',
+      type: 'surface',
+      content,
+      controls: [{ key: 'a_1', min: 0, max: 10, value: 1, step: 1, label: 'a' }],
+    }).content
+  for (const [source, expected] of [
+    ['-x^2', -4],
+    ['(-x)^2', 4],
+    ['x^-2', 0.25],
+    ['2^3^2', 512],
+    ['(x+y)^2', 25],
+    ['sqrt(x^2)+cos(pi)^2', 3],
+    ['a_1*x^2+2', 18],
+    ['x^2/2', 2],
+  ]) {
+    const expr = graph(source)
+    assert(!expr.includes('^'))
+    const result = await evaluate('const x=2,y=3,a_1=4;JSON.stringify(' + expr + ')')
+    assert.equal(Number(result), expected, source)
+  }
+  for (const bad of [
+    'x^',
+    'x^^2',
+    'x^z',
+    '2x^2',
+    'x^Math.random()',
+    'x^Math.constructor',
+    'x^2;0',
+    'x^2//bad',
+    'x^2/*x*/',
+    'x^2++',
+    'x^2+bad()',
+    'x^' + '2^'.repeat(200) + '2',
+  ])
+    assert.throws(() => graph(bad))
 })

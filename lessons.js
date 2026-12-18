@@ -10,6 +10,16 @@ export const sortNames = {
   heap: '堆排序',
   radix: '基数排序',
 }
+export const englishSortNames = {
+  insertion: 'Insertion sort',
+  bubble: 'Bubble sort',
+  selection: 'Selection sort',
+  shell: 'Shell sort',
+  quick: 'Quicksort',
+  merge: 'Merge sort',
+  heap: 'Heapsort',
+  radix: 'Radix sort',
+}
 export const sorts = Object.keys(sortNames)
 export const linear = ['stack', 'queue', 'linked']
 export const treeOrders = ['preorder', 'inorder', 'postorder', 'level']

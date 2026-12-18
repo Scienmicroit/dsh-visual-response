@@ -1,3 +1,4 @@
+import { local } from './locale/language.js'
 import { checkActions, intents } from './actions.js'
 import { boardItems } from './board.js'
 import { checkDrawing } from './drawing.js'
@@ -48,10 +49,15 @@ function functionDetail(spec, plot) {
     for (const key of keys) {
       if (plot.detail !== undefined) {
         const detail = plot.detail
-        check(detail && typeof detail === 'object' && !Array.isArray(detail), '无效的 content.detail')
+        check(
+          detail && typeof detail === 'object' && !Array.isArray(detail),
+          local('无效的 content.detail', 'Invalid content.detail'),
+        )
         check(
           !Object.hasOwn(detail, key) || JSON.stringify(detail[key]) === JSON.stringify(plot[key]),
-          'content 和 detail 中的 ' + key + ' 设置冲突',
+          local('content 和 detail 中的 ', 'Conflicting settings for ') +
+            key +
+            local(' 设置冲突', ' in content and detail'),
         )
         detail[key] = plot[key]
       }
@@ -61,7 +67,10 @@ function functionDetail(spec, plot) {
   checkDetail(plot.detail, plot.x || [-10, 10], plot.curves.length)
   if (!keys.length) return spec
   const content = JSON.stringify(plot)
-  check(string(content, 64000), '函数图内容超过 64000 字符')
+  check(
+    string(content, 64000),
+    local('函数图内容超过 64000 字符', 'Function content exceeds 64,000 characters'),
+  )
   return { ...spec, content }
 }
 
@@ -74,11 +83,17 @@ function checkDetail(detail, domain, count = 1) {
       Object.keys(detail).every((k) =>
         ['mode', 'x', 'focus', 'bounds', 'only', 'samples', 'envelope', 'difference'].includes(k),
       ),
-    '局部图用 content.detail，mode 选 zoom、sketch 或 both',
+    local(
+      '局部图用 content.detail，mode 选 zoom、sketch 或 both',
+      'Use content.detail with mode zoom, sketch or both',
+    ),
   )
   for (const key of ['samples', 'envelope'])
     if (detail[key] !== undefined)
-      check(typeof detail[key] === 'boolean', 'detail.' + key + ' 应为布尔值')
+      check(
+        typeof detail[key] === 'boolean',
+        'detail.' + key + local(' 应为布尔值', ' must be a boolean'),
+      )
   const pair = detail.difference
   if (pair !== undefined)
     check(
@@ -90,14 +105,20 @@ function checkDetail(detail, domain, count = 1) {
               pair.length === 2 &&
               pair[0] !== pair[1] &&
               pair.every((i) => Number.isInteger(i) && i >= 0 && i < count)))),
-      '差值曲线需在 zoom 或 both 中指定两条不同曲线的下标，从 0 开始',
+      local(
+        '差值曲线需在 zoom 或 both 中指定两条不同曲线的下标，从 0 开始',
+        'For differences, select two distinct zero-based curve indices in zoom or both mode',
+      ),
     )
   if (detail.only !== undefined)
-    check(typeof detail.only === 'boolean', '独立局部图 detail.only 应为 true 或 false')
+    check(
+      typeof detail.only === 'boolean',
+      local('独立局部图 detail.only 应为 true 或 false', 'Set detail.only to true or false'),
+    )
   if (detail.focus !== undefined)
     check(
       detail.mode !== 'zoom' && ['trend', 'oscillation'].includes(detail.focus),
-      '草图的 focus 选 trend 或 oscillation',
+      local('草图的 focus 选 trend 或 oscillation', 'Sketch focus must be trend or oscillation'),
     )
   if (detail.bounds !== undefined) {
     const b = detail.bounds
@@ -107,7 +128,10 @@ function checkDetail(detail, domain, count = 1) {
         b.length === 2 &&
         b.every(number) &&
         b[0] < b[1],
-      '振荡草图的参考范围 bounds 需为递增的有限区间',
+      local(
+        '振荡草图的参考范围 bounds 需为递增的有限区间',
+        'Use increasing finite bounds for the oscillation sketch',
+      ),
     )
   }
   if (detail.x !== undefined) {
@@ -118,7 +142,10 @@ function checkDetail(detail, domain, count = 1) {
         x.every(number) &&
         x[0] < x[1] &&
         (!domain || (x[0] >= domain[0] && x[1] <= domain[1])),
-      'detail.x 需为递增的有限区间，函数图请选主图 x 范围内的区间',
+      local(
+        'detail.x 需为递增的有限区间，函数图请选主图 x 范围内的区间',
+        'Use an increasing finite detail.x interval inside the main domain',
+      ),
     )
   }
 }
@@ -129,6 +156,11 @@ export const parameters = {
   additionalProperties: false,
   properties: {
     title: { type: 'string', description: 'Concise title in the language of the user.' },
+    language: {
+      type: 'string',
+      enum: ['zh', 'en'],
+      description: 'Language of generated chart explanations. Keep author text unchanged.',
+    },
     type: { type: 'string', enum: kinds },
     actions: {
       type: 'array',
@@ -243,6 +275,7 @@ export function validate(v) {
     kinds.includes(v.type) && string(v.title) && string(v.content, 64000),
     'Require type, title and nonempty content (max 64000 chars)',
   )
+  check(v.language === undefined || v.language === 'zh' || v.language === 'en', 'Invalid chart language')
   if (v.actions !== undefined) checkActions(v.actions)
   if (v.palette !== undefined)
     check(
@@ -290,6 +323,22 @@ export function validate(v) {
     'Invalid frame count',
   )
   check(v.fps === undefined || (v.frames && number(v.fps) && v.fps >= 1 && v.fps <= 30), 'Invalid fps')
+  // Some models put the input beside the lesson kind. Move only this field
+  // for known sorts, before applying all size, numeric and lesson checks.
+  let lesson = v.type === 'lesson' ? JSON.parse(v.content) : undefined
+  if (sorts.includes(lesson?.kind) && Object.hasOwn(lesson, 'numbers')) {
+    const { numbers, ...rest } = lesson
+    check(
+      v.numbers === undefined ||
+        (Array.isArray(v.numbers) &&
+          Array.isArray(numbers) &&
+          v.numbers.length === numbers.length &&
+          numbers.every((value, i) => value === v.numbers[i])),
+      'Conflicting sort inputs',
+    )
+    v = { ...v, numbers, content: JSON.stringify(rest) }
+    lesson = rest
+  }
   if (v.numbers !== undefined)
     check(
       ['interactive', 'lesson'].includes(v.type) &&
@@ -302,7 +351,7 @@ export function validate(v) {
   if (v.type === 'board') boardItems(JSON.parse(v.content))
   if (v.type === 'drawing') checkDrawing(JSON.parse(v.content))
   if (v.type === 'lesson') {
-    const p = JSON.parse(v.content)
+    const p = lesson
     lessonSpec(v, p)
     if (v.numbers || (v.static && p.kind === 'trace')) {
       const title = sortTitle(v, p)
@@ -310,8 +359,7 @@ export function validate(v) {
     }
   }
   if (v.cues !== undefined) {
-    const playable =
-      v.frames || (!v.static && v.type === 'lesson' && timed.includes(JSON.parse(v.content).kind))
+    const playable = v.frames || (!v.static && v.type === 'lesson' && timed.includes(lesson.kind))
     check(
       playable &&
         Array.isArray(v.cues) &&
@@ -471,20 +519,29 @@ function lessonSpec(spec, p = JSON.parse(spec.content)) {
       checkDetail(p.detail)
       check(
         p.detail.mode === 'sketch' && fields(p.detail, ['mode', 'only']),
-        '方向和分解示意请用 detail.mode = sketch，可加 only',
+        local(
+          '方向和分解示意请用 detail.mode = sketch，可加 only',
+          'Use detail.mode = sketch for directions and components. You may add only.',
+        ),
       )
     }
     if (p.kind === 'chord') {
       only('radius', 'angle', 'detail')
       check(
         range(p.angle, 1, 180, 1) && range(p.radius, 0.1, 100, 10),
-        '圆心角为 1 到 180 的整数度数，半径 0.1 到 100，保留一位小数',
+        local(
+          '圆心角为 1 到 180 的整数度数，半径 0.1 到 100，保留一位小数',
+          'Choose an integer angle from 1 to 180 degrees and a radius from 0.1 to 100 with one decimal place',
+        ),
       )
     } else if (p.kind === 'incline') {
       only('angle', 'mass', 'g', 'detail')
       check(
         range(p.angle, 0, 90, 1) && range(p.mass, 0.1, 100, 10) && range(p.g, 0.01, 30, 100),
-        '倾角为 0 到 90 的整数度数，质量 0.1 到 100 kg，g 在 0.01 到 30 之间',
+        local(
+          '倾角为 0 到 90 的整数度数，质量 0.1 到 100 kg，g 在 0.01 到 30 之间',
+          'Choose an integer angle from 0 to 90 degrees, mass from 0.1 to 100 kg and g from 0.01 to 30',
+        ),
       )
     } else if (p.kind === 'vector' || p.kind === 'transform') {
       only(p.kind === 'vector' ? 'u' : 'matrix', 'v', 'detail', ...(p.kind === 'transform' ? ['t'] : []))
@@ -584,14 +641,17 @@ function lessonSpec(spec, p = JSON.parse(spec.content)) {
     )
   } else if (p.kind === 'quizSet') {
     only('questions')
-    check(list(p.questions, 12) && p.questions.length >= 2, '联合测验需要 2–12 题')
+    check(
+      list(p.questions, 12) && p.questions.length >= 2,
+      local('联合测验需要 2–12 题', 'A quiz set needs 2–12 questions'),
+    )
     for (const q of p.questions) {
       check(
         q &&
           typeof q === 'object' &&
           !Array.isArray(q) &&
           (!Object.hasOwn(q, 'kind') || q.kind === 'quiz'),
-        '测验中只能包含单选题',
+        local('测验中只能包含单选题', 'Only single-choice questions are supported'),
       )
       lessonSpec({ content: JSON.stringify({ ...q, kind: 'quiz' }) })
     }

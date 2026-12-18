@@ -1,3 +1,4 @@
+import { local } from './locale/language.js'
 // Use UTC day numbers for calendar dates. A local time zone or a daylight
 // saving transition must never move a label or change an inclusive duration.
 const day = 86400000
@@ -67,18 +68,29 @@ export function scheduleData(item) {
     !source.length ||
     source.length > 48
   )
-    throw Error('请提供 1–48 项 ' + key)
+    throw Error(local('请提供 1–48 项 ', 'Provide 1–48 entries ') + key)
   const issues = [],
     rows = []
   const guide = gantt
-    ? '需要 name、起止日期 start/end 和可选的 0–100 进度 progress'
-    : '需要 name、日期 date 和可选的同日时间 start/end'
+    ? local(
+        '需要 name、起止日期 start/end 和可选的 0–100 进度 progress',
+        ' requires a name, start and end dates, and optional progress between 0 and 100',
+      )
+    : local(
+        '需要 name、日期 date 和可选的同日时间 start/end',
+        ' requires a name, date and optional same-day start/end times',
+      )
   source.forEach((row, index) => {
     const record = object(row) && text(row.name) && (gantt ? task(row, index) : event(row, index))
     if (record) rows.push(record)
     else issues.push(key + '[' + index + '] ' + guide)
   })
-  if (!rows.length) throw Error('无有效项目。' + guide + '，日期用 YYYY-MM-DD，时间用 HH:mm')
+  if (!rows.length)
+    throw Error(
+      local('无有效项目。', 'No valid entries.') +
+        guide +
+        local('，日期用 YYYY-MM-DD，时间用 HH:mm', '. Use YYYY-MM-DD for dates and HH:mm for times'),
+    )
   if (!gantt) {
     rows.sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''))
     flagConflicts(rows)

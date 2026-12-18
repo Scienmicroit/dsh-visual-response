@@ -1,3 +1,4 @@
+import { englishCards } from './language.mjs'
 import { inspectMath } from './inspect-math.mjs'
 import { replay } from './replay.mjs'
 import { fullscreenMotion } from './motion.mjs'
@@ -46,8 +47,17 @@ const bootstrap = (
 import React from 'react'
 import {createRoot} from 'react-dom/client'
 const app=createRoot(document.querySelector('main'))
+let active = 'zh', messages
+const listeners = new Set()
+window.switchLocale = lang => { active = lang; for (const notify of listeners) notify() }
 window.__ModuleLoader__={load(o){o.factory(()=>React).apply({
   effect:fn=>fn(),
+  locale:{
+    getSnapshot:()=>({active}),
+    register:(id,resources)=>{messages=resources;return ()=>{messages=undefined}},
+    bind:()=>key=>(messages[active] ?? messages.en)[key],
+    subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)}
+  },
   slots:{inject:(name,fn)=>fn(),register:(options,C)=>{
     if(options.key==='dsh-vis') window.shortFigure=code=>app.render(React.createElement(C,{code,streaming:false,...options.inject('alpha')}))
     if(options.key==='dsh-visual') {
@@ -362,8 +372,9 @@ try {
       const offline = await browser.newPage({ offline: true, viewport: { width: 1024, height: 440 } })
       await offline.goto('file://' + path)
       const replay = offline.frameLocator('iframe')
-      await replay.getByRole('button', { name: /下一步/ }).click()
-      await replay.getByText('步骤 1 / 11').waitFor()
+      await replay.getByText('步骤 11 / 11').waitFor()
+      await replay.getByRole('button', { name: /上一步/ }).click()
+      await replay.getByText('步骤 10 / 11').waitFor()
       await checkFit(replay)
       await offline.close()
       await slider.press('ArrowLeft')
@@ -664,6 +675,19 @@ try {
   await frame.getByLabel('速度').selectOption('2')
   await frame.getByLabel('下一步').click()
   await frame.getByText('key = 3').waitFor()
+  await page.evaluate(() => window.switchLocale('en'))
+  await button('View source').waitFor({ state: 'attached' })
+  await frame.getByLabel('Next step').waitFor()
+  assert.equal(await frame.getByLabel('Initial array').inputValue(), '9, 3, 1')
+  assert.equal(await frame.getByLabel('Playback progress').inputValue(), '1')
+  assert.equal(await frame.getByLabel('Speed').inputValue(), '2')
+  assert.equal(await frame.locator('html').getAttribute('lang'), 'en')
+  assert.doesNotMatch(await frame.locator('body').innerText(), /\p{Script=Han}/u)
+  await page.getByText(JSON.parse(sorting).title, { exact: true }).first().waitFor()
+  await page.evaluate(() => window.switchLocale('zh'))
+  await frame.getByLabel('下一步').waitFor()
+  assert.equal(await frame.getByLabel('播放进度').inputValue(), '1')
+  console.log('PASS live language switch preserves author text, step, speed and edits')
   await page.evaluate((raw) => window.stream(raw, false, 'beta'), sorting)
   assert.equal(await frame.getByLabel('初始数组').inputValue(), '8, 4, 3, 6')
   await stream(sorting, false)
@@ -715,6 +739,7 @@ try {
   await nsLayout({ page, frame, card, stream, button, naturalHeight })
   await figureWidths({ page, frame, card, stream, button, naturalHeight })
   await coaching({ page, frame, card, stream, naturalHeight, button })
+  await englishCards({ page, frame, card, stream, lesson, naturalHeight, button })
   await paletteTests({ page, frame, card, stream, naturalHeight, button })
   await board({ page, frame, stream, naturalHeight, card })
   await table({ page, frame, stream, naturalHeight, card })

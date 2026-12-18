@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import DOMPurify from 'dompurify'
 
 export function sanitize(html, svgOnly = false) {
@@ -48,7 +49,10 @@ export function sanitize(html, svgOnly = false) {
     ],
   })
   const elements = clean.querySelectorAll('*')
-  if (elements.length > 2500) throw Error('单帧元素过多，请简化图形。')
+  if (elements.length > 2500)
+    throw Error(
+      local('单帧元素过多，请简化图形。', 'Too many elements in one frame. Simplify the diagram.'),
+    )
   // The iframe height follows its contents. A child sized in vh would instead
   // follow the iframe and could grow on every measurement.
   const relativeHeight = /[\d.](?:[sld]?v(?:h|b|min|max)|cq(?:h|b|min|max))\b/i

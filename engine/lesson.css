@@ -51,7 +51,10 @@
   color: var(--muted);
   font-size: 12px;
 }
-.sort-counter::after {
+.sort-counter:lang(en)::before {
+  content: 'Step ';
+}
+.sort-counter:not(:lang(en))::after {
   content: ' 步';
 }
 .held,
@@ -350,6 +353,7 @@
   flex: 1 1 80px;
   max-width: 145px;
 }
+.tools input[aria-label='Index'],
 .tools input[aria-label='下标'] {
   max-width: 48px;
 }

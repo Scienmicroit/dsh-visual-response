@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 // Only for allocating space before layout. Treat a CJK glyph as two narrow
 // characters. The browser measures the rendered text for overflow separately.
 export const textSpan = (text, unit = 8) =>
@@ -29,7 +30,12 @@ export async function waitForText() {
       if (box.width && box.height) return
       await new Promise(requestAnimationFrame)
     }
-    throw Error('图形区域暂时无法测量，请在窗口可见时重试。')
+    throw Error(
+      local(
+        '图形区域暂时无法测量，请在窗口可见时重试。',
+        'Could not measure the diagram. Try again when the window is visible.',
+      ),
+    )
   } finally {
     probe.remove()
   }

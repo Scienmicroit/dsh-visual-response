@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import { sanitize } from './sanitize.js'
 import { evaluate } from './vm.js'
 
@@ -41,7 +42,8 @@ export async function render({ root, spec, state, frame, dark, update }) {
       }
     }
   }
-  if (!clean.textContent.trim() && !elements.length) throw Error('演示没有返回可显示的内容。')
+  if (!clean.textContent.trim() && !elements.length)
+    throw Error(local('演示没有返回可显示的内容。', 'The demo returned no displayable content.'))
   root.replaceChildren(clean)
 }
 export { png } from './snapshot.js'

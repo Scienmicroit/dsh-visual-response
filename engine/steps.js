@@ -1,4 +1,5 @@
-import { sortNames, sorts } from '../lessons.js'
+import { narrative as local } from '../locale/language.js'
+import { sortNames, englishSortNames, sorts } from '../lessons.js'
 
 export function validSortInput(kind, input) {
   return (
@@ -40,22 +41,42 @@ export function sortRun(kind, input) {
   }
   function start(...args) {
     push(...args)
-    close('initial', a.length === 1 ? '已有序，0 ' + run.unit : '原始数组')
+    close(
+      'initial',
+      a.length === 1
+        ? local('已有序，0 ', 'Already sorted, 0 ') + run.unit
+        : local('原始数组', 'Original array'),
+    )
   }
   function swap(i, j) {
     ;[a[i], a[j]] = [a[j], a[i]]
   }
   if (a.length === 1) {
-    start('数组只有一个元素，已经有序。', '结束')
+    start(
+      local('数组只有一个元素，已经有序。', 'A single element is already sorted.'),
+      local('结束', 'End'),
+    )
     return run
   }
   if (kind === 'insertion') {
-    start('第一个元素单独有序。从第二个元素开始，依次向左寻找插入位置。', 'i = 1', 0)
+    start(
+      local(
+        '第一个元素单独有序。从第二个元素开始，依次向左寻找插入位置。',
+        'The first element is sorted on its own. Starting with the second, look left for each insertion point.',
+      ),
+      'i = 1',
+      0,
+    )
     for (let i = 1; i < a.length; i++) {
       let j = i
       const key = a[i]
       push(
-        '将 ' + key + ' 存入独立变量 key。即使数组中的原位置被覆盖，这个值也还在。',
+        local('将 ', 'Store ') +
+          key +
+          local(
+            ' 存入独立变量 key。即使数组中的原位置被覆盖，这个值也还在。',
+            ' in key. It remains available even if the original cell is overwritten.',
+          ),
         'key = a[' + i + ']',
         i,
         key,
@@ -64,7 +85,15 @@ export function sortRun(kind, input) {
       while (j > 0 && a[j - 1] > key) {
         a[j] = a[j - 1]
         push(
-          a[j] + ' > ' + key + '，把 ' + a[j] + ' 向右复制一格。虚线标出下一处可覆盖的位置。',
+          a[j] +
+            ' > ' +
+            key +
+            local('，把 ', '. Copy ') +
+            a[j] +
+            local(
+              ' 向右复制一格。虚线标出下一处可覆盖的位置。',
+              ' one place to the right. The dashed outline marks the next writable cell.',
+            ),
           'a[' + j + '] = a[' + (j - 1) + ']',
           j,
           key,
@@ -74,34 +103,44 @@ export function sortRun(kind, input) {
       }
       a[j] = key
       push(
-        (j === 0 ? '已到最左端' : a[j - 1] + ' ≤ ' + key + '，停止后移') +
-          '，把 key 写回下标 ' +
+        (j === 0
+          ? local('已到最左端', 'At the left edge')
+          : a[j - 1] + ' ≤ ' + key + local('，停止后移', '. Stop shifting')) +
+          local('，把 key 写回下标 ', '. Write key at index ') +
           j +
-          '。前 ' +
+          local('。前 ', '. The first ') +
           (i + 1) +
-          ' 个元素已有序。',
+          local(' 个元素已有序。', ' elements are sorted.'),
         'a[' + j + '] = key',
         j,
         key,
       )
-      close('pass', '插入 ' + key, { shifts: i - j, destination: j })
+      close('pass', local('插入 ', 'Insert ') + key, { shifts: i - j, destination: j })
     }
   } else if (kind === 'selection') {
-    start('每轮从未排序区找到最小元素，放到这一轮的起点。', '选择排序')
+    start(
+      local(
+        '每轮从未排序区找到最小元素，放到这一轮的起点。',
+        'Find the minimum in the unsorted region and place it at the start of that region.',
+      ),
+      local('选择排序', 'Selection sort'),
+    )
     for (let i = 0; i < a.length - 1; i++) {
       let min = i
       for (let j = i + 1; j < a.length; j++) {
         const smaller = a[j] < a[min]
         if (smaller) min = j
         push(
-          '检查下标 ' +
+          local('检查下标 ', 'Check index ') +
             j +
-            ' 的 ' +
+            local(' 的 ', ' with value ') +
             a[j] +
-            '，' +
-            (smaller ? '更新最小值为 ' : '当前最小值仍为 ') +
+            local('，', '. ') +
+            (smaller
+              ? local('更新最小值为 ', 'Update minimum to ')
+              : local('当前最小值仍为 ', 'Minimum remains ')) +
             a[min] +
-            '。',
+            local('。', '. '),
           'min = ' + min,
           min,
           undefined,
@@ -110,20 +149,55 @@ export function sortRun(kind, input) {
         )
       }
       swap(i, min)
-      push('下标 ' + i + ' 已归位，前 ' + (i + 1) + ' 个元素已有序。', 'swap(' + i + ', ' + min + ')', i)
-      close('pass', '选出 ' + a[i], { comparisons: a.length - i - 1, swaps: Number(i !== min) })
+      push(
+        local('下标 ', 'Index ') +
+          i +
+          local(
+            ' 已归位，前 ' + (i + 1) + ' 个元素已有序。',
+            ' is in place. The first ' + (i === 0 ? 'element is' : i + 1 + ' elements are') + ' sorted.',
+          ),
+        'swap(' + i + ', ' + min + ')',
+        i,
+      )
+      close('pass', local('选出 ', 'Select ') + a[i], {
+        comparisons: a.length - i - 1,
+        swaps: Number(i !== min),
+      })
     }
   } else if (kind === 'shell') {
-    start('按间隔分组，每组分别进行插入排序。间隔最终缩小为 1。', '希尔排序')
+    start(
+      local(
+        '按间隔分组，每组分别进行插入排序。间隔最终缩小为 1。',
+        'Group by gap and apply insertion sort within each group. The final gap is 1.',
+      ),
+      local('希尔排序', 'Shell sort'),
+    )
     for (let gap = Math.floor(a.length / 2); gap; gap = Math.floor(gap / 2)) {
       for (let i = gap; i < a.length; i++) {
         let j = i
         const key = a[i]
-        push('暂存 ' + key + '，与同一组中前一个元素比较。', 'gap = ' + gap, i, key, i, i - gap)
+        push(
+          local('暂存 ', 'Save ') +
+            key +
+            local(
+              '，与同一组中前一个元素比较。',
+              ' and compare it with the previous value in its group.',
+            ),
+          'gap = ' + gap,
+          i,
+          key,
+          i,
+          i - gap,
+        )
         while (j >= gap && a[j - gap] > key) {
           a[j] = a[j - gap]
           push(
-            a[j] + ' 大于 ' + key + '，向后移动 ' + gap + ' 格。',
+            a[j] +
+              local(' 大于 ', ' exceeds ') +
+              key +
+              local('，向后移动 ', '. Shift right by ') +
+              gap +
+              local(' 格。', gap === 1 ? ' place.' : ' places.'),
             'a[' + j + '] = a[' + (j - gap) + ']',
             j,
             key,
@@ -132,38 +206,92 @@ export function sortRun(kind, input) {
           j -= gap
         }
         a[j] = key
-        push('将暂存值 ' + key + ' 写入下标 ' + j + '。', 'gap = ' + gap, j, key)
+        push(
+          local('将暂存值 ', 'Write saved value ') +
+            key +
+            local(' 写入下标 ', ' at index ') +
+            j +
+            local('。', '. '),
+          'gap = ' + gap,
+          j,
+          key,
+        )
       }
       close('pass', 'gap = ' + gap, { gap })
     }
   } else if (kind === 'quick') {
     start(
-      '选区间最右端的元素作枢轴。左边收集不大于枢轴的元素，右边保留较大元素。',
-      '快速排序 · 单向分区',
+      local(
+        '选区间最右端的元素作枢轴。左边收集不大于枢轴的元素，右边保留较大元素。',
+        'Use the rightmost element as pivot. Values at most equal to the pivot move left. Larger values stay on the right.',
+      ),
+      local('快速排序 · 单向分区', 'Quicksort · One-way partition'),
     )
     function partition(lo, hi) {
       if (lo >= hi) return
       const pivot = a[hi],
         title = '[' + lo + ', ' + hi + ']   pivot = ' + pivot
       let i = lo
-      push('枢轴是 ' + pivot + '，从下标 ' + lo + ' 开始扫描。', title, hi)
+      push(
+        local('枢轴是 ', 'Pivot ') +
+          pivot +
+          local('，从下标 ', '. Scan from index ') +
+          lo +
+          local(' 开始扫描。', '.'),
+        title,
+        hi,
+      )
       for (let j = lo; j < hi; j++) {
         const x = a[j]
         if (x <= pivot) {
           swap(i, j)
-          push(x + ' ≤ ' + pivot + '，将它放到左区下标 ' + i + '。', title, i, undefined, undefined, hi)
+          push(
+            x +
+              ' ≤ ' +
+              pivot +
+              local('，将它放到左区下标 ', '. Move it to the left partition at index ') +
+              i +
+              local('。', '. '),
+            title,
+            i,
+            undefined,
+            undefined,
+            hi,
+          )
           i++
-        } else push(x + ' > ' + pivot + '，留在较大元素区。', title, j, undefined, undefined, hi)
+        } else
+          push(
+            x + ' > ' + pivot + local('，留在较大元素区。', '. Leave it on the right.'),
+            title,
+            j,
+            undefined,
+            undefined,
+            hi,
+          )
       }
       swap(i, hi)
-      push('枢轴 ' + pivot + ' 归位到下标 ' + i + '，分治处理两侧。', title, i)
+      push(
+        local('枢轴 ', 'Pivot ') +
+          pivot +
+          local(' 归位到下标 ', ' belongs at index ') +
+          i +
+          local('，分治处理两侧。', '. Sort both sides recursively.'),
+        title,
+        i,
+      )
       close('pass', title, { lo, hi, destination: i })
       partition(lo, i - 1)
       partition(i + 1, hi)
     }
     partition(0, a.length - 1)
   } else if (kind === 'merge') {
-    start('反复平分区间，直到每段只有一个元素，再两两归并。', '归并排序')
+    start(
+      local(
+        '反复平分区间，直到每段只有一个元素，再两两归并。',
+        'Split each range down to single elements and merge them in pairs.',
+      ),
+      local('归并排序', 'Merge sort'),
+    )
     function merge(lo, hi) {
       if (lo >= hi) return
       const mid = Math.floor((lo + hi) / 2)
@@ -177,20 +305,24 @@ export function sortRun(kind, input) {
         const index = j > hi || (i <= mid && a[i] <= a[j]) ? i++ : j++
         buffer.push(a[index])
         push(
-          '取' +
-            (index <= mid ? '左' : '右') +
-            '段的 ' +
+          local('取', 'Take from the ') +
+            (index <= mid ? local('左', 'left') : local('右', 'right')) +
+            local('段的 ', ' run the value ') +
             a[index] +
-            '。临时数组 [' +
+            local('。临时数组 [', '. Buffer [') +
             buffer.join(', ') +
-            ']。',
+            local(']。', '].'),
           title,
           index,
         )
       }
       a.splice(lo, buffer.length, ...buffer)
       push(
-        '将临时数组写回下标 ' + lo + ' 至 ' + hi + '，这段已有序。',
+        local('将临时数组写回下标 ', 'Write the buffer back to indices ') +
+          lo +
+          local(' 至 ', ' through ') +
+          hi +
+          local('，这段已有序。', '. This range is now sorted.'),
         title,
         lo,
         undefined,
@@ -201,37 +333,70 @@ export function sortRun(kind, input) {
     }
     merge(0, a.length - 1)
   } else if (kind === 'heap') {
-    start('从最后一个非叶结点向前调整为大根堆，再反复取出堆顶。', '堆排序')
+    start(
+      local(
+        '从最后一个非叶结点向前调整为大根堆，再反复取出堆顶。',
+        'Build a max heap from the last internal node upward, then extract the maximum repeatedly.',
+      ),
+      local('堆排序', 'Heapsort'),
+    )
     function sift(i, n) {
       while (2 * i + 1 < n) {
         let j = 2 * i + 1
         if (j + 1 < n && a[j + 1] > a[j]) j++
         if (a[i] >= a[j]) {
-          push(a[i] + ' ≥ ' + a[j] + '，已满足大根堆条件。', '堆大小 = ' + n, i, undefined, undefined, j)
+          push(
+            a[i] + ' ≥ ' + a[j] + local('，已满足大根堆条件。', '. The max-heap condition holds.'),
+            local('堆大小 = ', 'Heap size = ') + n,
+            i,
+            undefined,
+            undefined,
+            j,
+          )
           break
         }
         swap(i, j)
-        push('父结点与较大的孩子交换，继续向下调整。', '堆大小 = ' + n, i, undefined, undefined, j)
+        push(
+          local(
+            '父结点与较大的孩子交换，继续向下调整。',
+            'Swap with the larger child and continue sifting down.',
+          ),
+          local('堆大小 = ', 'Heap size = ') + n,
+          i,
+          undefined,
+          undefined,
+          j,
+        )
         i = j
       }
     }
     for (let i = Math.floor(a.length / 2) - 1; i >= 0; i--) sift(i, a.length)
-    close('build', '建成大根堆')
+    close('build', local('建成大根堆', 'Max heap built'))
     for (let i = a.length - 1; i > 0; i--) {
       swap(0, i)
       push(
-        '将最大值 ' + a[i] + ' 放到下标 ' + i + '，右边是已排序区。',
-        '堆大小 = ' + i,
+        local('将最大值 ', 'Place maximum ') +
+          a[i] +
+          local(' 放到下标 ', ' at index ') +
+          i +
+          local('，右边是已排序区。', '. The suffix to the right is sorted.'),
+        local('堆大小 = ', 'Heap size = ') + i,
         i,
         undefined,
         undefined,
         0,
       )
       sift(0, i)
-      close('pass', '取出 ' + a[i], { heapSize: i })
+      close('pass', local('取出 ', 'Extract ') + a[i], { heapSize: i })
     }
   } else if (kind === 'radix') {
-    start('从个位开始，按带符号的数位稳定分桶，再从 −9 到 9 依次收集。', '基数排序 · LSD')
+    start(
+      local(
+        '从个位开始，按带符号的数位稳定分桶，再从 −9 到 9 依次收集。',
+        'Start with the units digit. Distribute stably by signed digit and collect from −9 to 9.',
+      ),
+      local('基数排序 · LSD', 'LSD radix sort'),
+    )
     const max = Math.max(...a.map(Math.abs))
     for (let place = 1; place <= Math.max(1, max); place *= 10) {
       const buckets = Array.from({ length: 19 }, () => [])
@@ -239,18 +404,37 @@ export function sortRun(kind, input) {
         const d = Math.trunc(a[i] / place) % 10
         buckets[d + 9].push(a[i])
         push(
-          a[i] + ' 的当前数位是 ' + d + '。桶 ' + d + ' 为 [' + buckets[d + 9].join(', ') + ']。',
-          '位权 = ' + place,
+          a[i] +
+            local(' 的当前数位是 ', ' has digit ') +
+            d +
+            local('。桶 ', '. Bucket ') +
+            d +
+            local(' 为 [', ' contains [') +
+            buckets[d + 9].join(', ') +
+            local(']。', '].'),
+          local('位权 = ', 'Place value = ') + place,
           i,
         )
         frames.at(-1).place = place
       }
       a.splice(0, a.length, ...buckets.flat())
-      push('按桶号从小到大收集，桶内保持进入顺序。', '位权 = ' + place)
-      close('pass', '位权 = ' + place, { place })
+      push(
+        local(
+          '按桶号从小到大收集，桶内保持进入顺序。',
+          'Collect buckets in ascending order, keeping the insertion order inside each.',
+        ),
+        local('位权 = ', 'Place value = ') + place,
+      )
+      close('pass', local('位权 = ', 'Place value = ') + place, { place })
     }
   } else if (kind === 'bubble') {
-    start('从左到右比较相邻元素，每轮把最大值送到未排序区的末尾。', 'i = 0')
+    start(
+      local(
+        '从左到右比较相邻元素，每轮把最大值送到未排序区的末尾。',
+        'Compare adjacent elements from left to right. Each pass moves the maximum to the end of the unsorted region.',
+      ),
+      'i = 0',
+    )
     for (let end = a.length - 1; end > 0; end--) {
       let swaps = 0
       for (let j = 0; j < end; j++) {
@@ -265,20 +449,35 @@ export function sortRun(kind, input) {
           left +
             (left > right ? ' > ' : ' ≤ ') +
             right +
-            (left > right ? '，交换相邻元素。' : '，保留原顺序。'),
-          '比较 a[' + j + '] 与 a[' + (j + 1) + ']',
+            (left > right
+              ? local('，交换相邻元素。', '. Swap adjacent values.')
+              : local('，保留原顺序。', '. Keep the current order.')),
+          local('比较 a[', 'Compare a[') + j + local('] 与 a[', '] and a[') + (j + 1) + ']',
           j + 1,
         )
       }
-      close('pass', '比较 ' + end + ' 对，' + (swaps ? '归位 ' + a[end] : '无交换，结束'), {
-        comparisons: end,
-        swaps,
-      })
+      close(
+        'pass',
+        local('比较 ', 'Compare ') +
+          end +
+          local(' 对，', end === 1 ? ' pair. ' : ' pairs. ') +
+          (swaps ? local('归位 ', 'Place ') + a[end] : local('无交换，结束', 'No swaps. Stop.')),
+        {
+          comparisons: end,
+          swaps,
+        },
+      )
       if (!swaps) break
     }
   }
-  push('排序完成，所有元素按从小到大的顺序排列。', '结束')
-  close('complete', '排序完成')
+  push(
+    local(
+      '排序完成，所有元素按从小到大的顺序排列。',
+      'Sorting complete. The elements are in ascending order.',
+    ),
+    local('结束', 'End'),
+  )
+  close('complete', local('排序完成', 'Sorted'))
   return run
 }
 
@@ -287,30 +486,37 @@ export function steps(kind, input) {
 }
 
 function unit(kind) {
-  if (kind === 'quick') return '次分区'
-  if (kind === 'merge') return '次归并'
-  if (kind === 'heap') return '次取顶'
-  return '趟'
+  if (kind === 'quick') return local('次分区', 'partitions')
+  if (kind === 'merge') return local('次归并', 'merges')
+  if (kind === 'heap') return local('次取顶', 'extractions')
+  return local('趟', 'passes')
 }
 
 export function sortStage(kind, sequence, index) {
   const { phase, pass } = sequence[index]
   if (!phase) return ''
   if (phase === 'initial')
-    return sequence[index].values.length === 1 ? '初始已有序 · 0 ' + unit(kind) : '初始状态'
-  if (phase === 'build') return '建堆'
-  return (phase === 'complete' ? '共 ' : '第 ') + pass + ' ' + unit(kind)
+    return sequence[index].values.length === 1
+      ? local('初始已有序 · 0 ', 'Already sorted · 0 ') + unit(kind)
+      : local('初始状态', 'Initial state')
+  if (phase === 'build') return local('建堆', 'Build heap')
+  if (phase === 'complete') return sortTotal({ kind, count: pass, unit: unit(kind) })
+  return local('第 ' + pass + ' ' + unit(kind), englishUnit(kind) + ' ' + pass)
 }
 
+function englishUnit(kind) {
+  return { quick: 'Partition', merge: 'Merge', heap: 'Extraction' }[kind] ?? 'Pass'
+}
 export function sortTotal(run) {
-  return '共 ' + run.count + ' ' + run.unit
+  const name = run.count === 1 ? englishUnit(run.kind).toLowerCase() : run.unit
+  return local('共 ' + run.count + ' ' + run.unit, run.count + ' ' + name + ' total')
 }
 
 function overview(run) {
   return run.stages
     .filter((s) => s.phase !== 'complete')
     .map(({ phase, from, values, note }) => ({
-      badge: phase === 'initial' ? '初始' : sortStage(run.kind, run.frames, from),
+      badge: phase === 'initial' ? local('初始', 'Initial') : sortStage(run.kind, run.frames, from),
       note,
       values,
     }))
@@ -329,10 +535,16 @@ export function verifiedSort(spec, p) {
     p.kind !== 'trace' ||
     p.names ||
     p.lines ||
-    !/^(初始|原始|排序前)/.test(p.steps[0].note)
+    !/^(初始|原始|排序前|initial\b|original\b|before sorting\b)/i.test(p.steps[0].note)
   )
     return
-  const matches = sorts.filter((k) => spec.title.includes(sortNames[k]))
+  const matches = sorts.filter(
+    (k) =>
+      spec.title.includes(sortNames[k]) ||
+      new RegExp('\\b' + englishSortNames[k].replace(/ ?sort$/i, '[ -]?sort') + '\\b', 'i').test(
+        spec.title,
+      ),
+  )
   if (matches.length !== 1) return
   const input = p.steps[0].values
   const kind = matches[0]

@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import { box, el } from './view.js'
 import { nsView } from './ns.js'
 import css from './quiz-set.css'
@@ -50,10 +51,21 @@ export function setView(ctx) {
   const errors = submitted ? all.filter((i) => !correct(i)) : []
   const score = all.length - errors.length
   const progress = submitted
-    ? '得分 ' + score + ' / ' + all.length
-    : '已答 ' + (active.length - missing.length) + ' / ' + active.length
-  const title = submitted ? '答题结果' : state.retry ? '错题重练' : '单选测验'
-  ctx.summary = title + '，' + progress + '。当前第 ' + (current + 1) + ' 题。' + q.question
+    ? local('得分 ', 'Score ') + score + ' / ' + all.length
+    : local('已答 ', 'Answered ') + (active.length - missing.length) + ' / ' + active.length
+  const title = submitted
+    ? local('答题结果', 'Results')
+    : state.retry
+      ? local('错题重练', 'Retry missed questions')
+      : local('单选测验', 'Single choice')
+  ctx.summary =
+    title +
+    local('，', ', ') +
+    progress +
+    local('。当前第 ', '. Question ') +
+    (current + 1) +
+    local(' 题。', '. ') +
+    q.question
 
   const sheet = box('qset')
   function update(selector) {
@@ -86,15 +98,23 @@ export function setView(ctx) {
   const head = box('qset-head', el('strong', '', title), el('span', '', progress))
   head.setAttribute('role', 'status')
   if (submitted)
-    head.append(el('b', '', '正确率 ' + Number(((score * 100) / all.length).toFixed(1)) + '%'))
+    head.append(
+      el('b', '', local('正确率 ', 'Accuracy ') + Number(((score * 100) / all.length).toFixed(1)) + '%'),
+    )
   const nav = el('nav', 'qset-numbers')
-  nav.setAttribute('aria-label', '按题号跳转')
+  nav.setAttribute('aria-label', local('按题号跳转', 'Jump to question'))
   for (const i of active) {
     const done = answers[i] !== null
     const mark = submitted ? (correct(i) ? ' ✓' : ' ×') : ''
-    const status = submitted ? (correct(i) ? '答对' : '答错') : done ? '已答' : '未答'
+    const status = submitted
+      ? correct(i)
+        ? local('答对', 'Correct')
+        : local('答错', 'Incorrect')
+      : done
+        ? local('已答', 'Answered ')
+        : local('未答', 'Unanswered')
     const b = button(i + 1 + mark, () => visit(i))
-    b.setAttribute('aria-label', '第 ' + (i + 1) + ' 题，' + status)
+    b.setAttribute('aria-label', local('第 ', 'Question ') + (i + 1) + local(' 题，', ', ') + status)
     if (done) b.className = submitted && !correct(i) ? 'qset-error' : 'qset-done'
     if (current === i) b.setAttribute('aria-current', 'step')
     nav.append(b)
@@ -103,12 +123,20 @@ export function setView(ctx) {
   if (ctx.incomplete) {
     const notice = box(
       'qset-error qset-warning',
-      '还有 ' + missing.length + ' 题未答，请先完成第 ' + (current + 1) + ' 题。',
+      local('还有 ', 'Remaining: ') +
+        missing.length +
+        local(' 题未答，请先完成第 ', ' unanswered. Complete question ') +
+        (current + 1) +
+        local(' 题。', '. '),
     )
     notice.setAttribute('role', 'alert')
     sheet.append(notice)
   }
-  const heading = el('h3', 'qset-title', '第 ' + (current + 1) + ' 题　' + q.question)
+  const heading = el(
+    'h3',
+    'qset-title',
+    local('第 ', 'Question ') + (current + 1) + local(' 题　', '. ') + q.question,
+  )
   heading.id = 'question'
   heading.tabIndex = -1
   sheet.append(heading)
@@ -138,21 +166,32 @@ export function setView(ctx) {
     if (submitted && (selected || i === q.answer)) {
       row.classList.add(i === q.answer ? 'qset-done' : 'qset-error')
       row.append(
-        el('strong', '', selected ? (i === q.answer ? '你的选择 ✓' : '你的选择 ×') : '正确答案'),
+        el(
+          'strong',
+          '',
+          selected
+            ? i === q.answer
+              ? local('你的选择 ✓', 'Your answer ✓')
+              : local('你的选择 ×', 'Your answer ×')
+            : local('正确答案', 'Correct answer'),
+        ),
       )
     }
     options.append(row)
   }
   sheet.append(options)
   if (submitted) {
-    const details = box('qset-details', el('strong', '', correct(current) ? '答对了' : '答错了'))
+    const details = box(
+      'qset-details',
+      el('strong', '', correct(current) ? local('答对了', 'Correct') : local('答错了', 'Incorrect')),
+    )
     const feedback = q.feedback?.[answers[current]]
     if (feedback && feedback !== q.why) details.append(box('', feedback))
-    details.append(box('', el('b', '', '解析　'), q.why))
+    details.append(box('', el('b', '', local('解析　', 'Explanation ')), q.why))
     sheet.append(details)
   } else if (q.hint) {
     const toggle = button(
-      state.hintOpen ? '收起提示' : '查看提示',
+      state.hintOpen ? local('收起提示', 'Hide hint') : local('查看提示', 'Show hint'),
       () => {
         state.hintOpen = !state.hintOpen
         update('.qset-hint')
@@ -166,17 +205,20 @@ export function setView(ctx) {
 
   const actions = box('qset-actions')
   if (active.length > 1) {
-    const prev = button('上一题', () => visit(active[position - 1]))
-    const next = button('下一题', () => visit(active[position + 1]))
+    const prev = button(local('上一题', 'Previous'), () => visit(active[position - 1]))
+    const next = button(local('下一题', 'Next'), () => visit(active[position + 1]))
     prev.disabled = position === 0
     next.disabled = position === active.length - 1
     actions.append(prev, next)
   }
   const finish = box('qset-actions')
   if (submitted) {
-    finish.append(button('重新答题', () => start()))
-    if (errors.length) finish.append(button('错题重练', () => start(errors), 'qset-primary'))
-  } else finish.append(button('统一交卷', submit, 'qset-primary'))
+    finish.append(button(local('重新答题', 'Start over'), () => start()))
+    if (errors.length)
+      finish.append(
+        button(local('错题重练', 'Retry missed questions'), () => start(errors), 'qset-primary'),
+      )
+  } else finish.append(button(local('统一交卷', 'Submit all'), submit, 'qset-primary'))
   actions.append(finish)
   sheet.append(actions)
   return sheet

@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import { frameFor, progress } from '../timeline.js'
 export { frameFor }
 // DSH exposes a fenced-block slot but no inline step/link slot. Enhance only
@@ -62,10 +63,11 @@ function register(root) {
       node.tabIndex = 0
       node.dataset.vrStep = String(index + 1)
       node.title =
-        '跳到「' +
+        local('跳到「', 'Jump to “') +
         owner.title +
-        '」' +
-        (progress(owner.kind, index, owner.originalLength) || '播放第 ' + (index + 1) + ' 步')
+        local('」', '” ') +
+        (progress(owner.kind, index, owner.originalLength) ||
+          local('播放第 ', 'Step ') + (index + 1) + local(' 步', ''))
       paint(node, owner, index)
     }
     for (const node of links.keys()) if (!keep.has(node)) remove(node)

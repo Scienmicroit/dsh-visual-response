@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import { box, svg, el } from './view.js'
 import { crowding } from './detail-data.js'
 
@@ -7,8 +8,9 @@ export function suggest(ctx, area) {
   const scale = area.scale || 1
   const hint = crowding(xs, visible, x, y, width * scale, height * scale)
   if (hint) return hint
-  if (spacing > 0 && (spacing * width * scale) / (x[1] - x[0]) < 10) return { label: '标记间距很小' }
-  if (area.uncertain) return { label: '局部取样不稳定' }
+  if (spacing > 0 && (spacing * width * scale) / (x[1] - x[0]) < 10)
+    return { label: local('标记间距很小', 'Markers are close together') }
+  if (area.uncertain) return { label: local('局部取样不稳定', 'Local samples are unstable') }
 }
 
 export function selection(ctx, p, hint) {
@@ -84,7 +86,7 @@ function arm(ctx, area, mark, button, choose) {
       height: height + 'px',
     })
   const label = button.textContent
-  button.textContent = '取消框选'
+  button.textContent = local('取消框选', 'Cancel selection')
   button.setAttribute('aria-pressed', 'true')
   let start, id
   const stop = () => {
@@ -143,9 +145,17 @@ function arm(ctx, area, mark, button, choose) {
 export function inspectControls(ctx, p, area, hint, detail, mark) {
   ctx.cancelBrush?.()
   const bar = box('inspect-toolbar')
-  if (detail && mark && !mark.bounds) bar.append(box('inspect-hint', '局部范围在当前主图之外。'))
+  if (detail && mark && !mark.bounds)
+    bar.append(
+      box(
+        'inspect-hint',
+        local('局部范围在当前主图之外。', 'The selected region is outside the main plot.'),
+      ),
+    )
   if (ctx.spec.static && !detail && hint)
-    bar.append(box('inspect-hint', hint.label + '，请结合数值判断。'))
+    bar.append(
+      box('inspect-hint', hint.label + local('，请结合数值判断。', '. Check the numerical values.')),
+    )
   if (ctx.spec.static || ctx.draft || p.detail?.only) return bar.childNodes.length ? bar : null
   const mode = detail?.mode || 'original'
   const choose = (patch) => {
@@ -162,24 +172,27 @@ export function inspectControls(ctx, p, area, hint, detail, mark) {
   }
   const modes = area
     ? [
-        ['original', '原图'],
-        ['zoom', '局部放大'],
-        ['sketch', '简化草图'],
-        ['both', '对照'],
+        ['original', local('原图', 'Original')],
+        ['zoom', local('局部放大', 'Close-up')],
+        ['sketch', local('简化草图', 'Sketch')],
+        ['both', local('对照', 'Compare')],
       ]
     : [
-        ['original', '原图'],
+        ['original', local('原图', 'Original')],
         ['sketch', hint.label],
       ]
   for (const [key, label] of modes) action(label, mode === key, () => choose({ mode: key }))
   if (area) {
-    const select = action('框选放大', false, () =>
+    const select = action(local('框选放大', 'Zoom to selection'), false, () =>
       ctx.cancelBrush ? ctx.cancelBrush() : arm(ctx, area, mark, select, choose),
     )
-    select.title = '在主图内拖动选取横纵坐标范围，按 Esc 取消'
+    select.title = local(
+      '在主图内拖动选取横纵坐标范围，按 Esc 取消',
+      'Drag on the plot to select a range. Press Esc to cancel.',
+    )
     if (p.curves?.length > 1) {
       const enabled = !!detail?.difference && mode !== 'sketch'
-      action('差值', enabled, () =>
+      action(local('差值', 'Difference'), enabled, () =>
         choose({
           mode: mode === 'both' ? mode : 'zoom',
           difference: enabled ? false : hint?.pair || p.detail?.difference || true,
@@ -187,7 +200,7 @@ export function inspectControls(ctx, p, area, hint, detail, mark) {
       )
     }
     if (ctx.view.detail?.x || ctx.view.zoom)
-      action('恢复范围', null, () => {
+      action(local('恢复范围', 'Reset range'), null, () => {
         delete ctx.view.zoom
         choose({ x: undefined, y: undefined })
       })

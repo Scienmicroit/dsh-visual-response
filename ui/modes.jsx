@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLanguage, t } from './locale.js'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Menu,
   IconCheckOutlineRegular,
@@ -10,29 +11,13 @@ import {
   IconSlidersTwoOutlineRegular,
   IconEyeOffOutlineRegular,
   IconFlatListOutlineRegular,
-  IconThinkOutlineRegular,
   IconGlobeOutlineRegular,
   IconLightOutlineRegular,
   IconSettingsOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { effortSettings, changeEffort } from './effort.js'
 import { useLearning } from './learning.jsx'
 import { useAccess } from './access.jsx'
 
-const labels = { auto: '自动', rich: '图文并茂', simple: '简洁', off: '关闭' }
-const tips = {
-  auto: '按问题选择文字、静态图或交互演示',
-  rich: '按知识点配图，静态图和交互演示可单用或混用',
-  simple: '优先文字，按需配简明图解',
-  off: '停用新回答的可视化，保留历史图卡',
-}
-const detailLabels = { auto: '自动', brief: '简短', normal: '适中', detailed: '详尽' }
-const detailTips = {
-  auto: '由所选模式和问题决定回答深度',
-  brief: '先给结论，保留关键依据',
-  normal: '解释主要步骤，按需举例',
-  detailed: '展开原理、步骤、实例与适用条件，Low 档也可选详尽',
-}
 const endpoint = '/api/dsh-visual-response/preferences'
 const changes = new EventTarget()
 const noSessions = () => null
@@ -44,13 +29,6 @@ const icons = {
   simple: IconFlatListOutlineRegular,
   off: IconEyeOffOutlineRegular,
 }
-const webLabels = { off: '不联网', auto: '按需联网', on: '可联网' }
-const webTips = {
-  off: '不提供网页搜索和抓取',
-  auto: '仅在要求查证、最新信息或提供链接时开放网页工具',
-  on: '由模型判断是否搜索或读取网页',
-}
-
 // Menu supplies the checkmark on primary rows. Its portalled submenus take a custom label.
 function line(text, { note, hint, checked, primary } = {}) {
   return (
@@ -58,14 +36,14 @@ function line(text, { note, hint, checked, primary } = {}) {
       <span>{text}</span>
       {note && <small>{note}</small>}
       {checked && !primary && <IconCheckOutlineRegular aria-hidden="true" />}
-      {checked && <span className="vr-menu-sr">已选中</span>}
+      {checked && <span className="vr-menu-sr">{t('selected')}</span>}
     </span>
   )
 }
 
 function choices(group, labels, selected, select, { fallback, hints, disabled } = {}) {
   const primary = group === 'mode'
-  return Object.entries(fallback ? { inherit: '跟随全局', ...labels } : labels).map(([key, text]) => {
+  return Object.entries(fallback ? { inherit: t('inherit'), ...labels } : labels).map(([key, text]) => {
     const Icon = primary && icons[key]
     return {
       id: group + '-' + key,
@@ -82,34 +60,36 @@ function choices(group, labels, selected, select, { fallback, hints, disabled } 
   })
 }
 
-function useEffort(directory) {
-  const state = useSyncExternalStore(
-    useCallback((cb) => directory?.store.subscribe(cb) ?? (() => {}), [directory]),
-    () => directory?.store.getSnapshot(),
-  )
-  const [error, fail] = useState(false)
-  const info = state && effortSettings(state)
-  if (!info) return null
-  return {
-    ...info,
-    error,
-    busy: !!state.pending || state.status === 'loading',
-    async select(value) {
-      fail(false)
-      try {
-        if (await changeEffort(directory, state.current, value)) return true
-      } catch {
-        // Leave the menu open to let the user retry the native model switch.
-      }
-      fail(true)
-    },
+export function Modes({ session = null, sessionId, useSessions = noSessions }) {
+  useLanguage()
+  const labels = { auto: t('auto'), rich: t('rich'), simple: t('simple'), off: t('off') }
+  const tips = {
+    auto: t('autoTip'),
+    rich: t('richTip'),
+    simple: t('simpleTip'),
+    off: t('offTip'),
   }
-}
+  const detailLabels = {
+    auto: t('auto'),
+    brief: t('brief'),
+    normal: t('normal'),
+    detailed: t('detailed'),
+  }
+  const detailTips = {
+    auto: t('autoDetail'),
+    brief: t('briefTip'),
+    normal: t('normalTip'),
+    detailed: t('detailedTip'),
+  }
+  const webLabels = { off: t('offline'), auto: t('webAuto'), on: t('webOn') }
+  const webTips = {
+    off: t('offlineTip'),
+    auto: t('webAutoTip'),
+    on: t('webOnTip'),
+  }
 
-export function Modes({ session = null, sessionId, useSessions = noSessions, directory }) {
   const preset = useSessions((state) => state.byId[sessionId ?? session]?.projectionValues?.agentPreset)
   const teaching = preset === 'visual-learning'
-  const running = useSessions((state) => state.byId[sessionId ?? session]?.running)
 
   const [data, update] = useState(null),
     [busy, wait] = useState(false),
@@ -128,7 +108,6 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
   }, [])
   const local = open && !global && !!session
   const hasTools = teaching || preset === 'visual-chat'
-  const effort = useEffort(local ? directory : null)
   const access = useAccess(session, preset, local && hasTools)
   const learning = useLearning(session, data?.mode, local && teaching)
 
@@ -166,7 +145,7 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
       if (change) changes.dispatchEvent(new CustomEvent('mode', { detail: seq }))
       return true
     } catch {
-      if (serial === seq.current) fail('偏好未同步，请重试。')
+      if (serial === seq.current) fail(true)
     } finally {
       if (serial === seq.current) {
         writing.current = false
@@ -195,20 +174,19 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
   const mode = global ? data?.global : (data?.override ?? 'inherit')
   const detail = global ? data?.globalDetail : (data?.overrideDetail ?? 'inherit')
   const items = [
-    { type: 'label', id: 'scope', text: global ? '全局默认 · 配图偏好' : '当前会话 · 配图偏好' },
+    { type: 'label', id: 'scope', text: global ? t('globalVisual') : t('sessionVisual') },
     ...choices('mode', labels, mode, (mode) => sync({ mode }), {
       fallback: !global && data?.global,
       disabled,
-      hints:
-        local && teaching ? { ...tips, auto: '按知识点穿插图解，结合所附课件，可配交互演示' } : tips,
+      hints: local && teaching ? { ...tips, auto: t('studyTip') } : tips,
     }),
     { type: 'separator', id: 'more' },
     {
       id: 'detail',
       icon: <IconSlidersTwoOutlineRegular />,
-      label: line('回答详尽度', {
+      label: line(t('detail'), {
         note: detailLabels[global ? data?.globalDetail : data?.detail],
-        hint: '控制正文深度，与推理强度独立',
+        hint: t('detailTip'),
       }),
       disabled,
       submenu: choices('detail', detailLabels, detail, (detail) => sync({ detail }), {
@@ -221,38 +199,17 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
   if (error)
     items.push({
       id: 'retry',
-      label: error,
+      label: t('syncError'),
       select: () => {
         sync()
       },
     })
-  if (effort) {
-    items.push({
-      id: 'effort',
-      icon: <IconThinkOutlineRegular />,
-      label: line('推理强度', {
-        note: effort.options[effort.value],
-        hint: running ? '请等待本轮回答结束' : effort.model,
-      }),
-      disabled: running || effort.busy,
-      submenu: [
-        {
-          type: 'label',
-          id: 'model',
-          text: effort.error ? '切换失败，请重试' : '同步更新 DSH 新会话默认档位',
-        },
-        ...choices('effort', effort.options, effort.value, effort.select, {
-          disabled: running || effort.busy,
-        }),
-      ],
-    })
-  }
   if (local && hasTools) {
     const { state, busy, error, sync } = access
     items.push({
       id: 'tools',
       icon: <IconGlobeOutlineRegular />,
-      label: line('本会话工具', { note: error ? '重试' : webLabels[state?.web] }),
+      label: line(t('tools'), { note: error ? t('retry') : webLabels[state?.web] }),
       disabled: busy && !state,
       select: () => {
         sync()
@@ -260,7 +217,7 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
       submenu: error
         ? undefined
         : [
-            { type: 'label', id: 'web', text: '网页查询 · 受 DSH 权限限制' },
+            { type: 'label', id: 'web', text: t('web') },
             ...choices('web', webLabels, state?.web, (web) => sync({ ...state, web }), {
               hints: webTips,
               disabled: busy || !state,
@@ -268,7 +225,7 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
             { type: 'separator', id: 'local' },
             {
               id: 'files',
-              label: line('只读文件和图片', { checked: state?.files }),
+              label: line(t('read'), { checked: state?.files }),
               disabled: busy || !state,
               select: () => sync({ ...state, files: !state.files }),
             },
@@ -280,8 +237,8 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
     items.push({
       id: 'learning',
       icon: <IconLightOutlineRegular />,
-      label: line('自适应讲解', {
-        note: error ? '重试' : enabled == null ? '' : enabled ? '开启' : '关闭',
+      label: line(t('adaptive'), {
+        note: error ? t('retry') : enabled == null ? '' : enabled ? t('enabled') : t('off'),
       }),
       // Keep the native child menu mounted while clearing the record.
       disabled: busy && enabled == null,
@@ -293,7 +250,7 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
         : [
             ...choices(
               'learning',
-              { enable: '开启', disable: '关闭' },
+              { enable: t('enabled'), disable: t('off') },
               enabled ? 'enable' : 'disable',
               sync,
               { disabled: busy },
@@ -302,10 +259,10 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
             { type: 'label', id: 'status', text: info },
             ...(enabled
               ? [
-                  { type: 'label', id: 'lifetime', text: '仅本次会话，30 分钟无活动后失效' },
+                  { type: 'label', id: 'lifetime', text: t('lifetime') },
                   {
                     id: 'clear',
-                    label: line('清除讲解记录'),
+                    label: line(t('clear')),
                     disabled: busy,
                     select: () => sync('clear'),
                   },
@@ -320,7 +277,7 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
       {
         id: 'change-scope',
         icon: global ? <IconChevronLeftOutlineRegular /> : <IconSettingsOutlineRegular />,
-        label: line(global ? '返回当前会话' : '全局默认'),
+        label: line(global ? t('returnSession') : t('global')),
         disabled: busy,
         select: () => {
           setGlobal(!global)
@@ -348,16 +305,18 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
       side="top"
       portal
       listClassName="vr-preferences"
-      submenuBackLabel="返回"
+      submenuBackLabel={t('back')}
       anchor={
         <button
           type="button"
           ref={trigger}
           className="vr-mode"
           title={
-            data ? '配图 · ' + labels[data.mode] + '　回答 · ' + detailLabels[data.detail] : '可视化偏好'
+            data
+              ? t('visualTitle') + labels[data.mode] + t('answerTitle') + detailLabels[data.detail]
+              : t('preferences')
           }
-          aria-label="会话可视化偏好"
+          aria-label={t('chatPreferences')}
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => {
@@ -378,7 +337,7 @@ export function Modes({ session = null, sessionId, useSessions = noSessions, dir
           >
             <path d="M3 4v16h18M6 14l5-6 4 5 6-8" />
           </svg>
-          <span>{labels[data?.mode] || '可视化'}</span>
+          <span>{labels[data?.mode] || t('visuals')}</span>
           <IconChevronDownOutlineRegular className="vr-chevron" aria-hidden="true" />
         </button>
       }

@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import { nsView } from './ns.js'
 import { box, el } from './view.js'
 import { prediction } from './predict.js'
@@ -12,7 +13,7 @@ export function feedback(correct, wrong, why) {
   const status = el(
     'div',
     'note grade ' + (correct ? 'right' : 'wrong'),
-    el('strong', '', correct ? '答对了。' : '再想一想。'),
+    el('strong', '', correct ? local('答对了。', 'Correct. ') : local('再想一想。', 'Try again. ')),
     !correct && wrong ? wrong + ' ' : '',
     why,
   )
@@ -31,7 +32,7 @@ export function setupPractice(ctx, restored) {
     delete state.practice
   }
   const toggle = action(
-    '预测下一步',
+    local('预测下一步', 'Predict next step'),
     () => {
       ctx.pause()
       if (state.practice) delete state.practice
@@ -47,7 +48,9 @@ export function setupPractice(ctx, restored) {
     const last = ctx.frame + 1 >= Number(view.dataset.frames)
     if (last || sheet?.at !== ctx.frame) delete state.practice
     toggle.disabled = last
-    toggle.textContent = state.practice ? '收起预测' : '预测下一步'
+    toggle.textContent = state.practice
+      ? local('收起预测', 'Hide prediction')
+      : local('预测下一步', 'Predict next step')
     toggle.setAttribute('aria-expanded', !!state.practice)
     if (!state.practice) return
     const { prompt, options, answer, why } = prediction(ctx)
@@ -56,8 +59,14 @@ export function setupPractice(ctx, restored) {
       'practice',
       box(
         'operation',
-        el('small', '', '预测下一步'),
-        el('span', 'muted', choice ? '已作答' : '作答后显示解析'),
+        el('small', '', local('预测下一步', 'Predict next step')),
+        el(
+          'span',
+          'muted',
+          choice
+            ? local('已作答', 'Answered')
+            : local('作答后显示解析', 'Answer to see the explanation'),
+        ),
       ),
       el('strong', '', prompt),
     )
@@ -75,22 +84,36 @@ export function setupPractice(ctx, restored) {
       buttons.append(b)
     }
     area.append(buttons)
-    ctx.summary += '。预测题：' + prompt
+    ctx.summary += local('。预测题：', '. Predict: ') + prompt
     if (choice) {
       const correct = sheet.choice === answer
-      const grade = feedback(correct, choice.feedback, '结果为「' + options[answer].label + '」。' + why)
+      const grade = feedback(
+        correct,
+        choice.feedback,
+        local('结果为「', 'Result “') + options[answer].label + local('」。', '”. ') + why,
+      )
       area.append(
         grade,
         box(
           'check',
-          el('span', 'muted', correct ? '可前进验证预测。' : '可改选其他答案，或前进查看实际变化。'),
-          action('查看下一步', () => {
+          el(
+            'span',
+            'muted',
+            correct
+              ? local('可前进验证预测。', 'Step forward to check your prediction.')
+              : local(
+                  '可改选其他答案，或前进查看实际变化。',
+                  'Choose another answer or step forward to see what happens.',
+                ),
+          ),
+          action(local('查看下一步', 'Show next step'), () => {
             ctx.jump(ctx.frame + 1)
             toggle.focus({ preventScroll: true })
           }),
         ),
       )
-      ctx.summary += ' 我的选择：' + choice.label + '。' + grade.textContent
+      ctx.summary +=
+        local(' 我的选择：', ' My answer: ') + choice.label + local('。', '. ') + grade.textContent
     }
     view.append(area)
   }
@@ -134,7 +157,7 @@ export function quiz(ctx) {
   const controls = box('quiz-actions')
   if (p.hint && !correct) {
     const toggle = action(
-      state.hintOpen ? '收起提示' : '给我提示',
+      state.hintOpen ? local('收起提示', 'Hide hint') : local('给我提示', 'Hint'),
       () => {
         state.hintOpen = !state.hintOpen
         update('.quiz-hint')
@@ -151,24 +174,31 @@ export function quiz(ctx) {
     const wrong = p.feedback?.[state.choice]
     const guided = !correct && (wrong || p.hint)
     const show = correct || !guided || state.reveal
-    const why = show ? (correct ? '' : '正确选项为「' + p.options[p.answer] + '」。') + p.why : ''
+    const why = show
+      ? (correct
+          ? ''
+          : local('正确选项为「', 'Correct answer “') + p.options[p.answer] + local('」。', '”. ')) +
+        p.why
+      : ''
     sheet.append(
       feedback(
         correct,
-        wrong || (!state.hintOpen && p.hint) || (!show ? '参照提示再试一次。' : ''),
+        wrong ||
+          (!state.hintOpen && p.hint) ||
+          (!show ? local('参照提示再试一次。', 'Use the hint to try again.') : ''),
         why,
       ),
     )
     if (guided && !show)
       controls.append(
-        action('查看解析', () => {
+        action(local('查看解析', 'Show explanation'), () => {
           state.reveal = true
           update('.quiz-retry')
         }),
       )
     controls.append(
       action(
-        correct ? '再做一次' : '重新作答',
+        correct ? local('再做一次', 'Try again') : local('重新作答', 'Retry'),
         () => {
           delete state.choice
           delete state.reveal
@@ -180,8 +210,23 @@ export function quiz(ctx) {
       ),
     )
   }
-  if (state.tries) controls.append(el('small', 'muted', '已作答 ' + state.tries + ' 次'))
+  if (state.tries)
+    controls.append(
+      el(
+        'small',
+        'muted',
+        local('已作答 ', 'Answered ') +
+          state.tries +
+          local(' 次', state.tries === 1 ? ' time' : ' times'),
+      ),
+    )
   if (controls.childElementCount) sheet.append(controls)
-  ctx.summary = p.question + (chosen ? (correct ? '。已答对。' : '。所选答案有误。') : '。尚未作答。')
+  ctx.summary =
+    p.question +
+    (chosen
+      ? correct
+        ? local('。已答对。', '. Correct.')
+        : local('。所选答案有误。', '. Incorrect.')
+      : local('。尚未作答。', '. Not answered yet.'))
   return sheet
 }

@@ -82,15 +82,21 @@ export function createTool(store) {
         required: ['id', 'version'],
         additionalProperties: false,
       },
-      render: (_, v) => [
+      render: (args, v) => [
         {
           type: 'text',
           text:
-            '已保存对话卡片 v' +
-            v.version +
-            '。本图已可嵌入，无需再调用工具预览或检查。将以下三行原样插在相关段落一次，说明图中要点。\n```dsh-visual\n' +
-            v.id +
-            '\n```',
+            args?.language === 'en'
+              ? 'Visual v' +
+                v.version +
+                ' saved. Embed this fence once near the relevant explanation. No further preview or verification call is needed.\n```dsh-visual\n' +
+                v.id +
+                '\n```'
+              : '已保存对话卡片 v' +
+                v.version +
+                '。本图已可嵌入，无需再调用工具预览或检查。将以下三行原样插在相关段落一次，说明图中要点。\n```dsh-visual\n' +
+                v.id +
+                '\n```',
         },
       ],
       presentationMeta: (args, v) => (isId(args?.previous) ? { ...v, previous: args.previous } : v),

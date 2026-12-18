@@ -1,3 +1,5 @@
+import { numberLabel } from '../locale/format.js'
+import { local } from '../locale/language.js'
 import { exportRows, tableData, tableState, visibleRows } from '../table.js'
 import { box, el } from './view.js'
 import css from './table.css'
@@ -16,8 +18,8 @@ export function tableView(ctx, item, index) {
   const controls = box('dt-controls')
   const status = el('span', 'dt-status')
   status.setAttribute('role', 'status')
-  const clear = el('button', 'dt-clear', '清空')
-  const download = el('button', 'dt-export', '导出 CSV')
+  const clear = el('button', 'dt-clear', local('清空', 'Clear'))
+  const download = el('button', 'dt-export', local('导出 CSV', 'Export CSV'))
   const input = el('input', 'dt-filter')
   const head = el('tr', '')
   const body = el('tbody', '')
@@ -35,8 +37,8 @@ export function tableView(ctx, item, index) {
     clear.disabled = !state.query
     download.disabled = !visible.length
     status.textContent = state.query
-      ? '匹配 ' + visible.length + ' / ' + rows.length + ' 行'
-      : rows.length + ' 行'
+      ? local('匹配 ', 'Matches ') + visible.length + ' / ' + rows.length + local(' 行', ' rows')
+      : rows.length + local(' 行', ' rows')
     for (const [i, th] of [...head.children].entries()) {
       if (state.column === i)
         th.setAttribute('aria-sort', state.order === 1 ? 'ascending' : 'descending')
@@ -44,14 +46,18 @@ export function tableView(ctx, item, index) {
     }
     body.replaceChildren()
     if (!visible.length) {
-      const empty = el('td', 'dt-empty', '未找到匹配项，请修改或清空筛选条件。')
+      const empty = el(
+        'td',
+        'dt-empty',
+        local('未找到匹配项，请修改或清空筛选条件。', 'No matches. Change or clear the filter.'),
+      )
       empty.colSpan = columns.length
       body.append(el('tr', '', empty))
     }
     for (const row of visible) {
       const tr = el('tr', '')
       row.forEach((value, i) => {
-        const td = el('td', numbers[i] ? 'dt-number' : '', String(value ?? '—'))
+        const td = el('td', numbers[i] ? 'dt-number' : '', numberLabel(value))
         td.dataset.column = columns[i]
         if (value === null) td.classList.add('dt-missing')
         tr.append(td)
@@ -69,8 +75,11 @@ export function tableView(ctx, item, index) {
     if (fixed) th.textContent = label
     else {
       const button = el('button', 'dt-sort', el('span', '', label))
-      button.setAttribute('aria-label', '按' + label + '排序')
-      button.title = '依次切换升序、降序和原序'
+      button.setAttribute('aria-label', local('按', 'Sort by ') + label + local('排序', ''))
+      button.title = local(
+        '依次切换升序、降序和原序',
+        'Cycle through ascending, descending and original order',
+      )
       button.onclick = () => {
         state.order = state.column !== i ? 1 : state.order === 1 ? -1 : 0
         state.column = state.order ? i : -1
@@ -83,8 +92,8 @@ export function tableView(ctx, item, index) {
   if (!fixed) {
     input.type = 'search'
     input.maxLength = 120
-    input.placeholder = '筛选所有列'
-    input.setAttribute('aria-label', '筛选所有列')
+    input.placeholder = local('筛选所有列', 'Filter all columns')
+    input.setAttribute('aria-label', local('筛选所有列', 'Filter all columns'))
     input.value = input.defaultValue = state.query
     function search() {
       if (input.value === state.query) return
@@ -112,7 +121,10 @@ export function tableView(ctx, item, index) {
   if (issues.length) {
     const warning = box(
       'dt-issues',
-      issues.slice(0, 2).join('。') + (issues.length > 2 ? '。共跳过 ' + issues.length + ' 行。' : ''),
+      issues.slice(0, 2).join(local('。', ' ')) +
+        (issues.length > 2
+          ? local('。共跳过 ', ' Skipped ') + issues.length + local(' 行。', ' rows.')
+          : ''),
     )
     warning.setAttribute('role', 'status')
     view.append(warning)

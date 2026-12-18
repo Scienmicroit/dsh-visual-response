@@ -1,5 +1,6 @@
+import { local } from '../locale/language.js'
 import { validate, chartKinds, lessonKinds } from '../spec.js'
-import { ExpressionError } from '../math.js'
+import { ExpressionError, plotPowers } from '../math.js'
 
 // The fence carries data only. Custom programs and versioned edits remain
 // explicit tool calls. Both paths use the same validators and isolated frames.
@@ -30,7 +31,13 @@ function normalizeMath(expr, names) {
     /\s+|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|Math\.([A-Za-z0-9_]+)|[a-zA-Z]\w*|π|\*\*|[()+\-*/%,]/iy
   expr = expr.replaceAll('−', '-')
   if (expr.length > 1200 || /\/[/\*]|\+\+|--/.test(expr))
-    throw new ExpressionError('请使用简短的数学表达式，省略注释和自增、自减运算。')
+    throw new ExpressionError(
+      local(
+        '请使用简短的数学表达式，省略注释和自增、自减运算。',
+        'Use a short math expression without comments or increment and decrement operators.',
+      ),
+    )
+  if (expr.includes('^')) expr = plotPowers(expr, names)
   let result = ''
   while (token.lastIndex < expr.length) {
     const m = token.exec(expr)
@@ -39,7 +46,12 @@ function normalizeMath(expr, names) {
     // named pi or a substring of a longer identifier.
     if ((name === 'pi' || name === 'PI' || name === 'π') && !names.has(name)) {
       if (/[\w.)π]\s*$/.test(result) || /^\s*[\w.(π]/.test(expr.slice(token.lastIndex)))
-        throw new ExpressionError('π 是常量，乘法请显式写 *，例如 2*pi*x。')
+        throw new ExpressionError(
+          local(
+            'π 是常量，乘法请显式写 *，例如 2*pi*x。',
+            'π is a constant. Write multiplication explicitly, e.g. 2*pi*x.',
+          ),
+        )
       result += 'Math.PI'
       continue
     }
@@ -59,11 +71,20 @@ function normalizeMath(expr, names) {
         : /^[A-Za-z]/.test(m[0]) && !names.has(m[0]))
     )
       throw new ExpressionError(
-        '请检查变量和函数名。仅支持坐标、已声明的滑块和常用数学函数，如 exp(-x)。',
+        local(
+          '请检查变量和函数名。仅支持坐标、已声明的滑块和常用数学函数，如 exp(-x)。',
+          'Check variable and function names. Use coordinates, declared sliders and common functions such as exp(-x).',
+        ),
       )
     result += name
   }
-  if (result.length > 1200) throw new ExpressionError('展开函数名后，表达式不能超过 1200 个字符。')
+  if (result.length > 1200)
+    throw new ExpressionError(
+      local(
+        '展开函数名后，表达式不能超过 1200 个字符。',
+        'The expanded expression exceeds 1,200 characters.',
+      ),
+    )
   return result
 }
 
@@ -114,7 +135,12 @@ export function inlineSpec(input) {
     if (type === data?.kind) type = lessonKinds.includes(type) ? 'lesson' : 'chart'
   }
   if (!inlineKinds.has(type) || Object.hasOwn(input, 'previous'))
-    throw Error('正文仅支持内置图形，自定义程序和版本修订请用 visualize')
+    throw Error(
+      local(
+        '正文仅支持内置图形，自定义程序和版本修订请用 visualize',
+        'Inline figures must use built-in types. Use visualize for custom programs and revisions.',
+      ),
+    )
   const spec = { ...input, type }
   if (spec.type === 'lesson') {
     const data = typeof spec.content === 'string' ? JSON.parse(spec.content) : spec.content
@@ -148,7 +174,11 @@ export function inlineSpec(input) {
       for (const key of ['controls', 'static']) {
         if (!Object.hasOwn(content, key)) continue
         if (Object.hasOwn(spec, key) && JSON.stringify(spec[key]) !== JSON.stringify(content[key]))
-          throw Error('顶层与图形内容中的 ' + key + ' 设置冲突')
+          throw Error(
+            local('顶层与图形内容中的 ', 'Conflicting values for ') +
+              key +
+              local(' 设置冲突', ' in the figure and its content'),
+          )
         spec[key] = content[key]
         delete content[key]
       }
@@ -197,7 +227,8 @@ function punctuation(raw) {
   }
 }
 export function parseInline(raw) {
-  if (raw.length > maxInlineLength) throw Error('图形过大，请拆分图形')
+  if (raw.length > maxInlineLength)
+    throw Error(local('图形过大，请拆分图形', 'Figure too large. Split it into smaller figures.'))
   let input
   try {
     input = JSON.parse(raw)
@@ -208,7 +239,7 @@ export function parseInline(raw) {
     try {
       input = punctuation(raw)
     } catch {
-      throw Error('图形 JSON 不完整或格式错误')
+      throw Error(local('图形 JSON 不完整或格式错误', 'Invalid or incomplete chart JSON'))
     }
   }
   if (input?.type === 'lesson') {
@@ -254,7 +285,10 @@ export function parseInline(raw) {
       }
     })
     if (!kept.length || !omitted.length) throw error
-    const note = '部分图形未显示。第 ' + omitted.join('、') + ' 组数据或表达式无效。'
+    const note =
+      local('部分图形未显示。第 ', 'Some data was omitted. Series ') +
+      omitted.join('、') +
+      local(' 组数据或表达式无效。', ' has invalid data or an invalid expression.')
     const description = note + (input.description ? ' ' + input.description : '')
     return inlineSpec({ ...input, description, content: { ...p, [field]: kept } })
   }

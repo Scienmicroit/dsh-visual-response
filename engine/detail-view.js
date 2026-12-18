@@ -1,5 +1,6 @@
+import { narrative as local } from '../locale/language.js'
 import { box, el, drawing } from './view.js'
-import { sketchWarning } from '../math.js'
+import { localizedSketchWarning } from '../math.js'
 import { colorsFor } from './palette.js'
 import { localRange, localSegments, turningIndices, differenceLine, envelopes } from './detail-data.js'
 
@@ -25,7 +26,11 @@ function ticks(axis, [a, b]) {
   return {
     labels: box('detail-' + axis, ...labels.map((s) => el('span', '', s))),
     note: offset
-      ? (axis === 'y' ? '纵' : '横') + '轴显示 ' + axis + (offset < 0 ? ' + ' : ' − ') + Math.abs(offset)
+      ? (axis === 'y' ? local('纵', 'Vertical') : local('横', 'Horizontal')) +
+        local('轴显示 ', ' axis shows ') +
+        axis +
+        (offset < 0 ? ' + ' : ' − ') +
+        Math.abs(offset)
       : '',
   }
 }
@@ -34,19 +39,26 @@ function sampleLabel(xs, data, indices) {
   const pairs = indices
     .filter((i) => Number.isFinite(data[i]))
     .map((i) => '(' + fmt(xs[i]) + ', ' + fmt(data[i]) + ')')
-  return pairs.length ? box('detail-samples', '样本 (x, y)  ' + pairs.join('  ·  ')) : null
+  return pairs.length
+    ? box('detail-samples', local('样本 (x, y)  ', 'Samples (x, y)  ') + pairs.join('  ·  '))
+    : null
 }
-function zoom(xs, lines, y, interval, marks, options = {}, title = '局部放大') {
+function zoom(xs, lines, y, interval, marks, options = {}, title = local('局部放大', 'Close-up')) {
   const head = box('detail-heading', el('strong', '', title), el('span', '', interval))
   const pane = box('detail-pane detail-zoom', head)
   if (!y || !xs.length) {
-    pane.append('局部区间缺少可用的有限取样，请调整范围。')
+    pane.append(
+      local(
+        '局部区间缺少可用的有限取样，请调整范围。',
+        'No finite samples in this interval. Adjust the range.',
+      ),
+    )
     return pane
   }
   const x = [xs[0], xs.at(-1)]
   const xt = ticks('x', x),
     yt = ticks('y', y)
-  const { image, add } = drawing(500, 160, '原式重新取样，' + interval)
+  const { image, add } = drawing(500, 160, local('原式重新取样，', 'Resampled function, ') + interval)
   image.setAttribute('preserveAspectRatio', 'none')
   for (const i of [0, 0.25, 0.5, 0.75, 1]) {
     add('path', { ...pen('var(--rule)', 1), d: 'M' + 500 * i + ' 0v160M0 ' + 160 * i + 'h500' })
@@ -118,12 +130,24 @@ function zoom(xs, lines, y, interval, marks, options = {}, title = '局部放大
     xt.note,
     envelope &&
       (hasEnvelope
-        ? '虚线连接样本峰谷，仅为估计包络，不能据此确认上下界。'
-        : '连续峰谷不足，未连包络线。'),
-    options.y && '纵轴按框选范围显示，框外部分已裁切。',
+        ? local(
+            '虚线连接样本峰谷，仅为估计包络，不能据此确认上下界。',
+            'Dashed lines connect sampled peaks and troughs. They only estimate the envelope and cannot establish bounds.',
+          )
+        : local('连续峰谷不足，未连包络线。', 'Too few consecutive extrema to draw an envelope.')),
+    options.y &&
+      local('纵轴按框选范围显示，框外部分已裁切。', 'The vertical axis is clipped to the selection.'),
     yt.note,
-    flat && '取样读数相同，可能受数值精度限制。',
-    gaps && '变化过快或缺少取样处已断开，散点为有效样本。',
+    flat &&
+      local(
+        '取样读数相同，可能受数值精度限制。',
+        'Identical sample values may reflect limited precision.',
+      ),
+    gaps &&
+      local(
+        '变化过快或缺少取样处已断开，散点为有效样本。',
+        'Gaps indicate rapid changes or missing samples. Dots mark valid samples.',
+      ),
   ].filter(Boolean)
   pane.append(...labels)
   if (notes.length) pane.append(box('detail-caption', notes.join(' · ')))
@@ -146,7 +170,12 @@ function waveSketch(pane, plan, lines, waves, bounds) {
     }
   }
   if (!line) {
-    pane.append('当前取样不足以显示反复起伏，未绘制振荡草图。可调整局部范围。')
+    pane.append(
+      local(
+        '当前取样不足以显示反复起伏，未绘制振荡草图。可调整局部范围。',
+        'Too few samples to sketch repeated oscillations. Adjust the interval.',
+      ),
+    )
     return
   }
   const values = sides.flat()
@@ -155,13 +184,15 @@ function waveSketch(pane, plan, lines, waves, bounds) {
     [...data, ...line.data].every((v) => !Number.isFinite(v) || (v >= bounds[0] && v <= bounds[1]))
   const range = fits ? bounds : [Math.min(...values), Math.max(...values)]
   if (!Number.isFinite(range[1] - range[0])) {
-    pane.append('取样超出可显示的数值范围。')
+    pane.append(local('取样超出可显示的数值范围。', 'Samples exceed the display range.'))
     return
   }
   const { image, add } = drawing(
     500,
     160,
-    '向 ' + fmt(plan.center) + ' 靠近的代表取样，间距和次数已简化',
+    local('向 ', 'Samples near ') +
+      fmt(plan.center) +
+      local(' 靠近的代表取样，间距和次数已简化', ' with simplified spacing and count'),
   )
   image.setAttribute('preserveAspectRatio', 'none')
   for (const y of [16, 144])
@@ -202,11 +233,19 @@ function waveSketch(pane, plan, lines, waves, bounds) {
   for (const delta of [-8, 0, 8])
     add('path', { ...pen('var(--muted)', 3), d: 'M' + (gap + delta) + ',80h0' })
   const guide = fits
-    ? '参考范围 [' + bounds.map(fmt).join(', ') + ']。'
+    ? local('参考范围 [', 'Reference range [') + bounds.map(fmt).join(', ') + local(']。', '].')
     : bounds
-      ? '取样超出给定范围，已舍弃该范围。'
+      ? local(
+          '取样超出给定范围，已舍弃该范围。',
+          'Samples fall outside the specified range, so it was discarded.',
+        )
       : ''
-  const direction = pivot === 0 ? '从右侧' : pivot === 500 ? '从左侧' : '从两侧'
+  const direction =
+    pivot === 0
+      ? local('从右侧', 'Right-hand samples')
+      : pivot === 500
+        ? local('从左侧', 'Left-hand samples')
+        : local('从两侧', 'Two-sided samples')
   pane.append(
     image,
     box(
@@ -214,11 +253,11 @@ function waveSketch(pane, plan, lines, waves, bounds) {
       line.name +
         ' · ' +
         direction +
-        '靠近 x = ' +
+        local('靠近 x = ', ' near x = ') +
         fmt(plan.center) +
-        ' 时的代表取样，省略重复起伏。' +
+        local(' 时的代表取样，省略重复起伏。', '. Repeated oscillations omitted. ') +
         guide +
-        '图中次数不代表实际频率。',
+        local('图中次数不代表实际频率。', 'The number of waves does not indicate the actual frequency.'),
     ),
     measured,
   )
@@ -226,10 +265,14 @@ function waveSketch(pane, plan, lines, waves, bounds) {
 
 function trendSketch(pane, lines, y) {
   if (!y) {
-    pane.append('没有足够的局部取样，暂不画草图。')
+    pane.append(local('没有足够的局部取样，暂不画草图。', 'Too few local samples to draw a sketch.'))
     return
   }
-  const { image, add } = drawing(500, 160, '曲线趋势示意，间距已调整')
+  const { image, add } = drawing(
+    500,
+    160,
+    local('曲线趋势示意，间距已调整', 'Trend sketch with adjusted spacing'),
+  )
   image.setAttribute('preserveAspectRatio', 'none')
   // A single positive gain relative to the first curve preserves its shape
   // and never splits ties. Skip amplification on mismatched domains.
@@ -268,18 +311,21 @@ function trendSketch(pane, lines, y) {
       box(
         'detail-caption',
         widen
-          ? '以 ' + lines[0].name + ' 为基准放大间距，颜色与原图一致。'
-          : '仅示意局部走势，省略部分取样。',
+          ? local('以 ', 'Gaps magnified relative to ') +
+              lines[0].name +
+              local(' 为基准放大间距，颜色与原图一致。', '. Colors match the original plot.')
+          : local('仅示意局部走势，省略部分取样。', 'Local trend only. Some samples omitted.'),
       ),
     )
-  else pane.append('有效线段不足，暂不画趋势草图。')
+  else
+    pane.append(local('有效线段不足，暂不画趋势草图。', 'Too few valid segments to sketch the trend.'))
 }
 
 export function detailView(ctx, p, plan, rows, waves, marks = []) {
   const { range, xs } = plan
   const { mode, focus, bounds } = p.detail
   const colors = colorsFor(ctx.dark)
-  const lines = (p.curves || [{ name: '函数' }])
+  const lines = (p.curves || [{ name: local('函数', 'Function') }])
     .map(({ name }, i) => ({
       name,
       index: i,
@@ -305,22 +351,46 @@ export function detailView(ctx, p, plan, rows, waves, marks = []) {
     if (p.detail.difference) {
       const diff = differenceLine(lines, p.detail.difference)
       const panel = diff
-        ? zoom(xs, [diff], localRange([diff]), interval, [], {}, '差值 · ' + diff.name)
-        : box('detail-pane', '请显示参与相减的两条曲线。')
+        ? zoom(
+            xs,
+            [diff],
+            localRange([diff]),
+            interval,
+            [],
+            {},
+            local('差值 · ', 'Difference · ') + diff.name,
+          )
+        : box(
+            'detail-pane',
+            local('请显示参与相减的两条曲线。', 'Show both curves to see their difference.'),
+          )
       panel.classList.remove('detail-zoom')
       panel.classList.add('detail-difference')
-      if (diff) panel.append(box('detail-caption', '同一横坐标下逐点相减。接近零时可能有舍入误差。'))
+      if (diff)
+        panel.append(
+          box(
+            'detail-caption',
+            local(
+              '同一横坐标下逐点相减。接近零时可能有舍入误差。',
+              'Values are subtracted at the same x. Rounding can affect results near zero.',
+            ),
+          ),
+        )
       group.append(panel)
     }
   }
   if (mode !== 'zoom') {
     const pane = box(
       'detail-pane detail-sketch',
-      box('detail-heading', el('strong', '', '局部草图 · 非等比例'), el('span', '', interval)),
+      box(
+        'detail-heading',
+        el('strong', '', local('局部草图 · 非等比例', 'Local sketch · Not to scale')),
+        el('span', '', interval),
+      ),
     )
     if (focus === 'oscillation') waveSketch(pane, plan, lines, waves, bounds)
     else trendSketch(pane, lines, y)
-    pane.append(el('aside', 'detail-warning', sketchWarning))
+    pane.append(el('aside', 'detail-warning', localizedSketchWarning()))
     group.append(pane)
   }
   return group

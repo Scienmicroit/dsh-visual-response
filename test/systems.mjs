@@ -56,6 +56,7 @@ export async function systemLessons({ page, frame, card, stream, button, natural
     await naturalHeight()
     await card.screenshot({ path: '.local/shots/sys-' + kind + '.png' })
     if (!exportDemo) return
+    const step = Number(await seek.inputValue())
     const download = page.waitForEvent('download')
     await button('HTML').click()
     const path = '.local/shots/sys-' + kind + '.html'
@@ -65,8 +66,12 @@ export async function systemLessons({ page, frame, card, stream, button, natural
       await offline.context().setOffline(true)
       await offline.goto(pathToFileURL(path).href)
       const f = offline.frameLocator('iframe')
+      const saved = f.locator('#seek')
+      assert.equal(await saved.inputValue(), String(step))
+      await f.getByLabel('上一步').click()
+      assert.equal(await saved.inputValue(), String(step - 1))
       await f.getByLabel('下一步').click()
-      assert.equal(await f.locator('#seek').inputValue(), '1')
+      assert.equal(await saved.inputValue(), String(step))
     } finally {
       await offline.close()
     }

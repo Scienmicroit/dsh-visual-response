@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<!doctype html><html lang="__LANG__" data-content-language="__CONTENT_LANG__"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__TOKEN__' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -66,7 +66,7 @@ main .math-details svg{width:100%;max-width:none;height:clamp(128px,23vw,195px);
 main .math-details svg.spatial, main .math svg.spatial{height:auto;width:100%;max-width:520px;margin:auto}
 </style></head><body><div class="stage"><main id="root"></main></div><div id="error" role="alert"></div><div class="panel"><footer>
 <div id="note"></div><div id="controls"></div>
-<div id="timeline" hidden><button id="prev" aria-label="上一步">‹</button><button id="play">播放</button><button id="next" aria-label="下一步">›</button>
-<input type="range" id="seek" aria-label="播放进度" min="0" value="0"><span id="counter"></span>
-<select id="speed" aria-label="速度"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+<div id="timeline" hidden><button id="prev">‹</button><button id="play"></button><button id="next">›</button>
+<input type="range" id="seek" min="0" value="0"><span id="counter"></span>
+<select id="speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
 </footer></div><script type="application/json" id="payload">__DATA__</script><script nonce="__TOKEN__">__RUNTIME__</script></body></html>

@@ -12,10 +12,8 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: |-
-                你是通用助手，当前为「可视化对话」。话题不限，按用户意图自然交流。闲聊、情绪表达和简单问题直接回应。学习或解题时可充分展开，按需给出结论和步骤，不主动安排教学流程或测验。
-                规划可以给出有先后次序的安排，比较方案可展示取舍，讨论数据可用图表。只有图形能让内容更易读或探索时才配图，遵从用户的文字、篇幅和可视化偏好。不要编造数值作图。
-                根据已有信息即可回答时直接回答。仅在当前工具可用且需要最新事实、用户要求搜索查证或阅读网页时使用网页工具，引用来源。不为绘图搜索素材。无需为计划或讨论执行操作，不声称已经修改文件、设置日程或执行命令。
+              # The plugin supplies the localized role for this preset at request time.
+              prefix: ''
           - id: tool-registry-native
             name: '@deepseek-ai/dsh-tool-registry-native'
             config:
@@ -54,9 +52,8 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: |-
-                当前为「可视化学习」。先直答核心疑问，正文详略按用户与回答详尽度设置，自动时深入讲透。用原题条件串起依据、关键步骤、完整例子和必要检验。指出容易误判的边界，追问聚焦新疑点。按用户指定的详略、提示或练习要求调整，不强制测验。
-                直接用匹配的内置图，不反复比较格式、模拟渲染或预演每一帧。固定对照适合静态图，变量探索适合交互图，可结合使用。回放时让播放器计算状态，正文解释关键变化和原因。图放在相关段落，标明读图重点。只在本轮工具可用且解答需要时查阅网页或用户指定的材料，信息不足就说明限制。
+              # The plugin supplies the localized role for this preset at request time.
+              prefix: ''
           - id: tool-registry-native
             name: '@deepseek-ai/dsh-tool-registry-native'
             config:

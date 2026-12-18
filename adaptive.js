@@ -1,3 +1,5 @@
+import { turnLanguages } from './locale/turn.js'
+import * as en from './locale/teaching.en.js'
 import { conceptRequest, everydayTopic, newConcept, userInput } from './scenes.js'
 import { timed, sorts, sortNames } from './lessons.js'
 import { predictionTarget } from './timeline.js'
@@ -86,6 +88,25 @@ const subjects = [
   ['pipeline', /流水线|数据冒险|转发路径/],
   ['math', /导数|矩阵|极限|积分|微分|正弦|余弦|向量/],
 ]
+const englishSubjects = [
+  ['uml', /\b(?:uml|class diagrams?|composition|aggregation)\b/i],
+  ['usecase', /\buse[ -]case diagrams?\b/i],
+  ['er', /\b(?:er diagrams?|erd|entity[ -]relationship)\b/i],
+  ['dfd', /\bdata[ -]flow diagrams?\b/i],
+  ['ns', /\b(?:Nassi[ –-]Shneiderman|N-S diagrams?)\b/i],
+  ['banker', /\b(?:banker|safe sequence|deadlock avoidance)\b/i],
+  ['pv', /\b(?:semaphores?|mutex)\b/i],
+  ['schedule', /\b(?:scheduling|time slice|fcfs|sjf)\b/i],
+  ['paging', /\b(?:page (?:faults?|replacement)|page frames?)\b/i],
+  ['pipeline', /\b(?:pipelines?|data hazard)\b/i],
+  ['math', /\b(?:derivative|integral|limits?|matrix|vectors?|sine|cosine)\b/i],
+  ['queue', /\b(?:queues?|enqueue|dequeue)\b/i],
+  ['stack', /\bstacks?\b/i],
+  ['linked', /\blinked lists?\b/i],
+  ['tree', /\bbinary trees?\b/i],
+  ['graph', /\b(?:BFS|DFS|graph traversal)\b/i],
+  ...sorts.map((k) => [k, new RegExp('\\b' + k + '[ -]?sort(?:ing)?\\b', 'i')]),
+]
 const diagramFocus = {
   uml: '把连线两端的角色、线型和箭头方向对应起来。',
   usecase: '先区分参与者和系统边界，再对照用例之间的箭头方向。',
@@ -97,23 +118,38 @@ function subject(value) {
   return (
     subjects.find(([, pattern]) => pattern.test(value))?.[0] ||
     Object.keys(topics).find((key) => value.includes(topics[key])) ||
+    englishSubjects.find(([, pattern]) => pattern.test(value))?.[0] ||
     everydayTopic(value)
   )
 }
 function question(value) {
   return value
     .slice(0, 1600)
-    .split(/\n(?:以下是当前画面数据|>|\x60{3})/)[0]
+    .split(/\n(?:以下是当前画面数据|Current view for reference only|>|\x60{3})/)[0]
     .trim()
 }
 function intent(q, sameTopic = false) {
   if (
     !q ||
+    /\b(?:new topic|another question|start over|code only|no explanation|just the code)\b/i.test(q) ||
     /换个话题|另一个问题|新话题|不要参考|忽略之前|重新开始|只要代码|仅输出代码|(?:不用|不要|不需要)(?:讲解|解释)/.test(
       q,
     )
   )
     return ''
+  if (
+    /\b(?:just (?:a |one )?hint|hints? only|only (?:a )?hint|no (?:answer|solution)|(?:don['’]t|do not) (?:give|reveal|show) (?:me )?the (?:answer|solution))\b/i.test(
+      q,
+    )
+  )
+    return 'hints'
+  if (/\b(?:quiz me|test me|give me (?:a |some )?(?:quiz|practice questions?))\b/i.test(q)) return ''
+  if (/\b(?:check my|is my .+ (?:correct|right))\b/i.test(q)) return 'check'
+  if (/\b(?:beginner|from scratch|new to|first time)\b/i.test(q)) return 'beginner'
+  if (/\b(?:walk me through|each (?:step|pass)|step by step)\b/i.test(q)) return 'walk'
+  if (/\b(?:solve|calculate|prove)\b/i.test(q)) return 'solve'
+  if (/\b(?:still (?:lost|unclear)|don['’]t understand|too fast|slow down)\b/i.test(q)) return 'confused'
+  if (/\b(?:why|continue|this step|how come)[?!. ]*$/i.test(q)) return 'reason'
   if (/只(?:要|给|需).{0,3}提示|(?:别|不要|不必).{0,6}(答案|解答|结果)|让我自己/.test(q)) return 'hints'
   if (/考考我|给我.{0,4}(练习|自测|测验)|只出题/.test(q)) return ''
   if (/只要答案|只给结论|一句话|简短|简洁|简单说|精简|别展开|briefly|just the answer/i.test(q))
@@ -128,7 +164,7 @@ function intent(q, sameTopic = false) {
   if (/零基础|初学|新手|小白|刚接触|第一次学|入门|从零开始|容易一点|简单的例子/.test(q))
     return 'beginner'
   if (/进阶|我已(?:经)?会|已掌握|复杂(?:的)?例|难一点|更难|综合应用/.test(q)) return 'extend'
-  if (/一步步|一步一步|分步(展示|推导|演示|讲解)|逐步(展示|演示|推导|讲解)|每一步|step.by.step/i.test(q))
+  if (/一步步|一步一步|(?:分步|逐步)(展示|推导|演示|讲解|解释)|每一步|step.by.step/i.test(q))
     return 'walk'
   if (
     /分不清|混淆|怎么区分|如何区分|(?:对比|比较).{1,32}(与|和|跟)|各变了什么|区别|异同|分别有什么|difference between|compare .+ (and|with) /i.test(
@@ -233,26 +269,49 @@ function suggest(state, query, image) {
 
 // Adapt the next example without recording the exercise or its answer.
 function progression(strategy, state, q, detail) {
+  const select = (zh, en) => (state.english ? en : zh)
   if (
     !['concept', 'beginner', 'extend', 'example', 'walk'].includes(strategy) ||
     detail === 'brief' ||
+    /\b(?:no|without|skip) (?:more )?examples?\b/i.test(q) ||
     /(?:不必|别|不要|不需要|不用|无需).{0,5}(?:举例|例子|示例|实例)|只(?:需|讲|看|解释|要)|仅(?:需|讲|解释)/.test(
       q,
     )
   )
     return ''
   if (state.given && strategy !== 'example')
-    return '保留给定材料和数据，先单独读懂一个局部，再放回原题串联，勿另换综合题。'
-  if (strategy === 'extend') return '沿用已掌握的例子，增加一个边界或约束，比较结果为什么变化。'
+    return select(
+      '保留给定材料和数据，先单独读懂一个局部，再放回原题串联，勿另换综合题。',
+      'Keep the given material. Explain one part before reconnecting it to the whole.',
+    )
+  if (strategy === 'extend')
+    return select(
+      '沿用已掌握的例子，增加一个边界或约束，比较结果为什么变化。',
+      'Vary one constraint of the familiar example and explain the difference.',
+    )
   if (strategy === 'beginner' || strategy === 'example')
-    return '先选能手算的最小例子，只演示一个新规则，明确起点和结果。'
+    return select(
+      '先选能手算的最小例子，只演示一个新规则，明确起点和结果。',
+      'Use a minimal hand-worked example with one new rule and clear endpoints.',
+    )
   const next = detail === 'detailed' || /由浅入深|从易到难|循序渐进|从简到难|由易到难|进阶|综合/.test(q)
   return (
-    '首例用少量数据讲清一个规则，首个完整实例只组合必要构件，逐步只增加一个难点。' +
+    select(
+      '首例用少量数据讲清一个规则，首个完整实例只组合必要构件，逐步只增加一个难点。',
+      'Start small and add one idea at a time. ',
+    ) +
     (state.subject === 'ns'
-      ? '可从一次判断过渡到短循环内的判断，避免同时叠加校验、多路分支和子程序。'
+      ? select(
+          '可从一次判断过渡到短循环内的判断，避免同时叠加校验、多路分支和子程序。',
+          'Move from one condition to a condition in a loop. ',
+        )
       : '') +
-    (next ? '再用相同输入演示进阶变体，指出新增条件如何影响结果。' : '')
+    (next
+      ? select(
+          '再用相同输入演示进阶变体，指出新增条件如何影响结果。',
+          'Reuse the inputs for an advanced variant and explain what changes.',
+        )
+      : '')
   )
 }
 
@@ -334,8 +393,29 @@ export function createAdaptive(prefs, now = Date.now, acceptRequest = () => fals
     query = question(query)
     if (!image && !sessions.has(id) && !intent(query) && !subject(query)) return
     const state = touch(id)
+    state.english = turnLanguages(query, state).english
     const strategy = suggest(state, query, image)
     const last = state.answers.at(-1)
+    state.strategy = strategy
+    if (state.english) {
+      const notes = ['Adaptive explanation. Follow the current request first.', en.strategies[strategy]]
+      if (!['brief', 'hints', 'check'].includes(strategy)) notes.push(en.diagrams[state.subject])
+      if (['walk', 'guide', 'transfer'].includes(strategy)) notes.push(en.focus[state.subject])
+      if (last && ['retry', 'rebuild', 'corrected'].includes(strategy)) {
+        const target = last.kind === 'quiz' ? '' : predictionTarget(last.kind, last.frame, (_, en) => en)
+        notes.push(
+          'Recent practice on ' + last.kind + ' ' + target + '.',
+          en.focus[last.kind] ||
+            (sorts.includes(last.kind) ? 'Distinguish comparisons from writes.' : ''),
+        )
+      }
+      notes.push(
+        progression(strategy, state, query, prefs.get(id).detail),
+        'Do not repeat this guidance or judge the learner.',
+      )
+      state.hint = strategy ? notes.filter(Boolean).join(' ') : ''
+      return
+    }
     let detail = ['brief', 'hints', 'check'].includes(strategy) ? '' : diagramFocus[state.subject] || ''
     if (['walk', 'guide', 'transfer'].includes(strategy)) detail += focus[state.subject] || ''
     if (last && ['retry', 'rebuild', 'corrected'].includes(strategy)) {
@@ -344,7 +424,6 @@ export function createAdaptive(prefs, now = Date.now, acceptRequest = () => fals
       const tip = focus[last.kind] || (sorts.includes(last.kind) ? '区分比较与实际写入。' : '')
       detail += '最近练习为' + subject + step + '。' + tip
     }
-    state.strategy = strategy
     state.hint = strategy
       ? '本轮自适应讲解（' +
         strategiesUI[strategy] +
@@ -360,7 +439,14 @@ export function createAdaptive(prefs, now = Date.now, acceptRequest = () => fals
     if (!allowed(id)) return ''
     const suggestion = sessions.get(id)?.hint
     if (!suggestion) return ''
-    return suggestion + (prefs.get(id).detail === 'brief' ? '保持简洁，仅点明关键一步。' : '')
+    return (
+      suggestion +
+      (prefs.get(id).detail === 'brief'
+        ? sessions.get(id).english
+          ? ' Keep it brief.'
+          : '保持简洁，仅点明关键一步。'
+        : '')
+    )
   }
   function status(id) {
     prune()

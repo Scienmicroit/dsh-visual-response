@@ -1,3 +1,4 @@
+import { local, narrative } from '../locale/language.js'
 import { linear, treeOrders, graphOrders, validOp } from '../lessons.js'
 import { linearSteps, treeTrace, graphTrace, structureState } from './traversal.js'
 import { el, box, drawing } from './view.js'
@@ -5,21 +6,21 @@ import { textSpan } from './measure.js'
 import { shownFrame } from '../timeline.js'
 
 const names = {
-  stack: '栈',
-  queue: '队列',
-  linked: '单链表',
-  preorder: '前序',
-  inorder: '中序',
-  postorder: '后序',
-  level: '层序',
-  bfs: '广度优先 BFS',
-  dfs: '深度优先 DFS',
+  stack: narrative('栈', 'Stack'),
+  queue: narrative('队列', 'Queue'),
+  linked: narrative('单链表', 'Linked list'),
+  preorder: narrative('前序', 'Preorder'),
+  inorder: narrative('中序', 'Inorder'),
+  postorder: narrative('后序', 'Postorder'),
+  level: narrative('层序', 'Level order'),
+  bfs: narrative('广度优先 BFS', 'Breadth-first (BFS)'),
+  dfs: narrative('深度优先 DFS', 'Depth-first (DFS)'),
 }
 const rules = {
-  preorder: '根 → 左 → 右',
-  inorder: '左 → 根 → 右',
-  postorder: '左 → 右 → 根',
-  level: '从上到下，逐层从左到右',
+  preorder: narrative('根 → 左 → 右', 'Root → Left → Right'),
+  inorder: narrative('左 → 根 → 右', 'Left → Root → Right'),
+  postorder: narrative('左 → 右 → 根', 'Left → Right → Root'),
+  level: narrative('从上到下，逐层从左到右', 'Top to bottom, left to right by level'),
 }
 const button = (name, fn) => {
   const b = el('button', '', name)
@@ -44,8 +45,8 @@ export function structureControls(ctx, restored, controls) {
   const panel = box('tools')
   controls.append(panel)
   if (linear.includes(p.kind)) {
-    const value = input('元素值', ''),
-      index = input('下标', '0')
+    const value = input(local('元素值', 'Value'), ''),
+      index = input(local('下标', 'Index '), '0')
     function run(action) {
       const raw = value.value.trim()
       const v =
@@ -60,7 +61,9 @@ export function structureControls(ctx, restored, controls) {
               ? [action]
               : [action, v]
       if (ctx.frame >= 100) {
-        value.setCustomValidity('已达到 100 步，请回退或重置。')
+        value.setCustomValidity(
+          local('已达到 100 步，请回退或重置。', '100 steps reached. Go back or reset.'),
+        )
         value.reportValidity()
         return
       }
@@ -69,7 +72,11 @@ export function structureControls(ctx, restored, controls) {
           ['insert', 'remove'].includes(action) && (!Number.isInteger(i) || i < 0 || i > 24)
             ? index
             : value
-        bad.setCustomValidity(bad === index ? '请输入 0 至 24 的下标。' : '请输入长度不超过 12 的元素。')
+        bad.setCustomValidity(
+          bad === index
+            ? local('请输入 0 至 24 的下标。', 'Enter an index from 0 to 24.')
+            : local('请输入长度不超过 12 的元素。', 'Use up to 12 characters.'),
+        )
         bad.reportValidity()
         return
       }
@@ -78,26 +85,35 @@ export function structureControls(ctx, restored, controls) {
     }
     const actions = {
       stack: [
-        ['入栈', 'push'],
-        ['出栈', 'pop'],
+        [local('入栈', 'Push'), 'push'],
+        [local('出栈', 'Pop'), 'pop'],
       ],
       queue: [
-        ['入队', 'enqueue'],
-        ['出队', 'dequeue'],
+        [local('入队', 'Enqueue'), 'enqueue'],
+        [local('出队', 'Dequeue'), 'dequeue'],
       ],
       linked: [
-        ['插入', 'insert'],
-        ['删除', 'remove'],
-        ['查找', 'find'],
+        [local('插入', 'Insert '), 'insert'],
+        [local('删除', 'Remove'), 'remove'],
+        [local('查找', 'Find'), 'find'],
       ],
     }
-    if (p.kind === 'linked') panel.append('下标', index)
+    if (p.kind === 'linked') panel.append(local('下标', 'Index '), index)
     panel.append(value)
     for (const [name, action] of actions[p.kind]) panel.append(button(name, () => run(action)))
     value.onkeydown = (e) => {
       if (e.key === 'Enter') run(actions[p.kind][0][1])
     }
-    panel.append(el('small', '', '手动操作会从当前步继续，替换后续步骤。'))
+    panel.append(
+      el(
+        'small',
+        '',
+        local(
+          '手动操作会从当前步继续，替换后续步骤。',
+          'Manual operations replace the steps after this one.',
+        ),
+      ),
+    )
   } else {
     const orders = p.kind === 'tree' ? treeOrders : graphOrders
     for (const order of orders) {
@@ -112,14 +128,14 @@ export function structureControls(ctx, restored, controls) {
     }
     if (p.kind === 'graph') {
       const select = el('select', '')
-      select.setAttribute('aria-label', '起点')
+      select.setAttribute('aria-label', local('起点', 'Start'))
       p.nodes.forEach((v, i) => select.add(new Option(String(v), String(i))))
       select.value = state.start
       select.onchange = () => {
         state.start = Number(select.value)
         ctx.jump(0)
       }
-      panel.append('起点', select)
+      panel.append(local('起点', 'Start'), select)
     }
   }
 }
@@ -129,7 +145,14 @@ function linearView(ctx) {
   const seq = linearSteps(p, state.ops)
   const i = shownFrame(ctx.spec, ctx.frame, seq.length)
   const { op, values, note, focus, executed } = seq[i]
-  const status = executed === i ? '' : '已执行 ' + executed + ' 次，未执行 ' + (i - executed) + ' 次。'
+  const status =
+    executed === i
+      ? ''
+      : narrative('已执行 ', 'Completed ') +
+        executed +
+        narrative(' 次，未执行 ', ', skipped ') +
+        (i - executed) +
+        narrative(' 次。', '.')
   const stack = p.kind === 'stack',
     linked = p.kind === 'linked'
   // Keep the player stable while stepping through the sequence. Manual
@@ -141,15 +164,20 @@ function linearView(ctx) {
   for (const [i, v] of values.entries()) {
     const role = stack
       ? i === values.length - 1
-        ? '栈顶'
+        ? narrative('栈顶', 'Top')
         : i === 0
-          ? '栈底'
+          ? narrative('栈底', 'Bottom')
           : ''
       : linked
         ? i === 0
           ? 'head'
           : ''
-        : [i === 0 ? '队首' : '', i === values.length - 1 ? '队尾' : ''].filter(Boolean).join(' · ')
+        : [
+            i === 0 ? narrative('队首', 'Front') : '',
+            i === values.length - 1 ? narrative('队尾', 'Rear') : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
     const cell = box(
       'unit' + (i === focus ? ' focus' : ''),
       el('b', '', v),
@@ -159,13 +187,19 @@ function linearView(ctx) {
     else row.append(cell)
   }
   if (linked) row.append(el('code', '', values.length ? 'NULL' : 'head → NULL'))
-  else if (!values.length) row.append(el('span', 'muted', '空' + names[p.kind]))
+  else if (!values.length) row.append(el('span', 'muted', narrative('空', 'Empty') + names[p.kind]))
   const view = box(
     'sequence',
     box(
       'operation',
-      el('strong', '', names[p.kind] + ' · ' + values.length + ' 个元素'),
-      el('code', '', ctx.spec.static && i ? '第 ' + i + ' 次操作 · ' + op : op),
+      el('strong', '', names[p.kind] + ' · ' + values.length + narrative(' 个元素', ' elements')),
+      el(
+        'code',
+        '',
+        ctx.spec.static && i
+          ? narrative('第 ', 'Operation ') + i + narrative(' 次操作 · ', ' · ') + op
+          : op,
+      ),
     ),
     row,
     box('note', note + status),
@@ -173,13 +207,13 @@ function linearView(ctx) {
   view.dataset.frames = seq.length
   ctx.summary =
     names[p.kind] +
-    '，' +
+    narrative('，', ', ') +
     op +
-    '，' +
-    (stack ? '从栈底到栈顶' : '从头到尾') +
+    narrative('，', ', ') +
+    (stack ? narrative('从栈底到栈顶', 'Bottom to top') : narrative('从头到尾', 'Front to rear')) +
     ' [' +
     values.join(', ') +
-    ']。' +
+    narrative(']。', '].') +
     note +
     status
   return view
@@ -243,7 +277,7 @@ function traversal(ctx) {
   const ids = visited.map((s) => s.current)
   const current = visited.at(-1)?.current
   const label = (i) => nodes[i].value
-  const { image, add } = drawing(width, height, names[order] + '遍历')
+  const { image, add } = drawing(width, height, names[order] + narrative('遍历', ' traversal'))
   const natural = Math.min(width * 1.25, 760)
   image.style.maxWidth = natural + 'px'
   ctx.preferredWidth = Math.max(500, natural + 36)
@@ -316,34 +350,53 @@ function traversal(ctx) {
       t,
     )
   })
-  const orderText = ids.map(label).join(' → ') || '尚未访问'
-  const hint = tree ? rules[order] : '从 ' + label(start) + ' 出发，按结点列表顺序选择邻居'
+  const orderText = ids.map(label).join(' → ') || narrative('尚未访问', 'Unvisited')
+  const hint = tree
+    ? rules[order]
+    : narrative('从 ', 'Start at ') +
+      label(start) +
+      narrative(' 出发，按结点列表顺序选择邻居', ' and visit neighbors in node list order')
   let note = ctx.spec.static
-    ? '共访问 ' + ids.length + ' 个节点。'
+    ? narrative('共访问 ', 'Visited ') + ids.length + narrative(' 个节点。', ' nodes.')
     : frame
-      ? '访问 ' + label(current) + '。'
-      : '点击下一步开始。'
+      ? narrative('访问 ', 'Visit ') + label(current) + narrative('。', '. ')
+      : narrative('点击下一步开始。', 'Click Next to start.')
   if (!ctx.spec.static && !tree && frame)
     note +=
-      (order === 'bfs' ? '待访问队列' : '访问时的递归栈') +
+      (order === 'bfs'
+        ? narrative('待访问队列', 'Pending queue')
+        : narrative('访问时的递归栈', 'Recursion stack')) +
       ' [' +
       visited.at(-1).frontier.map(label).join(', ') +
-      ']。'
+      narrative(']。', '].')
   if (frame === seq.length)
     note +=
       ids.length === nodes.length
-        ? '遍历完成。'
-        : '起点可达的结点已遍历完毕，另有 ' + (nodes.length - ids.length) + ' 个不可达。'
+        ? narrative('遍历完成。', 'Traversal complete.')
+        : narrative('起点可达的结点已遍历完毕，另有 ', 'All reachable nodes visited. ') +
+          (nodes.length - ids.length) +
+          narrative(' 个不可达。', ' unreachable.')
   const view = box(
     'sequence',
-    box('operation', el('strong', '', names[order] + '遍历'), el('span', 'muted', hint)),
+    box(
+      'operation',
+      el('strong', '', names[order] + narrative('遍历', ' traversal')),
+      el('span', 'muted', hint),
+    ),
     image,
     box('visit', orderText),
     box('note', note),
   )
   view.dataset.frames = seq.length + 1
   ctx.summary =
-    names[order] + '遍历。' + hint + '。' + (frame ? '已访问 ' : '') + orderText + '。' + note
+    names[order] +
+    narrative('遍历。', ' traversal.') +
+    hint +
+    narrative('。', '. ') +
+    (frame ? narrative('已访问 ', 'Visited ') : '') +
+    orderText +
+    narrative('。', '. ') +
+    note
   return view
 }
 export function structureView(ctx) {

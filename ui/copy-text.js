@@ -1,7 +1,8 @@
+import { local } from '../locale/language.js'
 import { boardItems } from '../board.js'
 import { normalizeDrawing } from '../drawing.js'
 import { geography } from '../geography.js'
-import { compile, lessonControls, detailNote, sketchWarning, restoreDetail } from '../math.js'
+import { compile, lessonControls, detailNote, localizedSketchWarning, restoreDetail } from '../math.js'
 import { linear, sorts } from '../lessons.js'
 import { systems, checkSystem } from '../systems.js'
 import { progress as positionLabel, shownFrame } from '../timeline.js'
@@ -13,7 +14,7 @@ import { sortRun, sortRows, sortStage, sortTotal, validSortInput } from '../engi
 import { graphTrace, linearSteps, treeTrace, structureState } from '../engine/traversal.js'
 
 const lines = (...parts) => parts.filter(Boolean).join('\n')
-const step = (i, n) => '第 ' + (i + 1) + ' / ' + n + ' 步'
+const step = (i, n) => local('第 ', 'Step ') + (i + 1) + ' / ' + n + local(' 步', '')
 const cell = (v) =>
   String(v ?? '—')
     .replace(/\r?\n/g, ' ')
@@ -28,23 +29,34 @@ function panel(item, index, state) {
   if (kind === 'metric')
     return lines((item.label || title) + ' ' + item.value + (item.unit || ''), item.detail)
   if (kind === 'compare')
-    return lines(title, ...item.options.map((o) => o.name + ' · ' + o.points.join('；')))
+    return lines(title, ...item.options.map((o) => o.name + ' · ' + o.points.join(local('；', '. '))))
   if (kind === 'table') {
     const { columns } = item
     const query = tableState(state['table' + index], columns.length)
     const rows = visibleRows(tableData(item).rows, query)
     return lines(
       title,
-      query.query && '筛选「' + query.query + '」',
-      query.order && '按' + columns[query.column] + (query.order === 1 ? '升序' : '降序'),
-      rows.length ? table(columns, rows) : '没有匹配的行',
+      query.query && local('筛选「', 'Filter “') + query.query + local('」', '” '),
+      query.order &&
+        local('按', 'By ') +
+          columns[query.column] +
+          (query.order === 1 ? local('升序', ' (ascending)') : local('降序', ' (descending)')),
+      rows.length ? table(columns, rows) : local('没有匹配的行', 'No matching rows'),
     )
   }
   if (kind === 'map')
     return lines(
       title,
       ...geography(item).points.map((p) =>
-        lines(p.name + '（纬度 ' + p.lat + '°，经度 ' + p.lon + '°）', p.note),
+        lines(
+          p.name +
+            local('（纬度 ', ' (latitude ') +
+            p.lat +
+            local('°，经度 ', '°, longitude ') +
+            p.lon +
+            local('°）', '°)'),
+          p.note,
+        ),
       ),
     )
   const { rows } = scheduleData(item)
@@ -58,7 +70,7 @@ function panel(item, index, state) {
         [r.start, r.end].filter(Boolean).join(' – '),
         r.name,
         r.progress != null && r.progress + '%',
-        r.overlap && '时间重叠',
+        r.overlap && local('时间重叠', 'Overlapping times'),
       ]
         .filter(Boolean)
         .join(' '),
@@ -74,7 +86,10 @@ function drawing(p) {
     isolated.delete(from)
     isolated.delete(to)
     return (
-      labels.get(from) + (label ? '（' + label + '）' : '') + (arrow ? ' → ' : ' — ') + labels.get(to)
+      labels.get(from) +
+      (label ? local('（', ' (') + label + local('）', ')') : '') +
+      (arrow ? ' → ' : ' — ') +
+      labels.get(to)
     )
   })
   return lines(...links, ...isolated.values())
@@ -103,7 +118,10 @@ function plot(type, p, { hidden = [], zoom, visibleX }, values) {
     !(zoom[0] >= 0 && zoom[1] <= 100 && zoom[0] < zoom[1])
   )
     zoom = undefined
-  const window = zoom && '横轴显示范围 ' + zoom.map((n) => Number(n.toFixed(2)) + '%').join(' 至 ')
+  const window =
+    zoom &&
+    local('横轴显示范围 ', 'Visible x range ') +
+      zoom.map((n) => Number(n.toFixed(2)) + '%').join(local(' 至 ', ' to '))
   if (type === 'function')
     return lines(
       window,
@@ -111,11 +129,11 @@ function plot(type, p, { hidden = [], zoom, visibleX }, values) {
       p.curves
         .filter(shown)
         .map((c) => curve(c, values))
-        .join('\n') || '没有显示的曲线',
+        .join('\n') || local('没有显示的曲线', 'No curves shown'),
     )
   const series = p.kind === 'pie' ? p.series : p.series.filter(shown)
-  if (!series.length) return '没有显示的数据系列'
-  const unit = p.unit && '单位 ' + p.unit
+  if (!series.length) return local('没有显示的数据系列', 'No series shown')
+  const unit = p.unit && local('单位 ', 'Unit ') + p.unit
   if (p.kind === 'scatter') {
     const xs = series.flatMap((s) => s.data.map(([x]) => x))
     const [lo, hi] = chartRanges(p).x ?? [Math.min(...xs), Math.max(...xs)]
@@ -128,9 +146,12 @@ function plot(type, p, { hidden = [], zoom, visibleX }, values) {
         : (zoom ?? [0, 100]).map((n) => (n === 100 ? hi : lo + (n / 100) * (hi - lo)))
     const points = series.map((s) => {
       const shown = s.data.filter(([x]) => a <= x && x <= b)
-      return shown.length && s.name + '  ' + shown.map(([x, y]) => '(' + x + ', ' + y + ')').join('、')
+      return (
+        shown.length &&
+        s.name + '  ' + shown.map(([x, y]) => '(' + x + ', ' + y + ')').join(local('、', ', '))
+      )
     })
-    return lines(unit, window, lines(...points) || '没有显示的数据')
+    return lines(unit, window, lines(...points) || local('没有显示的数据', 'No data shown'))
   }
   const [first, last] =
     zoom && ['line', 'bar'].includes(p.kind)
@@ -145,25 +166,43 @@ function plot(type, p, { hidden = [], zoom, visibleX }, values) {
     unit,
     window,
     p.kind === 'pie' && rows.length && pieNotice(p, hidden),
-    rows.length ? table(['类别', ...series.map((s) => s.name)], rows) : '没有显示的数据',
+    rows.length
+      ? table([local('类别', 'Category'), ...series.map((s) => s.name)], rows)
+      : local('没有显示的数据', 'No data shown'),
   )
 }
 
 function blocks(items, pad = '') {
-  if (!items?.length) return pad + '跳过'
+  if (!items?.length) return pad + local('跳过', 'Skip')
   const next = (a) => blocks(a, pad + '  ')
   return lines(
     ...items.map((b) => {
       if (typeof b === 'string') return pad + b
-      if (b.call) return pad + '调用 ' + b.call
-      if (b.if) return lines(pad + '如果 ' + b.if, next(b.then), pad + '否则', next(b.else))
+      if (b.call) return pad + local('调用 ', 'Call ') + b.call
+      if (b.if)
+        return lines(
+          pad + local('如果 ', 'If ') + b.if,
+          next(b.then),
+          pad + local('否则', 'Else'),
+          next(b.else),
+        )
       if (b.switch)
         return lines(
-          pad + '按 ' + b.switch + ' 选择',
-          ...b.cases.map(([k, a]) => lines(pad + '  分支 ' + k, blocks(a, pad + '    '))),
+          pad + local('按 ', 'Switch on ') + b.switch + local(' 选择', ''),
+          ...b.cases.map(([k, a]) =>
+            lines(pad + local('  分支 ', '  Case ') + k, blocks(a, pad + '    ')),
+          ),
         )
-      if (b.until) return lines(pad + '重复', next(b.body), pad + '直到 ' + b.until)
-      return lines(pad + (b.while ? '当 ' + b.while : '循环 ' + b.for), next(b.body))
+      if (b.until)
+        return lines(
+          pad + local('重复', 'Repeat'),
+          next(b.body),
+          pad + local('直到 ', 'Until ') + b.until,
+        )
+      return lines(
+        pad + (b.while ? local('当 ', 'While ') + b.while : local('循环 ', 'For ') + b.for),
+        next(b.body),
+      )
     }),
   )
 }
@@ -188,10 +227,10 @@ function quiz(p, state) {
     q.question,
     q.diagram && blocks(q.diagram.blocks),
     ...q.options.map((option, n) => letter(n) + '. ' + option),
-    chosen && '我的选择 ' + letter(choice),
+    chosen && local('我的选择 ', 'My answer ') + letter(choice),
     (hint || (!set && chosen && !correct && !feedback)) && q.hint,
     (set ? submitted : !correct) && feedback && (!reveal || feedback !== q.why) && feedback,
-    reveal && '正确选项 ' + letter(q.answer),
+    reveal && local('正确选项 ', 'Correct answer ') + letter(q.answer),
     reveal && q.why,
   )
 }
@@ -227,19 +266,32 @@ function lesson(spec, p, state, frame, fallback) {
     return lines(
       positionLabel(p.kind, position, visits.length + 1),
       tree
-        ? { preorder: '前序', inorder: '中序', postorder: '后序', level: '层序' }[order] + '遍历'
-        : order.toUpperCase() + ' · 起点 ' + nodes[start],
-      '节点 ' + nodes.join('、'),
+        ? {
+            preorder: local('前序', 'Preorder'),
+            inorder: local('中序', 'Inorder'),
+            postorder: local('后序', 'Postorder'),
+            level: local('层序', 'Level-order'),
+          }[order] + local('遍历', ' traversal')
+        : order.toUpperCase() + local(' · 起点 ', ' · Start ') + nodes[start],
+      local('节点 ', 'Nodes ') + nodes.join(local('、', ', ')),
       edges
         .map(([a, b]) => {
-          const link = tree ? (tree.nodes[a].left === b ? ' 左→ ' : ' 右→ ') : p.directed ? ' → ' : ' — '
+          const link = tree
+            ? tree.nodes[a].left === b
+              ? local(' 左→ ', ' Left → ')
+              : local(' 右→ ', ' Right → ')
+            : p.directed
+              ? ' → '
+              : ' — '
           return nodes[a] + link + nodes[b]
         })
-        .join('，'),
-      visited.length ? '已访问 ' + visited.join(' → ') : '尚未访问',
+        .join(local('，', ', ')),
+      visited.length
+        ? local('已访问 ', 'Visited ') + visited.join(' → ')
+        : local('尚未访问', 'Unvisited'),
       position === visits.length &&
         position < nodes.length &&
-        '另有 ' + (nodes.length - position) + ' 个不可达',
+        local('另有 ', 'Also ') + (nodes.length - position) + local(' 个不可达', ' unreachable'),
     )
   }
   // A failed initial frame may still have untrusted progress from local
@@ -257,7 +309,7 @@ function lesson(spec, p, state, frame, fallback) {
   if (!sequence) return
   function describe({ values, note, key, hole, op, badge, executed }, i) {
     const text = p.names
-      ? values.map((v, k) => p.names[k] + ' = ' + v).join('，')
+      ? values.map((v, k) => p.names[k] + ' = ' + v).join(local('，', ', '))
       : '[' + values.join(', ') + ']'
     return lines(
       sortStage(p.kind, sequence, i),
@@ -266,9 +318,14 @@ function lesson(spec, p, state, frame, fallback) {
       op,
       text,
       key != null && 'key = ' + key,
-      hole != null && '待写下标 ' + hole,
+      hole != null && local('待写下标 ', 'Next write index ') + hole,
       note,
-      executed < i && '已执行 ' + executed + ' 次，未执行 ' + (i - executed) + ' 次。',
+      executed < i &&
+        local('已执行 ', 'Completed ') +
+          executed +
+          local(' 次，未执行 ', ', pending ') +
+          (i - executed) +
+          local(' 次。', '.'),
     )
   }
   if (spec.static && linear.includes(p.kind)) {
@@ -280,7 +337,9 @@ function lesson(spec, p, state, frame, fallback) {
       const last = sequence.length - 1
       return lines(
         describe(sequence[0], 0),
-        '共 ' + sequence.length + ' 个画面，此处列出初始和最终状态。',
+        local('共 ', 'Total ') +
+          sequence.length +
+          local(' 个画面，此处列出初始和最终状态。', ' frames. Initial and final states shown.'),
         describe(sequence[last], last),
       )
     }
@@ -324,7 +383,10 @@ function flowText(content) {
   }
   if (!links.length) return
   return [
-    ...links.map(([a, c, b]) => nodes.get(a) + (c ? '（' + c + '）' : '') + ' → ' + nodes.get(b)),
+    ...links.map(
+      ([a, c, b]) =>
+        nodes.get(a) + (c ? local('（', ' (') + c + local('）', ')') : '') + ' → ' + nodes.get(b),
+    ),
     ...[...nodes].filter(([id]) => !used.has(id)).map(([, name]) => name),
   ].join('\n')
 }
@@ -422,9 +484,9 @@ export function figureText(spec, snapshot = {}, visible = '', fallback = false) 
   return lines(
     spec.title,
     progress,
-    controls.join('，'),
+    controls.join(local('，', ', ')),
     body,
-    !body.includes(sketchWarning) && detail,
+    !body.includes(localizedSketchWarning()) && detail,
     spec.description,
   ).trim()
 }

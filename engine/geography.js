@@ -1,3 +1,4 @@
+import { local } from '../locale/language.js'
 import land from './land.json'
 import { geography, projection, placeBadges, routeLegs } from '../geography.js'
 import { box, el, svg } from './view.js'
@@ -22,7 +23,11 @@ export function mapView(ctx, item, index) {
         0,
         points.findIndex((p) => p.index === restore),
       )
-  const picture = svg('svg', { class: 'land-map', role: 'img', 'aria-label': item.title || '地点分布' })
+  const picture = svg('svg', {
+    class: 'land-map',
+    role: 'img',
+    'aria-label': item.title || local('地点分布', 'Locations'),
+  })
   function sync() {
     for (const [i, entry] of Array.from(list.children).entries()) {
       if (!fixed) entry.setAttribute('aria-pressed', i === active)
@@ -101,7 +106,7 @@ export function mapView(ctx, item, index) {
       box(
         'place-info',
         el('strong', '', p.name),
-        el('small', '', degrees(p.lat, 'N', 'S') + '　' + degrees(p.lon, 'E', 'W')),
+        el('small', '', degrees(p.lat, 'N', 'S') + local('　', ' ') + degrees(p.lon, 'E', 'W')),
       ),
     )
     if (p.note) entry.lastChild.append(el('span', '', p.note))
@@ -110,11 +115,17 @@ export function mapView(ctx, item, index) {
   })
   const detail = box(
     'map-caption',
-    el('span', '', item.route ? '虚线按地点顺序连接，仅作示意' : '离线地理示意'),
-    el('span', '', '陆地轮廓 · Natural Earth'),
+    el(
+      'span',
+      '',
+      item.route
+        ? local('虚线按地点顺序连接，仅作示意', 'Dashed lines show the order of places only')
+        : local('离线地理示意', 'Offline map'),
+    ),
+    el('span', '', local('陆地轮廓 · Natural Earth', 'Land outlines · Natural Earth')),
   )
   view.append(picture, detail, list)
-  if (issues.length) view.append(box('item-error', issues.join('。')))
+  if (issues.length) view.append(box('item-error', issues.join(local('。', '. '))))
   let width = Math.max(270, ctx.root.clientWidth - 24)
   paint(width)
   new ResizeObserver(([entry]) => {

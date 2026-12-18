@@ -1,3 +1,4 @@
+import { local, narrative } from './locale/language.js'
 // A small arithmetic grammar for single-variable lessons. No code evaluation,
 // environment lookups, object access or user-supplied callbacks.
 const unary = new Map(
@@ -17,19 +18,35 @@ const binary = new Map([
 export class ExpressionError extends Error {}
 
 export function compile(expr) {
+  return arithmetic(expr)
+}
+
+// Plots use a sandbox where ^ would mean XOR. Reuse the lesson grammar for
+// mathematical powers, including unary signs and right-associative exponents.
+// Emit only numbers, declared identifiers, operators and allowlisted calls.
+export function plotPowers(expr, variables) {
+  return arithmetic(expr, variables)
+}
+
+function arithmetic(expr, variables) {
   const invalid = () => {
-    throw new ExpressionError('函数请使用 x、数字、pi、+ - * / ^、括号和常用函数，如 sin(x)/x。')
+    throw new ExpressionError(
+      local(
+        '函数请使用 x、数字、pi、+ - * / ^、括号和常用函数，如 sin(x)/x。',
+        'Use x, numbers, pi, + - * / ^, parentheses and standard functions such as sin(x)/x.',
+      ),
+    )
   }
   if (typeof expr !== 'string' || !expr.trim() || expr.length > 320) invalid()
   const raw = expr.replace(/\s+/g, ' ').trim()
   const regex =
-    /\s*(\d*\.\d+(?:[eE][+-]?\d+)?|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|(?:Math\.)?[a-zA-Z]+\d*|π|\*\*|[()+*/^,-])/y
+    /\s*(\d*\.\d+(?:[eE][+-]?\d+)?|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|(?:Math\.)?[a-zA-Z]\w*|π|\*\*|[()+*/^,-])/y
   const tokens = []
   let pos = 0
   while (pos < raw.length) {
     const m = regex.exec(raw)
     if (!m || tokens.length >= 128) invalid()
-    tokens.push(m[1].replace(/^Math\./, ''))
+    tokens.push(m[1])
     pos = regex.lastIndex
   }
   let i = 0
@@ -37,13 +54,17 @@ export function compile(expr) {
     if (tokens[i++] !== ')') invalid()
   }
   function atom() {
-    const t = tokens[i++]
-    if (t === 'x') return (x) => x
-    if (t === 'π' || t === 'pi' || t === 'PI') return () => Math.PI
-    if (t === 'e' || t === 'E') return () => Math.E
-    if (Number.isFinite(Number(t))) return () => Number(t)
+    const rawToken = tokens[i++]
+    if (rawToken === undefined) invalid()
+    if (variables?.has(rawToken)) return rawToken
+    const t = rawToken.replace(/^Math\./, '')
+    if (t === 'x' && !variables) return (x) => x
+    if (t === 'π' || t === 'pi' || t === 'PI') return variables ? 'Math.PI' : () => Math.PI
+    if (t === 'e' || t === 'E') return variables ? 'Math.E' : () => Math.E
+    if (Number.isFinite(Number(t))) return variables ? String(Number(t)) : () => Number(t)
     if (t === '-' || t === '+') {
       const arg = parse(3)
+      if (variables) return '(' + t + arg + ')'
       return t === '-' ? (x) => -arg(x) : arg
     }
     if (t === '(') {
@@ -56,11 +77,13 @@ export function compile(expr) {
     if (t === 'pow' && tokens[i++] === ',') {
       const b = parse(0)
       close()
+      if (variables) return 'Math.pow(' + arg + ',' + b + ')'
       return (x) => Math.pow(arg(x), b(x))
     }
     const fn = unary.get(t)
     if (!fn) invalid()
     close()
+    if (variables) return 'Math.' + (t === 'ln' ? 'log' : t) + '(' + arg + ')'
     return (x) => fn(arg(x))
   }
   function parse(min) {
@@ -73,7 +96,9 @@ export function compile(expr) {
       const left = result,
         right = parse(priority === 3 ? 3 : priority + 1),
         fn = binary.get(op)
-      result = (x) => fn(left(x), right(x))
+      if (variables)
+        result = priority === 3 ? 'Math.pow(' + left + ',' + right + ')' : '(' + left + op + right + ')'
+      else result = (x) => fn(left(x), right(x))
     }
     return result
   }
@@ -84,20 +109,27 @@ export function compile(expr) {
 
 export const mathKinds = ['derivative', 'integral', 'limit', 'vector', 'transform', 'chord', 'incline']
 export const sketchWarning = '草图仅辅助理解，可能有误。不可作为正式函数图像或数学证明的依据。'
+export const localizedSketchWarning = () =>
+  narrative(
+    sketchWarning,
+    'This sketch may contain errors. Use it only as a guide. It cannot serve as a formal graph or mathematical proof.',
+  )
 export function detailNote(detail) {
   if (!detail) return ''
   const label =
     detail.mode === 'zoom'
-      ? '局部放大'
+      ? narrative('局部放大', 'Close-up')
       : detail.mode === 'both'
-        ? '局部放大与非等比例草图'
-        : '非等比例草图'
+        ? narrative('局部放大与非等比例草图', 'Close-up and sketch (not to scale)')
+        : narrative('非等比例草图', 'Sketch (not to scale)')
   return (
     label +
     (detail.x ? ' x ∈ [' + detail.x.join(', ') + ']' : '') +
     (detail.y ? ' y ∈ [' + detail.y.join(', ') + ']' : '') +
-    (detail.difference && detail.mode !== 'sketch' ? '，附两曲线逐点差值' : '') +
-    (detail.mode === 'zoom' ? '' : '。' + sketchWarning)
+    (detail.difference && detail.mode !== 'sketch'
+      ? narrative('，附两曲线逐点差值', ' with pointwise differences')
+      : '') +
+    (detail.mode === 'zoom' ? '' : narrative('。', '. ') + localizedSketchWarning())
   )
 }
 export function lessonControls(p) {
@@ -112,32 +144,41 @@ export function lessonControls(p) {
   const coordinate = (key, label, value) =>
     slider(key, label, value, Math.min(-5, value - 2), Math.max(5, value + 2), 0.01)
   const pair = (key, [x, y]) => [
-    slider(key + 'x', key + '  横坐标', x),
-    slider(key + 'y', key + '  纵坐标', y),
+    slider(key + 'x', key + local('  横坐标', ' x coordinate'), x),
+    slider(key + 'y', key + local('  纵坐标', ' y coordinate'), y),
   ]
   switch (p.kind) {
     case 'sine':
-      return [slider('a', '振幅 A', p.a ?? 1, 0.1, 5), slider('w', '角频率 ω', p.w ?? 1, 0.1, 5)]
+      return [
+        slider('a', local('振幅 A', 'Amplitude A'), p.a ?? 1, 0.1, 5),
+        slider('w', local('角频率 ω', 'Angular frequency ω'), p.w ?? 1, 0.1, 5),
+      ]
     case 'derivative':
-      return [coordinate('at', '切点 x₀', p.at ?? 1), slider('h', '增量 h', p.h ?? 1, -3, 3, 0.01)]
+      return [
+        coordinate('at', local('切点 x₀', 'Point of tangency x₀'), p.at ?? 1),
+        slider('h', local('增量 h', 'Increment h'), p.h ?? 1, -3, 3, 0.01),
+      ]
     case 'integral':
       return [
-        coordinate('a', '下限 a', p.a ?? 0),
-        coordinate('b', '上限 b', p.b ?? 2),
-        slider('n', '分段数 n', p.n ?? 8, 1, 120, 1),
+        coordinate('a', local('下限 a', 'Lower bound a'), p.a ?? 0),
+        coordinate('b', local('上限 b', 'Upper bound b'), p.b ?? 2),
+        slider('n', local('分段数 n', 'Subintervals n'), p.n ?? 8, 1, 120, 1),
       ]
     case 'limit':
-      return [coordinate('at', '趋近点 a', p.at ?? 0), slider('k', '距离 10⁻ᵏ · k', p.k ?? 1, 0, 6, 1)]
+      return [
+        coordinate('at', local('趋近点 a', 'Approach point a'), p.at ?? 0),
+        slider('k', local('距离 10⁻ᵏ · k', 'Distance 10⁻ᵏ · k'), p.k ?? 1, 0, 6, 1),
+      ]
     case 'chord':
       return [
-        slider('angle', '圆心角 θ (°)', p.angle ?? 60, 1, 180, 1),
-        slider('radius', '半径 r', p.radius ?? 5, 0.1, 100, 0.1),
+        slider('angle', local('圆心角 θ (°)', 'Central angle θ (°)'), p.angle ?? 60, 1, 180, 1),
+        slider('radius', local('半径 r', 'Radius r'), p.radius ?? 5, 0.1, 100, 0.1),
       ]
     case 'incline':
       return [
-        slider('angle', '倾角 θ (°)', p.angle ?? 30, 0, 90, 1),
-        slider('mass', '质量 m (kg)', p.mass ?? 2, 0.1, 100, 0.1),
-        slider('g', '重力加速度 g', p.g ?? 9.8, 0.01, 30, 0.01),
+        slider('angle', local('倾角 θ (°)', 'Incline θ (°)'), p.angle ?? 30, 0, 90, 1),
+        slider('mass', local('质量 m (kg)', 'Mass m (kg)'), p.mass ?? 2, 0.1, 100, 0.1),
+        slider('g', local('重力加速度 g', 'Gravity g'), p.g ?? 9.8, 0.01, 30, 0.01),
       ]
     case 'vector':
       return [...pair('u', p.u ?? [3, 1]), ...pair('v', p.v ?? [-1, 2])]
@@ -147,8 +188,10 @@ export function lessonControls(p) {
         [0, 1],
       ]
       return [
-        slider('t', '变换进度', p.t ?? 1, 0, 1, 0.01),
-        ...['a', 'b', 'c', 'd'].map((key, i) => slider(key, '矩阵 ' + key, [a, b, c, d][i])),
+        slider('t', local('变换进度', 'Transformation progress'), p.t ?? 1, 0, 1, 0.01),
+        ...['a', 'b', 'c', 'd'].map((key, i) =>
+          slider(key, local('矩阵 ', 'Matrix ') + key, [a, b, c, d][i]),
+        ),
         ...pair('v', p.v ?? [1, 1]),
       ]
     }
