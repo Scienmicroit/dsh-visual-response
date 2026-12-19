@@ -135,14 +135,16 @@ export async function inspectMath({ page, frame, card, stream, button, naturalHe
   assert.equal(await at('.inspect-toolbar button').count(), 0)
   await page.setViewportSize({ width: 375, height: 760 })
   // The overlay must be inside the new plot even before resampling finishes.
-  const resized = await at('.inspect-mark').evaluate(async (mark) => {
-    const host = mark.closest('.function-primary')
+  const resized = await at('#root').evaluate(async (root) => {
     for (let i = 0; i < 30; i++) {
       await new Promise(requestAnimationFrame)
-      if (innerWidth < 375) break
+      if (innerWidth >= 375) continue
+      // Resampling can replace both the plot and its overlay between frames.
+      const host = root.querySelector('.function-primary')
+      const mark = host?.querySelector('.inspect-mark')
+      if (mark) return [mark.getBoundingClientRect().right, host.getBoundingClientRect().right]
     }
-    const bounds = host.querySelector('.inspect-mark').getBoundingClientRect()
-    return [bounds.right, host.getBoundingClientRect().right]
+    throw new Error('Missing plot overlay at the narrow viewport')
   })
   assert(resized[0] <= resized[1])
   await naturalHeight()

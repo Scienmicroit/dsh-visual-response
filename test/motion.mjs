@@ -21,7 +21,7 @@ export async function fullscreenMotion(page, spec) {
           const key = d.querySelector('[aria-label$="全屏"]')
           const wasOpen = d.matches(':modal')
           const start = performance.now()
-          let timing
+          let timing, backdrop
           const measure = () => {
             const r = d.getBoundingClientRect()
             const modal = d.matches(':modal')
@@ -29,6 +29,20 @@ export async function fullscreenMotion(page, spec) {
             if (a) {
               const { duration, easing } = a.effect.getTiming()
               timing = { duration, easing }
+            }
+            // A busy renderer may skip the short interval between the two
+            // finishes. Read the actual transition as well as sampling opacity.
+            if (!backdrop) {
+              const fade = document.getAnimations().find(
+                (run) =>
+                  run.effect.target === d &&
+                  run.effect.pseudoElement === '::backdrop' &&
+                  run.transitionProperty === 'opacity',
+              )
+              if (fade) {
+                const { duration, delay, easing } = fade.effect.getTiming()
+                backdrop = { duration, delay, easing }
+              }
             }
             samples.push({
               modal,
@@ -39,7 +53,7 @@ export async function fullscreenMotion(page, spec) {
               buttonWidth: key.getBoundingClientRect().width,
             })
             if (performance.now() - start > 1500 || (timing && !a && modal !== wasOpen))
-              resolve({ samples, timing })
+              resolve({ samples, timing, backdrop })
             else requestAnimationFrame(measure)
           }
           key.click()
@@ -51,12 +65,15 @@ export async function fullscreenMotion(page, spec) {
   assert.equal(open.timing.easing.replaceAll(' ', ''), 'cubic-bezier(0.34,1.2,0.64,1)')
   assert.equal(open.samples[0].dim, 0)
   assert.equal(open.samples.at(-1).dim, 1)
-  assert(open.samples.some((s) => s.dim === 1 && Math.abs(s.width - open.samples.at(-1).width) > 0.1))
+  assert.deepEqual(open.backdrop, { duration: 300, delay: 0, easing: 'ease-out' })
   await page.mouse.click(4, 4)
   assert(await card.evaluate((d) => d.matches(':modal') && d.contains(document.activeElement)))
   const close = await trace()
   assert.deepEqual(close.timing, { duration: 300, easing: 'ease-out' })
-  assert(close.samples.some((s) => s.dim === 0 && s.modal))
+  assert.deepEqual(close.backdrop, { duration: 240, delay: 0, easing: 'ease-out' })
+  assert.equal(close.samples[0].dim, 1)
+  assert.equal(close.samples.at(-1).dim, 0)
+  assert.equal(close.samples.at(-1).modal, false)
   for (const { samples } of [open, close]) {
     const direction = samples.at(-1).dim ? 1 : -1
     assert(samples.some((s) => s.dim > 0.1 && s.dim < 0.9))
