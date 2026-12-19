@@ -287,8 +287,8 @@ export function sortRun(kind, input) {
   } else if (kind === 'merge') {
     start(
       local(
-        '反复平分区间，直到每段只有一个元素，再两两归并。',
-        'Split each range down to single elements and merge them in pairs.',
+        '逐段对半拆分，奇数长度时左边多一个。先处理左段，再处理右段，最后合并。',
+        'Halve each range, giving the left side the extra element. Recurse left, then right, then merge.',
       ),
       local('归并排序', 'Merge sort'),
     )
@@ -567,4 +567,29 @@ export function sortRows(spec, p) {
   const rows = overview(run)
   if (p.kind !== 'trace') return rows
   return p.steps.map((row, i) => ({ ...row, badge: rows[i].badge }))
+}
+
+// A recursion tree is a projection of the actual run. Reuse the partition
+// results and completed merge intervals, never split or sort a second time.
+export function sortTree(run) {
+  const { kind, stages, frames } = run
+  if (kind !== 'quick' && kind !== 'merge') throw Error('Expected a recursive sort')
+  const ranges = new Map()
+  for (const s of stages) if (s.phase === 'pass') ranges.set(s.lo + ':' + s.hi, s)
+  function branch(lo, hi, input, pivot = false) {
+    const node = { lo, hi, values: input.slice(lo, hi + 1), pivot, children: [] }
+    if (lo === hi) return node
+    const stage = ranges.get(lo + ':' + hi)
+    node.pass = stage.pass
+    if (kind === 'merge') {
+      node.children.push(branch(lo, stage.mid, input), branch(stage.mid + 1, hi, input))
+    } else {
+      const { destination: k, values } = stage
+      if (lo < k) node.children.push(branch(lo, k - 1, values))
+      node.children.push(branch(k, k, values, true))
+      if (k < hi) node.children.push(branch(k + 1, hi, values))
+    }
+    return node
+  }
+  return branch(0, frames[0].values.length - 1, frames[0].values)
 }

@@ -1,38 +1,12 @@
+import { maxElements } from './markup.js'
 import { local } from '../locale/language.js'
 import { sanitize } from './sanitize.js'
 import { svgViewBox } from '../spec.js'
 import { svg as element } from './view.js'
 export { png } from './snapshot.js'
 
-// Resolve paint servers and line markers within this picture only. Check the
-// parsed attributes too, after character entities and styles have been decoded.
-const references = {
-  fill: ['linearGradient', 'radialGradient', 'pattern'],
-  stroke: ['linearGradient', 'radialGradient', 'pattern'],
-  'clip-path': ['clipPath'],
-  mask: ['mask'],
-  'marker-start': ['marker'],
-  'marker-mid': ['marker'],
-  'marker-end': ['marker'],
-}
-function localDefs(svg) {
-  const ids = new Map()
-  for (const node of svg.querySelectorAll('[id]'))
-    ids.set(node.id, ids.has(node.id) ? null : node.localName)
-  for (const node of [svg, ...svg.querySelectorAll('*')]) {
-    for (const attr of node.getAttributeNames()) {
-      if (!Object.hasOwn(references, attr) && attr !== 'filter' && attr !== 'marker') continue
-      const value = node.getAttribute(attr)
-      if (!/url\s*\(|\\|\/\*/i.test(value)) continue
-      const id = /^\s*url\(\s*["']?#([\w.:-]+)["']?\s*\)\s*$/i.exec(value)?.[1]
-      if (!id || !references[attr]?.includes(ids.get(id))) node.removeAttribute(attr)
-    }
-  }
-  return ids
-}
-
 function annotate(svg) {
-  const ids = localDefs(svg)
+  const ids = new Set(Array.from(svg.querySelectorAll('[id]'), (node) => node.id))
   let count = svg.querySelectorAll('*').length
   for (const t of svg.querySelectorAll('text')) {
     // Preserve authored tspans. Only explicit breaks in a plain label create
@@ -40,7 +14,7 @@ function annotate(svg) {
     if (t.childElementCount) continue
     const lines = t.textContent.trim().split(/\r\n?|\n/)
     if (lines.length < 2) continue
-    if ((count += lines.length) > 2500)
+    if ((count += lines.length) > maxElements)
       throw Error(local('请减少多行标注。', 'Use fewer multiline labels.'))
     const mode = t.closest('[writing-mode]')?.getAttribute('writing-mode')?.trim()
     const vertical = mode === 'vertical-rl' || mode === 'vertical-lr'

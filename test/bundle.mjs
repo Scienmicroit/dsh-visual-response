@@ -133,7 +133,17 @@ async function check(stage, enabled) {
           await tab.click({ timeout: 5000 })
           const defaults = page.locator('.vr-defaults')
           await defaults.getByRole('heading', { name: '全局默认' }).waitFor()
-          assert.equal(await defaults.getByRole('button').count(), 2)
+          assert.equal(await defaults.getByRole('button').count(), 3)
+          const storage = defaults.locator('.vr-storage')
+          await storage.getByRole('button', { name: '查看用量' }).click()
+          await storage
+            .getByRole('status')
+            .filter({ hasText: /记录 \d+ .*KiB/ })
+            .waitFor({ timeout: 6000 })
+          await storage.getByRole('button', { name: '压缩并清理' }).click()
+          await storage.getByRole('button', { name: '确认压缩并清理' }).waitFor()
+          await storage.getByRole('button', { name: '取消' }).click()
+          await storage.getByRole('button', { name: '压缩并清理' }).waitFor()
           const visual = defaults.getByRole('button', { name: /^配图偏好/ })
           const detail = defaults.getByRole('button', { name: /^回答详尽度/ })
           async function select(button, target) {

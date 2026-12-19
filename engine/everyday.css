@@ -1,4 +1,6 @@
 .everyday {
+  --tint: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  --edge: color-mix(in srgb, var(--muted) 75%, var(--bg));
   --ev-0: var(--accent);
   --ev-1: #6288d2;
   --ev-2: #d78b34;
@@ -84,6 +86,7 @@
   margin-bottom: 4px;
 }
 .ev-task {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: baseline;
   gap: 9px;

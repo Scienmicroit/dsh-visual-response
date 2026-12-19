@@ -249,3 +249,112 @@ test('variant detection is scoped to the algorithm and respects a specific probl
   for (const title of ['三路快速排序共 3 次分区', '插入排序共 3 次分区'])
     assert.equal(inlineSpec(sortCard('quick', [1, 2, 3], title)).title, title)
 })
+
+import { sortTree } from '../engine/steps.js'
+import { figureText } from '../ui/copy-text.js'
+test('recursive trees project the stage boundaries for both algorithms without altering playback', () => {
+  for (const kind of ['merge', 'quick']) {
+    for (let n = 1; n <= 12; n++) {
+      for (const values of [
+        Array(n).fill(2),
+        Array.from({ length: n }, (_, i) => ((13 * i + 1) % 7) - 3),
+        Array.from({ length: n }, (_, i) => n - i),
+      ]) {
+        const run = sortRun(kind, values)
+        const tree = sortTree(run)
+        const visited = []
+        function visit(node) {
+          if (!node.children.length) {
+            assert.equal(node.lo, node.hi)
+            return
+          }
+          const stage = run.stages.find((s) => s.phase === 'pass' && s.pass === node.pass)
+          assert.deepEqual([node.lo, node.hi], [stage.lo, stage.hi])
+          const combined = node.children.flatMap((c) => c.values)
+          if (kind === 'merge') {
+            assert.deepEqual(combined, node.values)
+            assert.equal(node.children[0].values.length, Math.ceil(node.values.length / 2))
+          } else {
+            assert.deepEqual(combined, stage.values.slice(node.lo, node.hi + 1))
+            assert.equal(node.children.find((c) => c.pivot).lo, stage.destination)
+            visited.push(node.pass)
+          }
+          node.children.forEach(visit)
+          if (kind === 'merge') visited.push(node.pass)
+        }
+        visit(tree)
+        assert.deepEqual(
+          visited,
+          Array.from({ length: run.count }, (_, i) => i + 1),
+        )
+        assert.deepEqual(tree.values, values)
+      }
+    }
+  }
+})
+test('trees are bounded static projections, copied with the same groups', () => {
+  const tree = { ...sortCard('merge', [5, 1, 4, 9, 2]), content: { kind: 'merge', view: 'tree' } }
+  assert.match(figureText(inlineSpec(tree)), /\[5, 1, 4\] \| \[9, 2\]/)
+  for (const item of [
+    { ...tree, static: false },
+    { ...tree, numbers: Array(13).fill(2) },
+    { ...tree, content: { kind: 'heap', view: 'tree' } },
+  ])
+    assert.throws(() => inlineSpec(item))
+})
+test('unbracketed and bracketed sort hints agree across algorithms and skip ambiguous data', () => {
+  for (const kind of sorts) {
+    const name = sortNames[kind]
+    const expected = sortGuide(name + ' [23,-5,0,4,-5]')
+    assert(expected)
+    for (const sep of ['、', '，', ', ', ' '])
+      assert.equal(
+        sortGuide(name + '对 23' + sep + '-5' + sep + '0' + sep + '4' + sep + '-5 做演示。'),
+        expected,
+      )
+  }
+  assert.match(
+    sortGuide('归并排序是怎么工作的？用 8、3、6、1、5 给我一步一步演示一下。'),
+    /首次拆分左右长度 3 \+ 2.*0\.\.1\|2\.\.2/,
+  )
+  assert.match(sortGuide('Show merge-sort for 11, 5, 7, 4, 7.', true), /left\/right lengths 3 \+ 2/)
+  for (const q of [
+    '归并排序 1,2 和 3,4',
+    '插入排序 1,2,3 第2趟',
+    '快排 1,2,x,3',
+    '快排 1,2 和堆排序',
+    '归并排序 1、2、3 右侧多一个',
+    'quick sort 1,2,3, first pivot',
+    '插入排序 2 3 4 只提示',
+  ])
+    assert.equal(sortGuide(q), '', q)
+})
+test('flag wrong split prose, drawings and full pass results, avoid comparisons and alternate inputs', async () => {
+  const c = fence(sortCard('merge', [9, 4, 2, 1, 0], '回放', false))
+  const d = fence({
+    title: '拆分树',
+    type: 'diagram',
+    content: 'flowchart TD\n A["[9,4,2,1,0]"] --> B["左半 [9,4]"]\n A --> C["右半 [2,1,0]"]',
+  })
+  for (const answer of [d, '第一次拆成左 2 个、右 3 个。', 'First split: [9, 4] and [2, 1, 0].'])
+    assert.match((await problems(answer + c))[0], /3 \+ 2/)
+  assert.deepEqual(await problems('第一次拆成左 3 个、右 2 个。' + c), [])
+  assert.deepEqual(await problems('如果第一次拆成左 2 个、右 3 个呢？' + c), [])
+  const pair = fence(sortCard('merge', [9, 4, 1, 2, 0])) + c
+  assert.equal((await problems(pair, undefined, false, sceneFor('归并排序 9、4、2、1、0'))).length, 1)
+  assert.deepEqual(await problems(pair), [])
+  const input = [4, 2, 5, 1]
+  for (const kind of sorts) {
+    const answer = fence(sortCard(kind, input))
+    const run = sortRun(kind, input)
+    const prefix = '第 1 ' + run.unit + '后：'
+    assert.equal((await problems(prefix + '[1,2,3,4]' + answer)).length, 1, kind)
+    assert.deepEqual(
+      await problems(
+        prefix + JSON.stringify(run.stages.find((s) => s.phase === 'pass').values) + answer,
+      ),
+      [],
+    )
+    assert.deepEqual(await problems('假如' + prefix + '[1,2,3,4]' + answer), [])
+  }
+})

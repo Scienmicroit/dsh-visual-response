@@ -84,3 +84,43 @@ test('money and weighted totals use hundredths; ties and zero weights do not pic
     { score: 9, best: true },
   ])
 })
+
+import { sceneFor, sceneText, ordinary } from '../scenes.js'
+import { problems } from '../repair.js'
+
+test('direct task interaction in both languages reaches a live plan, respecting exceptions', async () => {
+  for (const q of [
+    '帮我做一份可以打勾的搬家清单，按阶段分类。',
+    '我想在这条对话里直接打勾并看到完成进度，帮我做成一张交互清单。',
+    '按科目分组，逐项勾选任务',
+    'Make a checkable packing checklist for a hike.',
+    'Let me tick off tasks and see completion progress.',
+  ]) {
+    const scene = sceneFor(q)
+    assert(scene.checklist, q)
+    assert(ordinary(scene))
+    assert.match(sceneText(scene, true), /"kind":"plan"/)
+    assert.equal(sceneText(scene, true, false, 'off'), '')
+    assert(sceneFor('无法勾选，能修正吗？', scene).checklist)
+    const md = '- [ ] 买票\n- [x] 订房'
+    assert.equal((await problems(md, undefined, scene.english, scene)).length, 1)
+    assert.deepEqual(await problems(md), [])
+    for (const fixed of [true, false]) {
+      const chart =
+        '\n```dsh-visual\n' +
+        JSON.stringify({ title: 'ABC', type: 'lesson', content: plan, static: fixed }) +
+        '\n```'
+      assert.equal((await problems(md + chart, undefined, false, scene)).length, fixed ? 1 : 0)
+    }
+  }
+  for (const q of [
+    '复选框事件如何绑定',
+    '用纯文字写一个打勾清单',
+    '不要交互，做个打印清单',
+    'Make a printable checklist',
+    '不要打勾的清单',
+    '用 React 写一份勾选清单',
+    '做个多选题，勾选任务',
+  ])
+    assert(!sceneFor(q).checklist, q)
+})

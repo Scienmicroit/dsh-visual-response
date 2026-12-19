@@ -1,3 +1,5 @@
+import { diagramBudget, sequenceText } from './ui/mermaid.js'
+import { preflight } from './engine/markup.js'
 import { local } from './locale/language.js'
 import { checkActions, intents } from './actions.js'
 import { boardItems } from './board.js'
@@ -165,7 +167,7 @@ export const parameters = {
       type: 'string',
       enum: kinds,
       description:
-        'Prefer built-ins. A curve with live sliders uses function plus controls. Use interactive only for custom JS beyond the built-ins.',
+        'Prefer built-ins. For checklists and completion progress use lesson kind plan. A curve with live sliders uses function plus controls. Use interactive only for custom JS beyond the built-ins. Forms, inputs, CSS blocks and event handlers are stripped.',
     },
     actions: {
       type: 'array',
@@ -235,7 +237,7 @@ export const parameters = {
       type: 'array',
       items: { type: 'number' },
       description:
-        'Required for sorting lessons (1–50 numbers, radix integers). Set static:true for a pass-by-pass overview with up to 12 numbers. Initial state and playback frames do not count as passes. Omit for other lessons. For custom interactive scripts use s.numbers and return data-frames="N" on the root element to set a dynamic step count. Clamp frame to computed steps.',
+        'Required for sorting lessons (1–50 numbers, radix integers). Set static:true for a pass-by-pass overview with up to 12 numbers. For a merge or quick recursion tree add view "tree" inside static lesson content. Initial state and playback frames do not count as passes. Omit for other lessons. For custom interactive scripts use s.numbers and return data-frames="N" on the root element to set a dynamic step count. Clamp frame to computed steps.',
     },
     frames: {
       type: 'integer',
@@ -317,12 +319,7 @@ export function validate(v) {
         !/<\/svg>\s*<svg\b/i.test(v.content),
       'Provide a single static SVG with a viewBox or positive width and height',
     )
-    check(
-      !/<(?:script|style|foreignObject|animate\w*|set|image|use|iframe|a)\b|\s(?:on\w+|href|xlink:href|data-action)\s*=/i.test(
-        v.content,
-      ) && !/url\s*\((?!\s*["']?#[\w.:-]+["']?\s*\))/i.test(v.content),
-      'Use static SVG shapes and labels only, without code, actions or external assets',
-    )
+    preflight(v.content, true)
   }
   check(v.description === undefined || string(v.description, 800), 'Invalid description')
   check(v.previous === undefined || isId(v.previous), 'Invalid previous id')
@@ -499,14 +496,20 @@ export function validate(v) {
     }
     if (v.type === 'function') return functionDetail(v, p)
   }
-  if (v.type === 'interactive' && /^\s*</.test(v.content))
+  if (v.type === 'interactive' && /^\s*</.test(v.content)) {
+    preflight(v.content)
     check(!/<script[\s>]/i.test(v.content), 'Use a function body returning HTML, no script tag')
-  if (v.type === 'diagram')
+  }
+  if (v.type === 'diagram') {
+    check(diagramBudget(v.content), 'Mermaid source too complex')
+    const content = sequenceText(v.content)
+    if (content !== v.content) v = { ...v, content }
     check(
-      v.content.length <= 12000 &&
+      diagramBudget(v.content) &&
         !/%%\{|^\s*---|\bclick\s|(?:https?|javascript|data):/im.test(v.content),
       'Remove Mermaid directives, actions and URLs',
     )
+  }
   return v
 }
 
@@ -600,6 +603,13 @@ function lessonSpec(spec, p = JSON.parse(spec.content)) {
       !spec.static || spec.numbers.length <= 12,
       'A static sorting overview accepts up to 12 numbers',
     )
+    if (p.view !== undefined) {
+      check(
+        p.view === 'tree' && spec.static && ['merge', 'quick'].includes(p.kind),
+        'Tree view requires a static merge or quick sort',
+      )
+      return only('view')
+    }
     if (p.kind === 'radix')
       check(spec.numbers.every(Number.isSafeInteger), 'Radix sort requires integers')
     return only()

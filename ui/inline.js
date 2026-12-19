@@ -37,7 +37,8 @@ function normalizeMath(expr, names) {
         'Use a short math expression without comments or increment and decrement operators.',
       ),
     )
-  if (expr.includes('^')) expr = plotPowers(expr, names)
+  if (expr.includes('^') || (expr.includes('**') && /(?:^|[(,*/%+-])\s*[+-]/.test(expr)))
+    expr = plotPowers(expr, names, shorthand)
   let result = ''
   while (token.lastIndex < expr.length) {
     const m = token.exec(expr)
@@ -242,6 +243,28 @@ export function parseInline(raw) {
       throw Error(local('图形 JSON 不完整或格式错误', 'Invalid or incomplete chart JSON'))
     }
   }
+  // Lossless recovery for a single wrapped figure or a double-encoded
+  // object. Never pick a winner among competing fields or infer any data.
+  if (typeof input === 'string' && input.trim().startsWith('{')) input = JSON.parse(input)
+  if (Array.isArray(input) && input.length === 1) input = input[0]
+  if (
+    input &&
+    typeof input === 'object' &&
+    Object.keys(input).length === 1 &&
+    input.spec &&
+    typeof input.spec === 'object'
+  )
+    input = input.spec
+  if (input?.type === 'mermaid' && typeof input.content === 'string')
+    input = { ...input, type: 'diagram' }
+  if (
+    input?.type === 'diagram' &&
+    typeof input.content === 'object' &&
+    input.content &&
+    Object.keys(input.content).length === 1 &&
+    typeof input.content.source === 'string'
+  )
+    input = { ...input, content: input.content.source }
   if (input?.type === 'lesson') {
     const lesson = typeof input.content === 'string' ? JSON.parse(input.content) : input.content
     // A pair of generic comments cannot be mapped safely onto e.g. four

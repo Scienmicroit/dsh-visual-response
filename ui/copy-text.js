@@ -11,7 +11,7 @@ import { systemFrames, systemState, systemSummary } from '../engine/systems.js'
 import { calendarSelection, scheduleData } from '../schedule.js'
 import { tableData, tableState, visibleRows } from '../table.js'
 import { chartRanges, pieNotice } from '../engine/range.js'
-import { sortRun, sortRows, sortStage, sortTotal, validSortInput } from '../engine/steps.js'
+import { sortTree, sortRun, sortRows, sortStage, sortTotal, validSortInput } from '../engine/steps.js'
 import { graphTrace, linearSteps, treeTrace, structureState } from '../engine/traversal.js'
 
 const lines = (...parts) => parts.filter(Boolean).join('\n')
@@ -285,6 +285,19 @@ function lesson(spec, p, state, frame, fallback) {
   }
   // A failed initial frame may still have untrusted progress from local
   // storage. Keep the same limits as the player before generating steps.
+  if (spec.static && sorts.includes(p.kind) && p.view === 'tree') {
+    const tree = sortTree(sortRun(p.kind, spec.numbers))
+    const label = (n) => (n.pivot ? local('枢轴 ', 'Pivot ') : '') + '[' + n.values.join(', ') + ']'
+    function branch(n) {
+      return n.children.length
+        ? lines(
+            '#' + n.pass + ' ' + label(n) + ' → ' + n.children.map(label).join(' | '),
+            ...n.children.map(branch),
+          )
+        : ''
+    }
+    return branch(tree) || label(tree)
+  }
   let sequence, run
   if (spec.static && (sorts.includes(p.kind) || p.kind === 'trace')) {
     sequence = sortRows(spec, p) ?? p.steps

@@ -7,6 +7,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:clip}
 .stage{min-height:0;flex:1;overflow:clip}
+.stage.scrollable{overflow:hidden auto}
+.stage.scrollable:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .panel{flex:none;overflow:clip}
 main,footer{transform-origin:0 0}
 main{position:relative;height:100%}

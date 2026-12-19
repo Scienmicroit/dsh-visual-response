@@ -24,11 +24,11 @@ export function compile(expr) {
 // Plots use a sandbox where ^ would mean XOR. Reuse the lesson grammar for
 // mathematical powers, including unary signs and right-associative exponents.
 // Emit only numbers, declared identifiers, operators and allowlisted calls.
-export function plotPowers(expr, variables) {
-  return arithmetic(expr, variables)
+export function plotPowers(expr, variables, functions) {
+  return arithmetic(expr, variables, functions)
 }
 
-function arithmetic(expr, variables) {
+function arithmetic(expr, variables, functions) {
   const invalid = () => {
     throw new ExpressionError(
       local(
@@ -37,19 +37,22 @@ function arithmetic(expr, variables) {
       ),
     )
   }
-  if (typeof expr !== 'string' || !expr.trim() || expr.length > 320) invalid()
+  if (typeof expr !== 'string' || !expr.trim()) invalid()
+  const doubleStar = variables && !expr.includes('^')
+  if (expr.length > (doubleStar ? 1200 : 320)) invalid()
   const raw = expr.replace(/\s+/g, ' ').trim()
   const regex =
-    /\s*(\d*\.\d+(?:[eE][+-]?\d+)?|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|(?:Math\.)?[a-zA-Z]\w*|π|\*\*|[()+*/^,-])/y
+    /\s*(\d*\.\d+(?:[eE][+-]?\d+)?|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|(?:Math\.)?[a-zA-Z]\w*|π|\*\*|[()+*/^%,-])/y
   const tokens = []
   let pos = 0
   while (pos < raw.length) {
     const m = regex.exec(raw)
-    if (!m || tokens.length >= 128) invalid()
+    if (!m || tokens.length >= (doubleStar ? 1200 : 128)) invalid()
     tokens.push(m[1])
     pos = regex.lastIndex
   }
-  let i = 0
+  let i = 0,
+    signedPower = false
   const close = () => {
     if (tokens[i++] !== ')') invalid()
   }
@@ -63,7 +66,9 @@ function arithmetic(expr, variables) {
     if (t === 'e' || t === 'E') return variables ? 'Math.E' : () => Math.E
     if (Number.isFinite(Number(t))) return variables ? String(Number(t)) : () => Number(t)
     if (t === '-' || t === '+') {
-      const arg = parse(3)
+      const arg = parse(3, true)
+      // JS rejects a signed base without parentheses. A sign inside a
+      // parenthesized base, or on the exponent alone, is already valid.
       if (variables) return '(' + t + arg + ')'
       return t === '-' ? (x) => -arg(x) : arg
     }
@@ -74,6 +79,15 @@ function arithmetic(expr, variables) {
     }
     if (tokens[i++] !== '(') invalid()
     const arg = parse(0)
+    if (variables && functions?.has(t) && t !== 'pow') {
+      const args = [arg]
+      while (tokens[i] === ',') {
+        i++
+        args.push(parse(0))
+      }
+      close()
+      return 'Math.' + t + '(' + args.join(',') + ')'
+    }
     if (t === 'pow' && tokens[i++] === ',') {
       const b = parse(0)
       close()
@@ -86,12 +100,13 @@ function arithmetic(expr, variables) {
     if (variables) return 'Math.' + (t === 'ln' ? 'log' : t) + '(' + arg + ')'
     return (x) => fn(arg(x))
   }
-  function parse(min) {
+  function parse(min, signed = false) {
     let result = atom()
-    while (binary.has(tokens[i])) {
+    while (binary.has(tokens[i]) || (variables && tokens[i] === '%')) {
       const op = tokens[i]
-      const priority = op === '+' || op === '-' ? 1 : op === '*' || op === '/' ? 2 : 3
+      const priority = op === '+' || op === '-' ? 1 : op === '*' || op === '/' || op === '%' ? 2 : 3
       if (priority < min) break
+      if (signed && op === '**') signedPower = true
       i++
       const left = result,
         right = parse(priority === 3 ? 3 : priority + 1),
@@ -104,6 +119,7 @@ function arithmetic(expr, variables) {
   }
   const f = parse(0)
   if (i !== tokens.length) invalid()
+  if (doubleStar && !signedPower) return expr
   return f
 }
 

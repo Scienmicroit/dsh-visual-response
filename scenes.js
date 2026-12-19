@@ -55,7 +55,21 @@ const library = {
   revision:
     /修改.{0,10}图|(?:刚才|这|上面|上个|前面).{0,6}图.{0,10}(?:修改|改|加|删|调|换)|上一张|原图|改成|改为|把.{0,10}图.{0,6}改|重画|修订|调整.{0,6}(参数|范围|滑块)|\b(?:edit|adjust|revise|modify|change|redraw|update|recolor) (?:the |this |that )?(?:(?:previous|last|above) )?(?:chart|graph|figure|plot|diagram|axis|slider|scale|range|color)s?\b/i,
 }
+// Checkable tasks can be requested without the word "plan", including in a
+// follow-up. Do not turn checkbox programming questions or quizzes into tasks.
+function taskList(q) {
+  if (
+    /复选框.{0,8}(代码|事件|组件)|(?:实现|开发|编程|代码).{0,8}(复选框|勾选)|\b(?:html|css|javascript|react|vue|checkbox api|quiz)\b|多选题|选择题|问卷/i.test(
+      q,
+    )
+  )
+    return false
+  return /清单|待办|任务列表|打[勾钩]|逐项.{0,6}(?:完成|标记)|勾选.{0,8}(?:完成|进度|任务|事项)|标记.{0,5}已完成|完成进度|\b(?:check[ -]?lists?|to[ -]?dos?|task lists?|check(?:ing)? (?:them |items |tasks )?off|tick(?:ing)? (?:them |items |tasks )?off|mark .{0,24}(?:done|complete)|completion progress)\b/i.test(
+    q,
+  )
+}
 export function everydayTopic(text) {
+  if (taskList(text)) return 'plan'
   return ['plan', 'decision', 'budget'].find((key) => library[key].test(text))
 }
 const follow =
@@ -102,6 +116,12 @@ export function sceneFor(text, previous, image = false) {
       q,
     )
   let keys = Object.keys(library).filter((k) => library[k].test(q))
+  const tasks =
+    taskList(q) ||
+    (previous?.keys?.includes('plan') &&
+      q.length < 100 &&
+      /勾选|打勾|打钩|check (?:them|it) off|tick (?:them|it) off/i.test(q))
+  if (tasks) keys = ['plan', ...keys.filter((k) => k !== 'plan')]
   // A budget card uses total spending, whereas the question may require a
   // share of income. Make the standard chart available for either language.
   if (
@@ -182,11 +202,23 @@ export function sceneFor(text, previous, image = false) {
         q,
       ))
   return {
+    checklist:
+      !!tasks &&
+      !plain &&
+      !fixed &&
+      !keys.some((k) => ['custom', 'quiz'].includes(k)) &&
+      !/打印|纸质|只列|纯文本|(?:不用|不需要|不要|无需|别).{0,4}(?:勾选|打勾|打钩)|\b(?:printable|markdown|plain text|no checkboxes)\b/i.test(
+        q,
+      ) &&
+      /勾选|打[勾钩]|交互|完成进度|逐项.{0,6}(?:完成|标记)|标记.{0,5}已完成|\b(?:interactive|checkable|checkboxes|check(?:ing)? .{0,18}off|tick(?:ing)? .{0,18}off|mark .{0,24}(?:done|complete)|completion progress)\b/i.test(
+        q,
+      ),
     keys: [
       ...keys.filter((k) => k === 'custom' || k === 'revision'),
       ...keys.filter((k) => k !== 'custom' && k !== 'revision'),
     ].slice(0, 5),
     // Only a derived summary for this message. Topic inheritance reads keys alone.
+    recursiveSort: keys.includes('sort') && /归并|快排|快速排序|\b(?:merge|quick)[ -]?sort/i.test(q),
     sortGuide:
       keys.includes('sort') && !plain && !image && !keys.includes('revision') && !keys.includes('custom')
         ? sortGuide(text, language.english)
@@ -317,8 +349,10 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
     .map((k) => h[k])
   if (keys.includes('sort')) {
     hints.push(h.sortTitle)
+    if (scene.recursiveSort) hints.push(h.recursion)
     if (scene.sortGuide) hints.push(scene.sortGuide)
   }
+  if (scene.checklist) hints.push(h.checklist)
   if (!scene.noMathDetail && keys.some((k) => ['algebra', 'chord', 'incline'].includes(k)))
     hints.push(h.geometry)
   if (
@@ -415,6 +449,7 @@ function figurePlan(scene, mode, learning) {
     const steps = keys.some((k) => ['sort', 'structures', 'trace', 'system', 'banker'].includes(k))
     return h.staticOnly + (steps && !keys.includes('sort') ? h.snapshots : '')
   }
+  if (scene.checklist) return ''
   if (scene.explore && !keys.some((k) => ['revision', 'custom', 'quiz'].includes(k)))
     return (
       h.explore + (mode === 'rich' && !scene.limited && !keys.includes('curve') ? richPlan(keys, h) : '')

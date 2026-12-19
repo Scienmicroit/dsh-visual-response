@@ -832,3 +832,112 @@
   width: min(100%, 520px);
   justify-self: center;
 }
+
+.sort-figure {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.sort-tree {
+  container-type: inline-size;
+  min-width: 0;
+}
+.sort-branch {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  align-items: center;
+  position: relative;
+}
+.sort-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 5px;
+  max-width: calc(100% - 6px);
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--tint);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--bg));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.sort-label b {
+  min-width: 0;
+}
+.sort-label small {
+  color: var(--muted);
+  font-weight: 600;
+}
+.sort-children {
+  display: flex;
+  width: 100%;
+  position: relative;
+  padding-top: 14px;
+  margin-top: 14px;
+}
+.sort-children:before,
+.sort-children:after,
+.sort-children > .sort-branch:before {
+  position: absolute;
+  content: '';
+  background: var(--edge);
+}
+.sort-children:before,
+.sort-children > .sort-branch:before {
+  width: 1px;
+  height: 14px;
+  top: -14px;
+  left: 50%;
+}
+.sort-children:after {
+  height: 1px;
+  left: var(--first);
+  right: var(--last);
+  top: 0;
+}
+.sort-children .sort-children > .sort-branch .sort-label {
+  background: var(--bg);
+}
+.sort-branch.sort-pivot > .sort-label {
+  color: var(--fg);
+  border: 2px solid #d18b22;
+}
+@container (max-width: 399px) {
+  .sort-children {
+    flex-direction: column;
+    margin: 0;
+    gap: 7px;
+    padding: 7px 0 0 14px;
+  }
+  .sort-children:before,
+  .sort-children:after {
+    display: none;
+  }
+  .sort-children > .sort-branch:after {
+    position: absolute;
+    content: '';
+    top: -7px;
+    bottom: 0;
+    left: -9px;
+    width: 1px;
+    background: var(--edge);
+  }
+  .sort-children > .sort-branch:last-child:after {
+    height: 22px;
+  }
+  .sort-children > .sort-branch:before {
+    top: 14px;
+    height: 1px;
+    width: 9px;
+    left: -9px;
+  }
+  .sort-branch {
+    align-items: flex-start;
+    flex-basis: auto;
+  }
+}

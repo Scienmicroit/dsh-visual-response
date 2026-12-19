@@ -98,9 +98,13 @@ test('tools and only fixed asset routes mount and unmount', async () => {
       },
     },
   })
-  assert.equal(routes.size, kinds.length + 5)
+  assert.equal(routes.size, kinds.length + 6)
   assert(!routes.has('/api/dsh-visual-response/capabilities.js'))
   for (const [path, r] of routes) {
+    if (path.endsWith('/storage')) {
+      assert.deepEqual(r.methods, ['GET', 'POST'])
+      continue
+    }
     const response = await r.fetch(new Request('http://localhost' + path + '?id=bad'))
     if (path.endsWith('/preferences')) assert.equal(response.status, 200)
     else if (path.endsWith('/capabilities')) {

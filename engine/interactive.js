@@ -1,8 +1,14 @@
 import { local } from '../locale/language.js'
 import { sanitize } from './sanitize.js'
+import { restoreTasks } from './checklist.js'
 import { evaluate } from './vm.js'
 
-export async function render({ root, spec, state, frame, dark, update }) {
+render.setup = (ctx, initial) => {
+  ctx.savedTasks = initial?.done
+}
+
+export async function render(ctx) {
+  const { root, spec, state, frame, dark, update } = ctx
   const html = /^\s*</.test(spec.content)
     ? spec.content
     : // A model can use a local "const s" for a scene, shadowing the slider
@@ -14,6 +20,13 @@ export async function render({ root, spec, state, frame, dark, update }) {
           [JSON.stringify(state), frame, frame / (spec.fps || 1), dark].join(',') +
           ')',
       )
+  // Preserve measured layout and action bindings for identical frames.
+  if (ctx.lastMarkup === html && !ctx.taskPlan && root.firstChild) {
+    ctx.layoutUnchanged = true
+    return
+  }
+  const plan = restoreTasks(ctx, html)
+  if (plan) return root.replaceChildren(plan)
   const clean = sanitize(html)
   const elements = clean.querySelectorAll('*')
   for (const node of elements) {
@@ -45,5 +58,6 @@ export async function render({ root, spec, state, frame, dark, update }) {
   if (!clean.textContent.trim() && !elements.length)
     throw Error(local('演示没有返回可显示的内容。', 'The demo returned no displayable content.'))
   root.replaceChildren(clean)
+  ctx.lastMarkup = html
 }
 export { png } from './snapshot.js'

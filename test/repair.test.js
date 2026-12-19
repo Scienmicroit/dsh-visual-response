@@ -53,7 +53,7 @@ test('local punctuation recovery and per-series fallback keep valid data without
 test('repair sees only visual fences in answer text, with bounded diagnostics', async () => {
   assert.deepEqual(visualBlocks('````md' + broken + '````'), [])
   assert.deepEqual(await problems(fence('a'.repeat(32))), [])
-  assert.deepEqual(await problems('x'.repeat(16000) + broken), [])
+  assert.equal((await problems('x'.repeat(16000) + broken)).length, 1)
   assert.equal((await problems(broken)).length, 1)
   assert.deepEqual(
     await problems(
@@ -150,4 +150,62 @@ test('headless flow checks reach syntax errors after a correctly labeled node', 
     ]),
     [0, 1],
   )
+})
+test('audit long and multi-figure answers, deduplicate references and preserve transient failures', async () => {
+  const valid = fence('{"title":"X","type":"formula","content":"x"}')
+  const report = await problems(
+    'a'.repeat(20001) + valid.repeat(16) + broken + valid.repeat(20) + broken,
+  )
+  assert.equal(report.length, 2)
+  assert.match(report[0], /第17幅/)
+  assert.match(report[1], /第38幅/)
+  let calls = 0
+  const missing = fence('e'.repeat(32))
+  const result = await problems(missing + missing, undefined, false, undefined, async () => {
+    calls++
+    throw Object.assign(Error(), { code: 'ENOENT' })
+  })
+  assert.equal(calls, 1)
+  assert.equal(result.length, 2)
+  assert.deepEqual(
+    await problems(missing, undefined, false, undefined, async () => {
+      throw Error()
+    }),
+    [],
+  )
+})
+test('repair a single unambiguous wrapper locally without changing values or inventing data', () => {
+  const spec = { type: 'formula', title: 'simple', content: 'a+b' }
+  for (const value of [{ spec }, [spec], JSON.stringify(spec)])
+    assert.deepEqual(parseInline(JSON.stringify(value)), spec)
+  assert.throws(() => parseInline(JSON.stringify({ spec, previous: 'a'.repeat(32) })))
+  assert.throws(() => parseInline(JSON.stringify([spec, spec])))
+  assert.equal(
+    parseInline(JSON.stringify({ type: 'mermaid', title: 'A', content: 'flowchart TB\nA-->B' })).type,
+    'diagram',
+  )
+  assert.throws(() => parseInline(JSON.stringify({ spec: { ...spec, type: 'interactive' } })))
+})
+test('audit but do not displace a long answer with a fragment or an expensive resend', async () => {
+  const text = 'a'.repeat(20001) + broken
+  const session = {
+    surface: { nodes: [1] },
+    eventAt: () => ({
+      type: 'assistant/message',
+      data: { turn: 1, message: { content: [{ type: 'text', text }] } },
+    }),
+  }
+  let stop,
+    attempts = 0
+  const logs = []
+  registerRepair(
+    { on: (n, f) => (stop = f) },
+    () => true,
+    () => ({ turn: 1 }),
+    undefined,
+    (code) => logs.push(code),
+  )
+  await stop({ agent: { session, steer: () => attempts++ }, turn: 1 })
+  assert.equal(attempts, 0)
+  assert.deepEqual(logs, ['repair-local'])
 })

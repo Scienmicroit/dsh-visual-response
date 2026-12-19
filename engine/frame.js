@@ -1,3 +1,4 @@
+import { inlineHeight, maxInlineHeight } from './budget.js'
 import { local } from '../locale/language.js'
 import './language.js'
 import { fitSvgBounds } from './svg-bounds.js'
@@ -51,7 +52,7 @@ if (
   ctx.view.hidden = initial.view.hidden
 ctx.changed = publish
 const inputs = new Map()
-const send = (event, data) => parent.postMessage({ token, event, data }, '*')
+const send = (event, data, request) => parent.postMessage({ token, event, data, request }, '*')
 if (spec.type === 'board' && !draft && !standalone && !spec.static && parent !== window)
   ctx.exportCSV = (csv) => send('csv', csv)
 if (lesson?.kind === 'quiz' && lesson.grading === 'chat' && !draft && !standalone && parent !== window)
@@ -77,9 +78,14 @@ let requestedWidth = 0
 let readyPending = false
 
 const guard = layoutGuard(root, footer, spec.type)
-let dirty = true
+let dirty = true,
+  measuredWidth = -1
 function fitPage() {
   if (!stage.clientWidth || !innerHeight) return
+  if (stage.clientWidth !== measuredWidth) {
+    measuredWidth = stage.clientWidth
+    dirty = true
+  }
   if (dirty && ['svg', 'interactive', 'diagram', 'drawing'].includes(spec.type)) fitSvgBounds(root)
   guard(dirty)
   dirty = false
@@ -114,11 +120,31 @@ function fitPage() {
   if (intrinsic) {
     const w = root.scrollWidth
     const h = root.scrollHeight
-    const scale = Math.min(1, width / w, inline ? 1 : stage.clientHeight / h)
+    const naturalScale = Math.min(1, width / w)
+    const scroll = Math.ceil(h * naturalScale) + panelHeight + errorHeight > maxInlineHeight
+    if (stage.classList.contains('scrollable') !== scroll) {
+      stage.classList.toggle('scrollable', scroll)
+      if (scroll) {
+        stage.tabIndex = 0
+        stage.setAttribute('role', 'region')
+        stage.setAttribute('aria-label', local('长图，可上下滚动', 'Long figure, scroll vertically'))
+      } else {
+        stage.removeAttribute('tabindex')
+        stage.removeAttribute('role')
+        stage.removeAttribute('aria-label')
+      }
+    }
+    const scale = inline || scroll ? naturalScale : Math.min(naturalScale, stage.clientHeight / h)
     contentHeight = Math.ceil(h * scale)
-    root.style.transform = fitTransform(w, h, width, inline ? contentHeight : stage.clientHeight, scale)
+    root.style.transform = fitTransform(
+      w,
+      h,
+      width,
+      inline || scroll ? contentHeight : stage.clientHeight,
+      scale,
+    )
   }
-  const wanted = contentHeight + panelHeight + errorHeight
+  const wanted = inlineHeight(contentHeight + panelHeight + errorHeight)
   if (inline && (root.hasChildNodes() || errorHeight) && wanted !== requestedHeight) {
     requestedHeight = wanted
     send('size', wanted)
@@ -166,7 +192,7 @@ function describe() {
 }
 function visibleText() {
   // The DOM text walker skips task buttons and editable amounts.
-  if (['plan', 'decision', 'budget'].includes(lesson?.kind) && ctx.summary)
+  if ((ctx.taskPlan || ['plan', 'decision', 'budget'].includes(lesson?.kind)) && ctx.summary)
     return ctx.summary.slice(0, 16000)
   if (
     !['interactive', 'svg', 'diagram', 'lesson', 'surface'].includes(spec.type) ||
@@ -190,9 +216,16 @@ function visibleText() {
   }
   return (result.join(' · ') || ctx.summary || '').slice(0, 16000)
 }
+// Drawing stays synchronous. Only skip redundant text walks during autoplay.
+let lastPublished = -Infinity,
+  scrubbing = false
 function publish() {
   if (draft || parent === window) return
+  const playing = timer != null && ctx.frame < total - 1
+  if (playing && performance.now() - lastPublished < 200) return
+  lastPublished = performance.now()
   send('state', {
+    moving: playing || scrubbing,
     state: ctx.state,
     frame: ctx.frame,
     total,
@@ -202,8 +235,10 @@ function publish() {
   })
 }
 function pause() {
+  const active = timer != null
   clearTimeout(timer)
   timer = null
+  if (active && !busy && !recovered) publish()
   if ($('#play')) $('#play').textContent = local('播放', 'Play')
 }
 function report(error) {
@@ -227,6 +262,7 @@ async function draw() {
   busy = true
   try {
     $('#error').textContent = ''
+    ctx.layoutUnchanged = false
     const pending = render(ctx)
     // Finish synchronous lessons and send state in the same turn, even on
     // a quick tab switch. Diagram/rendering libraries may return promises.
@@ -244,7 +280,7 @@ async function draw() {
   } catch (e) {
     report(e)
   } finally {
-    dirty = true
+    dirty ||= !ctx.layoutUnchanged || recovered
     fitPage()
     busy = false
     if (again) {
@@ -359,6 +395,19 @@ if (spec.numbers && !spec.static) {
   }
   controls.append(form)
 }
+function finishDrag() {
+  if (!scrubbing) return
+  scrubbing = false
+  if (!busy && !recovered) publish()
+}
+document.addEventListener(
+  'input',
+  (e) => {
+    if (e.target.type === 'range') scrubbing = true
+  },
+  true,
+)
+for (const event of ['change', 'pointercancel', 'focusout']) document.addEventListener(event, finishDrag)
 if (total) {
   const seek = $('#seek'),
     play = $('#play')
@@ -493,11 +542,26 @@ window.addEventListener('message', async (e) => {
   )
     ctx.jump?.(e.data.data)
   if (e.data.event === 'pause') pause()
-  if (e.data.event === 'png') {
+  if (e.data.event === 'png' || e.data.event === 'html') {
+    const { event, data: request } = e.data
+    pause()
+    const deadline = performance.now() + 8000
     try {
-      send('png', await png())
-    } catch (err) {
-      send('exportError', String(err))
+      while (busy || again) {
+        if (performance.now() > deadline) throw Error('Render busy')
+        await new Promise((resolve) => setTimeout(resolve, 16))
+      }
+      if (recovered || last < 0) throw Error('Not ready')
+      if (event === 'html') {
+        const state = { state: ctx.state, frame: ctx.frame, total, speed, view: ctx.view }
+        send('html', state, request)
+      } else {
+        const result = await png()
+        if (typeof result !== 'string' || result.length > 22369650) throw Error('PNG size')
+        send('png', result, request)
+      }
+    } catch {
+      send('exportError', null, request)
     }
   }
 })

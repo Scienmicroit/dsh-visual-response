@@ -5,7 +5,7 @@ import { everydayView } from './everyday-view.js'
 import { softwareKinds } from '../software.js'
 import { softwareView, watchSoftware } from './software-view.js'
 import { setupPractice, setupQuiz, quiz } from './practice.js'
-import { sortRun, sortRows, sortStage, sortTotal } from './steps.js'
+import { sortTree, sortRun, sortRows, sortStage, sortTotal } from './steps.js'
 import css from './lesson.css'
 export { png } from './snapshot.js'
 
@@ -274,6 +274,42 @@ function sequence(ctx) {
     note
   return stage
 }
+function recursionTree(ctx) {
+  const { kind } = ctx.lesson
+  const run = sortRun(kind, ctx.spec.numbers)
+  const tree = sortTree(run)
+  function draw(node) {
+    const tag = node.pivot ? local('枢轴', 'Pivot') : node.pass ? '#' + node.pass : ''
+    const label = box('sort-label', el('b', '', node.values.join(', ')))
+    if (tag) label.append(el('small', '', tag))
+    const group = box('sort-branch' + (node.pivot ? ' sort-pivot' : ''), label)
+    group.style.flexGrow = String(node.values.length)
+    if (node.children.length) {
+      const row = box('sort-children', ...node.children.map(draw))
+      row.style.setProperty('--first', (50 * node.children[0].values.length) / node.values.length + '%')
+      row.style.setProperty(
+        '--last',
+        (50 * node.children.at(-1).values.length) / node.values.length + '%',
+      )
+      group.append(row)
+    }
+    return group
+  }
+  const note =
+    kind === 'merge'
+      ? local(
+          '从上往下拆分，奇数段左侧多一个。# 表示合并顺序。',
+          'Split downwards. Odd ranges have one extra item on the left. # marks merge order.',
+        )
+      : local(
+          '每段取末项为枢轴，归位后分治两侧。# 表示分区顺序。',
+          'Partition around the last element, then recurse on either side. # marks partition order.',
+        )
+  ctx.preferredWidth = Math.max(530, tree.values.length * 68 + 48)
+  const chart = box('sort-tree', draw(tree))
+  return box('sort-figure', chart, box('note', tree.children.length ? note : sortTotal(run)))
+}
+
 export function render(ctx) {
   const { root, lesson: p } = ctx
   let view
@@ -289,6 +325,7 @@ export function render(ctx) {
     view.style.gridTemplateColumns = 'repeat(' + p.rows[0].length + ',minmax(24px,1fr))'
   } else if (p.kind === 'quizSet') view = setView(ctx)
   else if (p.kind === 'quiz') view = quiz(ctx)
+  else if (ctx.spec.static && ctx.spec.numbers && p.view === 'tree') view = recursionTree(ctx)
   else if (ctx.spec.static && (p.kind === 'trace' || ctx.spec.numbers)) {
     const rows = sortRows(ctx.spec, p) ?? p.steps
     view = traceOverview({ ...p, steps: rows }, ctx.colorFor)

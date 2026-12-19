@@ -277,7 +277,7 @@ export function plot({ root, dark, spec, view, changed, resized, colorFor = () =
 }
 export function png() {
   return chart.getDataURL({
-    pixelRatio: 2,
+    pixelRatio: Math.min(2, 4096 / chart.getWidth(), 4096 / chart.getHeight()),
     backgroundColor: getComputedStyle(document.body).backgroundColor,
   })
 }

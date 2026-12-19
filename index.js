@@ -1,24 +1,20 @@
+import { readRecord, writeRecord, storageRoute } from './records.js'
 import { registerRepair } from './repair.js'
 import { registerAccess } from './access.js'
 import { visualGuidance } from './guidance.js'
 import { createAdaptive, registerAdaptive, isLearningSession } from './adaptive.js'
 import { preferences, registerVisual, supportsInline } from './preferences.js'
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { inlineParent, patchSpec, toolParameters } from './revisions.js'
-import { validate, storedFigures, isId, kinds } from './spec.js'
+import { validate, isId, kinds } from './spec.js'
 
 export const name = 'dsh-visual-response'
 export const inject = ['tools', 'systemPrompt']
 export function createStore(root) {
-  async function get(id) {
-    if (!isId(id)) throw Error('Invalid visual id')
-    const record = JSON.parse(await readFile(join(root, id + '.json'), 'utf8'))
-    storedFigures(record.spec)
-    return record
-  }
+  const get = (id) => readRecord(root, id)
   async function save(args, session, signal, context, fromInline = false) {
     const editing = Object.hasOwn(args, 'patch')
     let spec, parent
@@ -45,19 +41,14 @@ export function createStore(root) {
       throw Error('Previous visual unavailable in this conversation')
     const id = randomBytes(16).toString('hex')
     const version = (parent?.version ?? 0) + 1
-    await mkdir(root, { recursive: true, mode: 0o700 })
-    await writeFile(
-      join(root, id + '.json'),
-      JSON.stringify({ id, version, session, spec, ...(fromInline ? { fromInline: true } : {}) }),
-      {
-        flag: 'wx',
-        mode: 0o600,
-        signal,
-      },
+    await writeRecord(
+      root,
+      { id, version, session, spec, ...(fromInline ? { fromInline: true } : {}) },
+      signal,
     )
     return { id, version }
   }
-  return { get, save }
+  return { get, save, storage: storageRoute(root) }
 }
 export function createTool(store) {
   return {
@@ -114,27 +105,108 @@ export function apply(ctx) {
   const learning = createAdaptive(prefs, Date.now, (id) => isLearningSession(ctx, id))
   const store = createStore(root)
   const tool = createTool(store)
-  const { current, active, available } = registerVisual(ctx, tool, prefs)
-  registerAdaptive(ctx, tool, learning, active)
-  registerRepair(ctx, active, current)
-  const access = registerAccess(ctx, root, current)
-  let capabilities
+  const reported = new Map()
+  // Only fixed diagnostics. No user prompts, record identifiers or contents.
+  function diagnostic(code) {
+    if (Date.now() - (reported.get(code) ?? 0) < 30000) return
+    reported.set(code, Date.now())
+    ctx.logger?.warn?.('DSH Visual Response: ' + code)
+  }
+  function feature(label, setup, fallback) {
+    try {
+      return setup()
+    } catch {
+      ctx.logger?.warn?.('DSH Visual Response: unavailable ' + label)
+      return fallback
+    }
+  }
+  const disabled = () => false
+  const { current, active, available, section } = feature(
+    'guidance',
+    () => registerVisual(ctx, tool, prefs),
+    { current: () => null, active: disabled, available: disabled, section: false },
+  )
+  const access = feature('tool restrictions', () => registerAccess(ctx, root, current), {
+    guarded: false,
+    request: () => new Response(null, { status: 503 }),
+  })
+  feature('learning', () => registerAdaptive(ctx, tool, learning, active))
+  feature('repair', () => registerRepair(ctx, active, current, store.get, diagnostic))
   let revision = 0
   const invalidate = () => {
     revision++
   }
-  ctx.on('tools/change', invalidate, { global: true })
-  ctx.on('system-prompt/change', invalidate, { global: true })
-  ctx.inject(['connection'], (web) =>
-    mountRoutes(web, store, prefs, learning, access, async (req) => {
-      capabilities ??= import('./dist/capabilities.js').then(({ createCapabilities }) =>
-        createCapabilities(ctx, available, supportsInline, () => revision),
+  for (const event of ['tools/change', 'system-prompt/change'])
+    feature(event, () => ctx.on?.(event, invalidate, { global: true }))
+  const capabilities = capabilityRoute(
+    async (retry) => {
+      const url = new URL('./dist/capabilities.js', import.meta.url)
+      if (retry) {
+        // Node can remember a failed module evaluation. Only change its URL
+        // when retrying, and reuse it for the same unchanged file.
+        const { mtimeMs } = await stat(url)
+        url.searchParams.set('revision', String(mtimeMs))
+      }
+      const { createCapabilities } = await import(url.href)
+      return createCapabilities(
+        ctx,
+        available,
+        section ? supportsInline : disabled,
+        () => revision,
+        access.guarded,
       )
-      return (await capabilities)(req)
-    }),
+    },
+    () =>
+      ctx.logger?.warn?.(
+        'DSH Visual Response: 模式检测加载失败，请检查插件安装。Preset detection failed to load. Check the plugin installation.',
+      ),
+  )
+  // Only expose routes through DSH's authenticated connection. No standalone listener.
+  feature('connection', () =>
+    ctx.inject(['connection'], (web) =>
+      feature('routes', () =>
+        mountRoutes(web, store, prefs, learning, access, capabilities, diagnostic),
+      ),
+    ),
   )
 }
-function mountRoutes(ctx, store, prefs, learning, access, capabilities) {
+
+// Deduplicate concurrent loads. A single failed request to a working handler
+// must not invalidate the module or change permissions.
+export function capabilityRoute(load, warn, now = Date.now) {
+  let handler,
+    pending,
+    failures = 0,
+    retryAt = 0
+  async function init() {
+    try {
+      const next = await load(failures > 0)
+      if (typeof next !== 'function') throw Error('Invalid capabilities handler')
+      handler = next
+    } catch {
+      retryAt = now() + [500, 2000, 10000][Math.min(failures++, 2)]
+      warn?.()
+    } finally {
+      pending = undefined
+    }
+  }
+  return async (req) => {
+    if (!handler && now() >= retryAt) await (pending ??= Promise.resolve().then(init))
+    if (handler) return handler(req)
+    return Response.json(
+      { status: 'unknown', unavailable: true },
+      { headers: { 'cache-control': 'no-store' } },
+    )
+  }
+}
+function mountRoutes(ctx, store, prefs, learning, access, capabilities, diagnostic) {
+  function unavailable(category, status, detail = category) {
+    diagnostic('load-' + detail)
+    return new Response('Visual unavailable', {
+      status,
+      headers: { 'cache-control': 'no-store', 'x-visual-error': category },
+    })
+  }
   const route = (path, fetch, methods = ['GET']) =>
     ctx.connection.fetch.register({
       path: '/api/' + name + '/' + path,
@@ -145,6 +217,7 @@ function mountRoutes(ctx, store, prefs, learning, access, capabilities) {
   ctx.effect(() => {
     const stops = [
       route('capabilities', capabilities),
+      route('storage', store.storage, ['GET', 'POST']),
       route('tools', access.request, ['GET', 'POST']),
       route('learning', learning.request, ['GET', 'POST']),
       route('preferences', prefs.request, ['GET', 'POST']),
@@ -157,24 +230,29 @@ function mountRoutes(ctx, store, prefs, learning, access, capabilities) {
             { id, version, spec, fromInline },
             { headers: { 'cache-control': 'no-store' } },
           )
-        } catch {
-          return new Response('Visual unavailable', { status: 404 })
+        } catch (e) {
+          if (e.code === 'ENOENT' || e.code === 'invalidId') return unavailable('missing', 404)
+          if (['size', 'metadata', 'json', 'schema', 'checksum', 'archive'].includes(e.code))
+            return unavailable('damaged', 422, e.code)
+          return unavailable('storage', 503)
         }
       }),
     ]
     for (const type of kinds)
       stops.push(
-        route(
-          type,
-          async () =>
-            new Response(await readFile(new URL('./dist/' + type + '.js', import.meta.url)), {
+        route(type, async () => {
+          try {
+            return new Response(await readFile(new URL('./dist/' + type + '.js', import.meta.url)), {
               headers: {
                 'content-type': 'text/plain; charset=utf-8',
                 'cache-control': 'private, no-cache',
                 'x-content-type-options': 'nosniff',
               },
-            }),
-        ),
+            })
+          } catch {
+            return unavailable('bundle', 503)
+          }
+        }),
       )
     return async () => {
       for (const stop of stops.reverse()) await stop()

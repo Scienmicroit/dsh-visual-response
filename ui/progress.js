@@ -13,24 +13,149 @@ export function progressKey(scope, id, spec) {
   if (!id && !scope) return null
   return 'dsh-visual-response:1:' + (id || digest(scope + '\n' + JSON.stringify(spec)))
 }
+const namespace = 'dsh-visual-response:1:'
+const object = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
+function safeTree(v, depth = 0) {
+  if (depth > 10) return false
+  if (v === null || typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)) return true
+  if (typeof v !== 'object') return false
+  return Object.entries(v).every(
+    ([k, x]) => !['__proto__', 'constructor', 'prototype'].includes(k) && safeTree(x, depth + 1),
+  )
+}
+export function validProgress(v) {
+  return (
+    object(v) &&
+    object(v.state) &&
+    (v.view === undefined || object(v.view)) &&
+    (v.speed === undefined || [0.5, 1, 2, 4].includes(v.speed)) &&
+    (v.total === undefined || (Number.isInteger(v.total) && v.total >= 0 && v.total <= 3600)) &&
+    (v.frame === undefined ||
+      (Number.isInteger(v.frame) &&
+        v.frame >= 0 &&
+        v.frame < (v.total === 0 ? 1 : (v.total ?? 3600)))) &&
+    (v.savedAt === undefined || Number.isSafeInteger(v.savedAt)) &&
+    Object.keys(v).every((k) => ['state', 'view', 'total', 'speed', 'frame', 'savedAt'].includes(k)) &&
+    safeTree(v)
+  )
+}
+function parse(raw) {
+  if (raw && raw.length <= 12000) {
+    try {
+      const v = JSON.parse(raw)
+      if (validProgress(v)) return v
+    } catch {}
+  }
+}
 export function readProgress(key) {
   if (!key) return
   try {
-    const raw = localStorage.getItem(key)
-    if (raw && raw.length <= 12000) return JSON.parse(raw)
-  } catch {}
-}
-export function saveProgress(key, value) {
-  if (!key) return
-  try {
-    if (value === undefined) localStorage.removeItem(key)
-    else {
-      const raw = JSON.stringify(value)
-      if (raw.length <= 12000) localStorage.setItem(key, raw)
+    const value = parse(localStorage.getItem(key))
+    if (value) {
+      delete value.savedAt
+      return value
     }
   } catch {}
 }
+// Keep only metadata in memory. Other profiles, preferences and saved cards
+// are never eligible. A storage event invalidates an index from another tab.
+let index, storage
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key.startsWith(namespace)) index = undefined
+  })
+function usage(db) {
+  if (index && db === storage) return index
+  const rows = new Map()
+  for (let i = 0; i < db.length; i++) {
+    const k = db.key(i)
+    if (!k?.startsWith(namespace)) continue
+    const raw = db.getItem(k)
+    if (raw) rows.set(k, { length: k.length + raw.length, time: parse(raw)?.savedAt || 0 })
+  }
+  storage = db
+  index = rows
+  return rows
+}
+export function saveProgress(key, value) {
+  if (!key) return true
+  if (!key.startsWith(namespace)) return false
+  try {
+    const db = localStorage
+    if (value === undefined) {
+      db.removeItem(key)
+      index?.delete(key)
+      return true
+    }
+    const time = Date.now()
+    const raw = JSON.stringify({ ...value, savedAt: time })
+    if (raw.length > 12000 || !parse(raw)) return false
+    const rows = usage(db)
+    const oldest = () => [...rows].filter(([k]) => k !== key).sort((a, b) => a[1].time - b[1].time)
+    try {
+      db.setItem(key, raw)
+    } catch (e) {
+      if (e.name !== 'QuotaExceededError') throw e
+      // Never wipe the namespace on an origin-wide quota error.
+      const candidate = oldest().find(([, v]) => v.length >= raw.length + key.length)
+      if (!candidate) throw e
+      const [k] = candidate,
+        prior = db.getItem(k)
+      db.removeItem(k)
+      try {
+        db.setItem(key, raw)
+      } catch (retry) {
+        if (prior) db.setItem(k, prior)
+        throw retry
+      }
+      rows.delete(k)
+    }
+    rows.set(key, { length: key.length + raw.length, time })
+    let used = 0
+    for (const v of rows.values()) used += v.length
+    if (used > 524288 || rows.size > 256)
+      for (const [k, v] of oldest()) {
+        db.removeItem(k)
+        rows.delete(k)
+        used -= v.length
+        if (used <= 524288 && rows.size <= 256) break
+      }
+    return true
+  } catch {
+    index = undefined
+    return false
+  }
+}
 
+// Persist the latest snapshot at a bounded rate, including on teardown.
+export function progressWriter(key, warn) {
+  let timer, pending, last
+  function flush() {
+    clearTimeout(timer)
+    timer = undefined
+    if (!pending) return
+    const value = pending
+    pending = undefined
+    const raw = JSON.stringify(value)
+    if (last === raw) return
+    if (saveProgress(key, value) === false) warn?.()
+    else last = raw
+  }
+  return {
+    write(value, moving) {
+      pending = value
+      if (!moving) flush()
+      else timer ??= setTimeout(flush, 1500)
+    },
+    flush,
+    cancel() {
+      clearTimeout(timer)
+      pending = undefined
+      timer = undefined
+      last = undefined
+    },
+  }
+}
 // Seed only the first visit to a revised version. Explicit new defaults win
 // over remembered input. Subsequent visits are independent of the parent.
 export function inheritProgress(parent, next, scope) {

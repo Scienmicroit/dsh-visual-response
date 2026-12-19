@@ -12,6 +12,8 @@ export const hints = {
   drawing:
     '节点关系和流程优先用 drawing，自动布局无需坐标。content 如 {"direction":"LR","nodes":[{"id":"a","label":"收到请求","shape":"pill"},{"id":"b","label":"有效？","shape":"diamond","color":"amber"}],"edges":[["a","b","校验"]]}。direction 选 TB 或 LR。节点 shape 选 box/pill/diamond/circle/data/database，可选 vertical:true 竖排、color 选 teal/blue/green/amber/red/purple/slate。edges 可省略，每条 [起点id,终点id,可选标签]。',
   plan: '分阶段计划或待办清单用 lesson，content 如 {"kind":"plan","stages":[{"name":"第一周","tasks":["阅读","练习"]}]}。最多 12 阶段、60 个任务。可本地勾选，不代替真实日历或提醒。',
+  checklist:
+    '用户要在回答里直接勾选。使用可交互的 lesson（kind 为 plan），任务放入 stages 的 tasks，自动提供分组与总进度。不要加 static，不用 Markdown 复选框、表单、CSS 或自编程序代替。超过容量可分卡。',
   decision:
     '多方案取舍用 lesson，content 如 {"kind":"decision","criteria":["续航","便携"],"weights":[6,4],"options":[{"name":"甲","scores":[8,6]},{"name":"乙","scores":[7,9]}]}。2–8 个方案，1–8 个指标，权重 0–100 整数，评分 0–10 越高越好。解释评分依据，主观示例须明示，资料不足用定性比较。',
   budget:
@@ -44,13 +46,15 @@ export const hints = {
     'diagram 的 content 为 Mermaid 字符串。流程 flowchart TD，文字加双引号如 A["调用 P(S)"] --> B{"S < 0 ?"}，分支 B -->|是| C["等待"]。时序图 sequenceDiagram 用短 ID 和别名。节点、消息和 Note 内按语义断行。长注释若会撑宽图形，优先在条件与结果间用 <br/>，如 Note over A,B: 请求已过期<br/>等待重新提交。短句可保留单行。自动配色，省略指令、样式与链接。',
   quiz: '单选题用 lesson，按解题难度自行选择 grading。概念辨析或一步计算用 {"kind":"quiz","grading":"local","question":"题干","options":["甲","乙"],"answer":0,"why":"解析"}。答案只放 answer（从 0 起），解析只放 why，逐项错因只放 feedback 数组。多步推导、综合分析、复杂计算用 {"kind":"quiz","grading":"chat","question":"题干","options":["甲","乙"]}，不写 answer、why、feedback，等下一轮收到选择再判定并详解。每轮只出一道 chat 题。选项按 A 起顺序，不加字母前缀。可选 hint 不泄题，diagram 可放 ns。题卡后立即结束输出。',
   custom:
-    '内置组件无法表达时用 visualize，interactive 的 content 仅为返回 HTML/SVG 字符串的 JS 函数体。使用 s.key、frame、t、dark，禁 DOM、脚本、导入、网络和定时器。frames 含初始帧。',
+    '内置组件无法表达时用 visualize，interactive 的 content 仅为返回 HTML/SVG 字符串的 JS 函数体。使用 s.key、frame、t、dark，禁 DOM、脚本、导入、网络和定时器。表单和 style 标签无效，按钮使用 data-action 对应已声明的 controls 键和数值 data-value。任务勾选用 lesson 的 plan。frames 含初始帧。',
   revision:
     '仅当请求修改现有图卡时调用 visualize，传 previous（原 ID）或 previousTitle（正文图确切标题）和 patch（变更字段 JSON 字符串）。独立新图不带 previous。',
   combine: '组合时沿用同一例子的符号和数据。结构用静态图，连续变化可逐步演示。',
   selfCheck: '可自测易错点，用典型误解作干扰项，检查唯一正确选项，勿在题旁泄题。',
   linked:
     '代码联动例 {"kind":"trace","lines":["x=2","x+=1"],"names":["x"],"diagram":{"kind":"ns","blocks":["x=2","x=x+1"]},"steps":[{"line":1,"block":1,"values":[2],"note":"初值"},{"line":2,"block":2,"values":[3],"note":"加一"}]}。line 和 block 从 1 起，可重复。图块按父块、then、else、循环体顺序编号，空支不编号。无盒图时省略 diagram 和 block。每步写全变量快照，不执行代码。',
+  recursion:
+    '配套的拆分或分区树优先用内置静态卡，顶层 "static":true 和原数组 numbers，type 为 lesson，content 为 {"kind":"merge","view":"tree"} 或 {"kind":"quick","view":"tree"}，最多 12 个数。回放只保留 kind 和相同的原数组，省略 view、static。归并每层奇数长度左段多一个，先左后右再合并。快排末元枢轴，先左后右。正文、树和回放须按同一次运行核对，勿手画重复的拆分树。',
   sortTitle:
     '排序图题简述观察目标，计数和各趟结果由组件生成。跟踪操作和逐趟总览共用 kind、numbers。正文按实际操作编号，初态、建堆与完成说明单列，不占序号。',
   geometry:

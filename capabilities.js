@@ -67,7 +67,7 @@ async function readPolicy(content, presets, id) {
   return { complete, program, web: !program && [...webTools].some((name) => !allow || allow.has(name)) }
 }
 
-export function createCapabilities(ctx, available, supportsInline, revision = () => 0) {
+export function createCapabilities(ctx, available, supportsInline, revision = () => 0, guarded = true) {
   // A replacement declaring the same id gets a new opaque key. Never retain
   // the lease, prompt, session or preference values in the cache.
   const cache = new WeakMap()
@@ -98,12 +98,12 @@ export function createCapabilities(ctx, available, supportsInline, revision = ()
       // A full persona suppresses sections, but the built-in minimal preset
       // accepts our compact operational context when visualize is admitted.
       const indirect = flags.program && has('run_code')
-      const runtime = id === 'minimal' && direct && !!ctx.systemPrompt.context
+      const runtime = id === 'minimal' && direct && !!ctx.systemPrompt?.context
       if ((!inline && !direct && !indirect) || (flags.complete && !runtime)) return hidden
       return {
         status: 'enabled',
-        web: inline && (flags.web || has('web_search') || has('web_fetch')),
-        files: inline && (has('read') || has('read_image')),
+        web: guarded && inline && (flags.web || has('web_search') || has('web_fetch')),
+        files: guarded && inline && (has('read') || has('read_image')),
         adaptive: id === 'visual-learning',
       }
     } finally {

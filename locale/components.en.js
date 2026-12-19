@@ -13,6 +13,8 @@ export const hints = {
     'Use drawing for automatic node layout. Content {"direction":"LR","nodes":[{"id":"a","label":"Request","shape":"pill"},{"id":"b","label":"Valid?","shape":"diamond","color":"amber"}],"edges":[["a","b","Check"]]}. TB or LR. Shapes box/pill/diamond/circle/data/database. Optional vertical:true or color teal/blue/green/amber/red/purple/slate. Optional edges [source,target,label?].',
   svg: 'For a detail use {"title":"Symbol","type":"svg","content":"<svg viewBox=\'0 0 300 90\'><rect x=\'5\' y=\'5\' width=\'290\' height=\'80\' fill=\'none\' stroke=\'currentColor\'/></svg>"}. Add data-arrow="end" or "both" to paths or lines. Use <br/> in text to wrap down or across columns with writing-mode="vertical-rl" or "vertical-lr". Allow margins, check direction and contrast, no scripts or links.',
   plan: 'Use lesson content {"kind":"plan","stages":[{"name":"Week 1","tasks":["Read","Practice"]}]}. Up to 12 stages and 60 tasks. Checkmarks stay local. No actual reminders.',
+  checklist:
+    'For checking off tasks in chat, use a live lesson (kind plan) with tasks inside stages. It tracks group and overall progress. Omit static. Avoid Markdown checkboxes, forms, CSS or custom programs. Split oversized lists across cards.',
   decision:
     'Use lesson content {"kind":"decision","criteria":["Battery","Portability"],"weights":[6,4],"options":[{"name":"A","scores":[8,6]},{"name":"B","scores":[7,9]}]}. 2–8 options, 1–8 criteria. Weights integer 0–100, scores 0–10 higher is better. Explain judgments and assumptions. Compare qualitatively when data is missing.',
   budget:
@@ -45,7 +47,7 @@ export const hints = {
     'Use a Mermaid string for diagram. For flowchart TD quote labels, e.g. A["Call P(S)"] --> B{"S < 0 ?"} and B -->|Yes| C["Wait"]. For sequenceDiagram use short IDs and aliases. Break long notes and messages at meaningful boundaries with <br/>. Automatic colors. No directives, styles or links.',
   quiz: 'Use lesson. Choose grading by reasoning required. Simple recall or one step: {"kind":"quiz","grading":"local","question":"Question","options":["First","Second"],"answer":0,"why":"Reason"}. Use a zero-based answer, why and optional feedback per option. Let the card reveal these. For multi-step reasoning or complex calculations use {"kind":"quiz","grading":"chat","question":"Question","options":["First","Second"]} without answer, why or feedback. Set only one chat question and grade it with a worked solution next turn. Options in A-first order without letter prefixes. Optional spoiler-free hint and ns diagram. Stop at the closing fence.',
   custom:
-    'Only if built-ins cannot express it, call visualize with interactive content as a JS function body returning an HTML/SVG string. Use s.key, frame, t, dark. No DOM, script tags, imports, networking or timers. frames includes the initial frame.',
+    'Only if built-ins cannot express it, call visualize with interactive content as a JS function body returning an HTML/SVG string. Use s.key, frame, t, dark. No DOM, scripts, imports, networking, timers, forms or style tags. Buttons use data-action matching a declared control key and a numeric data-value. Use lesson kind plan for checklists. frames includes the initial frame.',
   revision:
     'Only to edit an existing visual, call visualize with previous (original ID) or previousTitle (exact inline title) and patch (JSON string of changes). No previous on new visuals.',
   combine: 'Keep symbols and inputs consistent. Show structures as snapshots and changes as steps. ',
@@ -53,6 +55,8 @@ export const hints = {
     'For optional practice, use plausible misconceptions and one correct answer. Avoid spoilers.',
   linked:
     'Link code to structures with {"kind":"trace","lines":["x=2","x+=1"],"names":["x"],"diagram":{"kind":"ns","blocks":["x=2","x=x+1"]},"steps":[{"line":1,"block":1,"values":[2],"note":"Start"},{"line":2,"block":2,"values":[3],"note":"Increment"}]}. line and block start at 1, repeats allowed. Number parent, then, else and loop body in order, skipping empty branches. Omit diagram and block without a diagram. Give full snapshots. Do not run code.',
+  recursion:
+    'For a split or partition tree use a static lesson with top-level "static":true, original numbers (up to 12), and content {"kind":"merge","view":"tree"} or {"kind":"quick","view":"tree"}. For playback reuse kind and numbers, omitting view and static. Every odd merge interval has one more element on the left. Recurse left then right before merging. Quicksort partitions around the last element and recurses left first. Align all steps with this run. Avoid hand-drawn duplicate trees.',
   sortTitle:
     'Title the objective. Let the component count and compute passes. Keep kind and numbers consistent. Separate setup, heap construction and completion from numbered operations.',
   geometry:

@@ -1,6 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { mkdir, writeFile, rename, unlink } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readSetting, writeSetting } from './settings-file.js'
 import { join } from 'node:path'
 import { currentPreset } from './adaptive.js'
 
@@ -24,7 +23,7 @@ export function accessSettings(root, presetFor) {
   function settings(id, preset) {
     if (!presets.includes(preset) || !id) return safe
     try {
-      const value = JSON.parse(readFileSync(path(id, preset), 'utf8'))
+      const value = JSON.parse(readSetting(path(id, preset)))
       return valid(value) ? value : safe
     } catch (e) {
       return e.code === 'ENOENT' && preset === 'visual-chat' ? { web: 'auto', files: false } : safe
@@ -51,17 +50,7 @@ export function accessSettings(root, presetFor) {
       if (typeof id !== 'string' || !id.trim() || id.length > 512) throw Error()
       const preset = presetFor(id)
       if (!presets.includes(preset)) return new Response(null, { status: 403 })
-      if (value) {
-        await mkdir(dir, { recursive: true, mode: 0o700 })
-        const file = path(id, preset),
-          tmp = file + '.' + randomUUID()
-        try {
-          await writeFile(tmp, JSON.stringify(value), { flag: 'wx', mode: 0o600 })
-          await rename(tmp, file)
-        } finally {
-          await unlink(tmp).catch(() => {})
-        }
-      }
+      if (value) await writeSetting(path(id, preset), JSON.stringify(value))
       return Response.json(settings(id, preset), { headers: { 'cache-control': 'no-store' } })
     } catch {
       return new Response('Invalid settings', { status: 400 })
@@ -79,12 +68,27 @@ export function optionalDenied(setting, scene) {
 export function registerAccess(ctx, root, current) {
   const { request, settings } = accessSettings(root, (id) => currentPreset(ctx, id))
   const masks = new Map()
+  let guarded = false
   const presetOf = (agent) => agent?.session?.id && currentPreset(ctx, agent.session.id, agent)
   const deny = (agent) => {
     const preset = presetOf(agent)
     if (!presets.includes(preset)) return null
+    if (!guarded) return optional
     return optionalDenied(settings(agent.session.id, preset), current(agent))
   }
+  try {
+    if (typeof ctx.tools?.guard === 'function') {
+      ctx.tools.guard((exec) => {
+        if (optional.includes(exec.name) && deny(exec.agent)?.includes(exec.name))
+          return { reason: '当前会话未启用该能力。请根据已有材料作答。' }
+      })
+      guarded = true
+    }
+  } catch {
+    guarded = false
+  }
+  if (!guarded)
+    ctx.logger?.warn?.('DSH Visual Response: tools.guard unavailable, blocking optional tools.')
   function dispose(agent) {
     masks.get(agent)?.release()
     masks.delete(agent)
@@ -97,6 +101,10 @@ export function registerAccess(ctx, root, current) {
       return
     }
     if (masks.get(agent)?.key === key) return
+    if (typeof agent.ctx?.tools?.restrict !== 'function') {
+      if (!guarded) throw Error('DSH Visual Response: cannot enforce tool restrictions')
+      return
+    }
     const release = agent.ctx.tools.restrict({ deny: denied })
     dispose(agent)
     masks.set(agent, { key, release })
@@ -116,11 +124,7 @@ export function registerAccess(ctx, root, current) {
     },
     'dsh-visual-response: preset tool scope',
   )
-  for (const a of ctx.get?.('agents')?.list() || []) refresh(a)
-  ctx.tools.guard((exec) => {
-    if (optional.includes(exec.name) && deny(exec.agent)?.includes(exec.name))
-      return { reason: '当前会话未启用该能力。请根据已有材料作答。' }
-  })
+  for (const a of ctx.get?.('agents')?.list?.() || []) refresh(a)
   // Some native providers register their usage instructions independently of
   // the registry. Suppress stale instructions for tools absent in this step.
   ctx.on('system-prompt/assemble', async (_, { scope, toolStep }, next) => {
@@ -129,7 +133,7 @@ export function registerAccess(ctx, root, current) {
     const disabled = optional.filter((name) =>
       toolStep?.declarations
         ? !toolStep.declarations.some((t) => t.name === name)
-        : !ctx.tools.get(name, scope),
+        : !ctx.tools?.get?.(name, scope),
     )
     return {
       ...a,
@@ -138,5 +142,5 @@ export function registerAccess(ctx, root, current) {
       ),
     }
   })
-  return { request }
+  return { guarded, request: guarded ? request : () => new Response(null, { status: 503 }) }
 }

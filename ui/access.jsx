@@ -1,15 +1,20 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 const url = '/api/dsh-visual-response/tools'
 export function useAccess(session, preset, active) {
   const [state, set] = useState(null),
     [busy, wait] = useState(true),
     [error, fail] = useState(false)
+  const seq = useRef(0)
   async function sync(value, signal) {
+    const serial = ++seq.current
+    const fresh = () => serial === seq.current && !signal?.aborted
     wait(true)
     fail(false)
     try {
       const res = await fetch(url + (value ? '' : '?session=' + encodeURIComponent(session)), {
-        signal: signal || AbortSignal.timeout(5000),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(5000)])
+          : AbortSignal.timeout(5000),
         cache: 'no-store',
         ...(value
           ? {
@@ -21,12 +26,12 @@ export function useAccess(session, preset, active) {
       })
       if (!res.ok) throw Error()
       const next = await res.json()
-      if (!signal?.aborted) set(next)
-      return true
+      if (fresh()) set(next)
+      return fresh()
     } catch {
-      if (!signal?.aborted) fail(true)
+      if (fresh()) fail(true)
     } finally {
-      if (!signal?.aborted) wait(false)
+      if (fresh()) wait(false)
     }
   }
   useEffect(() => {
@@ -34,7 +39,10 @@ export function useAccess(session, preset, active) {
     const abort = new AbortController()
     set(null)
     sync(null, abort.signal)
-    return () => abort.abort()
+    return () => {
+      seq.current++
+      abort.abort()
+    }
   }, [session, preset, active])
   return { state, busy, error, sync }
 }

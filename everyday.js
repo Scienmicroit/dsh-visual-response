@@ -7,21 +7,23 @@ const labels = (a) => a.every((x) => text(x)) && new Set(a.map((x) => x.trim()))
 const vector = (a, n, ok) => Array.isArray(a) && a.length === n && a.every(ok)
 const weight = (n) => Number.isInteger(n) && n >= 0 && n <= 100
 export const amount = (n) => Number.isFinite(n) && n >= 0 && n <= 1e8 && Math.round(n * 100) / 100 === n
+export function validPlan(p) {
+  return (
+    list(p.stages, 12) &&
+    p.stages.every(
+      (s) =>
+        fields(s, ['name', 'tasks']) &&
+        text(s.name) &&
+        list(s.tasks, 60) &&
+        s.tasks.every((t) => text(t, 140)),
+    ) &&
+    p.stages.reduce((n, s) => n + s.tasks.length, 0) <= 60
+  )
+}
 export function checkEveryday(p, only, check) {
   if (p.kind === 'plan') {
     only('stages')
-    check(
-      list(p.stages, 12) &&
-        p.stages.every(
-          (s) =>
-            fields(s, ['name', 'tasks']) &&
-            text(s.name) &&
-            list(s.tasks, 60) &&
-            s.tasks.every((t) => text(t, 140)),
-        ) &&
-        p.stages.reduce((n, s) => n + s.tasks.length, 0) <= 60,
-      'Use 1–12 named stages with up to 60 short tasks in total',
-    )
+    check(validPlan(p), 'Use 1–12 named stages with up to 60 short tasks in total')
   } else if (p.kind === 'decision') {
     only('criteria', 'weights', 'options')
     check(list(p.criteria, 8) && labels(p.criteria), 'Use 1–8 unique criteria')

@@ -1,6 +1,6 @@
 import { local } from '../locale/language.js'
 import { waitForText } from './measure.js'
-import { quoteLabels } from '../ui/mermaid.js'
+import { quoteLabels, diagramBudget } from '../ui/mermaid.js'
 export { png } from './snapshot.js'
 
 // Background, outline and text. Keep the shape and label as independent cues.
@@ -188,6 +188,31 @@ function sequence(svg, colors, background, colorFor) {
   }
 }
 export async function render(ctx) {
+  // A timer cannot interrupt synchronous DOM layout. Guard the parsed graph
+  // first, then stop between stages and never install a late result.
+  const deadline = performance.now() + 6000
+  let timer,
+    expired = false
+  const timeout = () =>
+    Error(local('关系图布局超时，请拆成较小的图。', 'Diagram layout timed out. Split the diagram.'))
+  function check() {
+    if (expired || performance.now() >= deadline) throw timeout()
+  }
+  try {
+    await Promise.race([
+      drawDiagram(ctx, check),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true
+          reject(timeout())
+        }, 6000)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+async function drawDiagram(ctx, check) {
   const { root, spec, dark, colorFor } = ctx
   await waitForText()
   const colors = dark ? night : light
@@ -260,21 +285,40 @@ export async function render(ctx) {
       .every((line) => /^\s*\w+\["[^"]+"\]\s*;?\s*$/.test(line))
   )
     source = source.replace(/^(\s*(?:graph|flowchart) +)LR/, '$1TB')
-  const { svg } = await window.mermaid.render('visualDiagram', source).catch((error) => {
+  async function layout(text) {
+    check()
+    const complex = () =>
+      Error(local('关系图过于复杂，请分图展示。', 'Diagram too complex. Split into smaller diagrams.'))
+    if (!diagramBudget(text)) throw complex()
+    const parsed = await window.mermaid.mermaidAPI.getDiagramFromText(text)
+    check()
+    if (!diagramBudget(text, parsed.db)) throw complex()
+    const result = await window.mermaid.render('visualDiagram', text)
+    check()
+    if (result.svg.length > 2000000) throw complex()
+    return result
+  }
+  const { svg } = await layout(source).catch((error) => {
     // Only retry unquoted rectangular labels containing function calls.
     // Leave shape syntax such as A[(db)] and all links untouched.
     if (!flowchart || !/parse error/i.test(error.message)) throw error
     const quoted = quoteLabels(source)
     if (quoted === source) throw error
-    return window.mermaid.render('visualDiagram', quoted)
+    return layout(quoted)
   })
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
   if (doc.querySelector('parsererror')) throw Error(local('图形解析失败', 'Could not parse diagram'))
-  for (const el of doc.querySelectorAll('script,iframe,object,embed,image,a,animate,set')) el.remove()
+  if (doc.querySelectorAll('*').length > 8000)
+    throw Error(local('关系图元素过多。', 'Too many diagram elements.'))
+  for (const el of doc.querySelectorAll(
+    'script,iframe,object,embed,image,a,animate,set,animateMotion,animateColor,animateTransform,foreignObject',
+  ))
+    el.remove()
   for (const el of doc.querySelectorAll('*'))
     for (const attr of el.getAttributeNames()) if (/^on|href$/i.test(attr)) el.removeAttribute(attr)
   const chart = document.importNode(doc.documentElement, true)
   if (chart.classList.contains('flowchart')) flow(chart, colors, colorFor, bg)
+  check()
   root.replaceChildren(chart)
   if (chart.getAttribute('aria-roledescription') === 'sequence') sequence(chart, colors, bg, colorFor)
   // Use the final SVG after note expansion. A percentage width would simply

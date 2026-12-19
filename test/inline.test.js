@@ -313,6 +313,15 @@ test('mixed function plots keep the parabola and tangent, with mathematical care
     }).content
   for (const [source, expected] of [
     ['-x^2', -4],
+    ['-x**2', -4],
+    ['(-x)**2', 4],
+    ['-x**-2', -0.25],
+    ['2**-x**2', 0.0625],
+    ['+x**2', 4],
+    ['2*(-(x+y)**2)', -50],
+    ['(-x**2)%3', -1],
+    ['-max(x,y)**2', -9],
+    ['-x**2+Math.hypot(3,4)', 1],
     ['(-x)^2', 4],
     ['x^-2', 0.25],
     ['2^3^2', 512],
@@ -341,4 +350,45 @@ test('mixed function plots keep the parabola and tangent, with mathematical care
     'x^' + '2^'.repeat(200) + '2',
   ])
     assert.throws(() => graph(bad))
+})
+
+test('sequence labels preserve plain URL punctuation without permitting links or actions', async () => {
+  const load = (label) =>
+    inlineSpec({ type: 'diagram', title: 'Network', content: 'sequenceDiagram\n' + label })
+  const result = load(
+    'Note over A,B: Visit https://example.org;<br/>load site\nA->>B: http://example.org/path',
+  )
+  assert.match(result.content, /https#58;\/\/example.org#59;<br\/>/)
+  assert.match(result.content, /http#58;\/\/example.org\/path/)
+  assert.deepEqual(validate(result), result)
+  for (const label of [
+    'link A: Test @ https://example.org',
+    'Note over A: <a href="https://example.org">site</a>',
+    'A->>B: javascript:foo',
+    'A->>B: data:text/plain,abc',
+    'A->>B: hello; link A: Test @ https://example.org',
+    'click A "https://example.org"',
+    'Note over A: https://example.org\n%%{init:{}}%%',
+  ])
+    assert.throws(() => load(label))
+})
+
+test('mixed signed and ordinary powers evaluate identically in stored and inline curves', async () => {
+  const input = {
+    title: 'Powers',
+    type: 'function',
+    static: true,
+    content: {
+      curves: ['x**2', '-x**2', '(-x)**2', '−(x-1)**2+1'].map((expr) => ({ name: expr, expr })),
+    },
+  }
+  const spec = inlineSpec(input)
+  assert.deepEqual(savedPlot({ ...input, content: JSON.stringify(input.content) }), spec)
+  const curves = JSON.parse(spec.content).curves
+  assert.equal(curves[0].expr, 'x**2')
+  assert.equal(curves[2].expr, '(-x)**2')
+  assert.equal(
+    await evaluate('const x=3;JSON.stringify([' + curves.map((c) => c.expr).join(',') + '])'),
+    '[9,-9,9,-3]',
+  )
 })

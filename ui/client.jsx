@@ -1,3 +1,5 @@
+import { pngBlob } from './export.js'
+import { inlineHeight, maxFrameWidth } from '../engine/budget.js'
 import { installPresetNames } from './preset-names.js'
 import { connectLocale, useLanguage, t } from './locale.js'
 import { languageTag } from '../locale/language.js'
@@ -14,7 +16,7 @@ import { isId, storedFigures, svgViewBox } from '../spec.js'
 import { resultId, missingIds } from './tail.js'
 import { parseInline, draftSpec, svgDraft, maxInlineLength, savedPlot } from './inline.js'
 import { question } from './question.js'
-import { inheritProgress, progressKey, readProgress, saveProgress } from './progress.js'
+import { inheritProgress, progressKey, readProgress, saveProgress, progressWriter } from './progress.js'
 import { watchSteps } from './step-links.js'
 import { registerCopy, bindAnswerCopy, installSelectionCopy, answerParts, unavailable } from './copy.js'
 import { submitChoice } from './quiz-submit.js'
@@ -125,6 +127,10 @@ function Card({
   submitQuiz,
   seed,
 }) {
+  const callbacks = useRef()
+  React.useLayoutEffect(() => {
+    callbacks.current = { grade, insert, submitQuiz }
+  })
   const language = useLanguage()
   const renderTimeout = t('timeout')
   const { id, spec, version } = record
@@ -173,6 +179,29 @@ function Card({
     if (!draft) return registerCopy(slot.current, copyKey, scope, text)
   }, [mounted, progress, draft, copyKey, scope, error])
   const nonce = useMemo(token, [attempt, dark, id, mounted, key, progress, language])
+  const [exporting, setExporting] = useState('')
+  const pendingExport = useRef()
+  function finishExport() {
+    clearTimeout(pendingExport.current?.timer)
+    pendingExport.current = null
+    setExporting('')
+  }
+  function startExport(kind) {
+    if (!ready || error || pendingExport.current) return
+    const id = token()
+    setExporting(kind)
+    notify('')
+    pendingExport.current = {
+      id,
+      kind,
+      timer: setTimeout(() => {
+        finishExport()
+        notify(t('exportTimeout'))
+      }, 12000),
+    }
+    send(kind, id)
+  }
+  const writer = useRef()
   const retried = useRef(false)
   React.useLayoutEffect(() => {
     const root =
@@ -200,6 +229,7 @@ function Card({
     return () => motion.current.dispose()
   }, [])
   React.useLayoutEffect(() => {
+    finishExport()
     visible.current = ''
     setReady(false)
     asked.current = false
@@ -210,24 +240,31 @@ function Card({
     fail('')
     notify('')
     const monitor = watchFrame(frame.current, {
-      pause: () => send('pause'),
+      pause: () => {
+        send('pause')
+        writer.current?.flush()
+      },
       resume: () => send('resume'),
       onTimeout: () => fail(renderTimeout),
     })
+    const persistence = progressWriter(key, () => notify(t('saveFailed')))
+    writer.current = persistence
+    window.addEventListener('pagehide', persistence.flush)
     let steps
     const onMessage = (e) => {
       if (e.source !== frame.current?.contentWindow || e.data?.token !== nonce) return
       const { event, data } = e.data
-      if (event === 'width' && !draft && Number.isSafeInteger(data) && data > 0 && data <= 8192) {
-        slot.current.style.setProperty('--vr-measured-width', Math.max(380, data) + 'px')
-      }
       if (
-        event === 'size' &&
+        event === 'width' &&
+        !draft &&
         Number.isSafeInteger(data) &&
         data > 0 &&
-        dialog.current.dataset.modal !== 'open'
+        data <= maxFrameWidth
       ) {
-        dialog.current.style.setProperty('--vr-content-height', data + 'px')
+        slot.current.style.setProperty('--vr-measured-width', Math.max(380, data) + 'px')
+      }
+      if (event === 'size' && inlineHeight(data) && dialog.current.dataset.modal !== 'open') {
+        dialog.current.style.setProperty('--vr-content-height', inlineHeight(data) + 'px')
       }
       if (event === 'quizChoice' && chat && !draft && !temporary && !readOnly) {
         const anchor = slot.current
@@ -237,16 +274,19 @@ function Card({
           node?.dataset.chatNodeKey === owner &&
           !anchor.closest('[data-message-bubble]') &&
           !document.hidden
-        const submit = canSend && submitQuiz ? submitQuiz(key, lesson, data) : null
+        const submit = canSend
+          ? (callbacks.current.submitQuiz?.(key, lesson, data, () => notify(t('saveFailed'))) ?? null)
+          : null
         Promise.resolve(submit).then((choice) => {
           if (e.source !== frame.current?.contentWindow) return
           send('quizReceipt', choice)
           if (choice !== null && dialog.current.hasAttribute('data-modal')) motion.current?.close()
         })
       }
-      if (event === 'grade' && !draft && !temporary && !readOnly) grade?.(mounted, data)
+      if (event === 'grade' && !draft && !temporary && !readOnly)
+        callbacks.current.grade?.(mounted, data)
       if (event === 'state' && !draft && data?.state) {
-        const { visible: labels, ...snapshot } = data
+        const { visible: labels, moving, ...snapshot } = data
         visible.current = typeof labels === 'string' ? labels.slice(0, 16000) : ''
         progress.current = snapshot
         if (data.total && !steps) {
@@ -257,7 +297,7 @@ function Card({
           })
         }
         steps?.update(data)
-        if (!readOnly && !temporary && !chat) saveProgress(key, snapshot)
+        if (!readOnly && !temporary && !chat) persistence.write(snapshot, moving === true)
         if (temporary && progress.pending !== undefined) {
           const target = progress.pending
           delete progress.pending
@@ -273,7 +313,7 @@ function Card({
             ? question(record, progress.current, data)
             : actionPrompt(action, record, progress.current, data)
         if (dialog.current.hasAttribute('data-modal')) motion.current?.close()
-        if (insert?.(text)) notify(t('appended'))
+        if (callbacks.current.insert?.(text)) notify(t('appended'))
         else {
           setManual(text)
           notify(t('copyHint'))
@@ -301,14 +341,25 @@ function Card({
         save(new Blob([data], { type: 'text/csv;charset=utf-8' }), basename + '.csv')
       }
       if (event === 'escape') motion.current?.close()
-      if (event === 'exportError') notify(t('imageFail'))
-      if (event === 'png' && typeof data === 'string' && data.startsWith('data:image/png;base64,')) {
-        const bytes = Uint8Array.from(atob(data.split(',')[1]), (c) => c.charCodeAt(0))
-        save(new Blob([bytes], { type: 'image/png' }), basename + '.png')
+      const job = pendingExport.current
+      if (job && job.id === e.data.request && (event === job.kind || event === 'exportError')) {
+        finishExport()
+        try {
+          if (event === 'png') save(pngBlob(data), basename + '.png')
+          else if (event === 'html' && data?.state && JSON.stringify(data).length <= 64000)
+            exportHTML(data)
+          else throw Error('Export failed')
+        } catch {
+          notify(t(job.kind === 'png' ? 'imageFail' : 'htmlFail'))
+        }
       }
     }
     window.addEventListener('message', onMessage)
     return () => {
+      window.removeEventListener('pagehide', persistence.flush)
+      clearTimeout(pendingExport.current?.timer)
+      pendingExport.current = null
+      persistence.flush()
       monitor.dispose()
       steps?.dispose()
       window.removeEventListener('message', onMessage)
@@ -335,18 +386,19 @@ function Card({
   const restart = () => {
     retried.current = false
     progress.current = undefined
+    writer.current?.cancel()
     if (!temporary) saveProgress(key)
     setSource(false)
     reset((v) => v + 1)
   }
-  const exportHTML = () => {
+  const exportHTML = (snapshot) => {
     // Serialize the same card-local state as a reload, without the chat,
     // grade history, visible-text cache or any host bindings.
     const standalone =
       '<!doctype html><html lang="' +
       languageTag() +
       '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DSH Visual Response</title><style>body{margin:0}iframe{display:block;width:100%;height:100dvh;border:0}</style><iframe sandbox="allow-scripts" srcdoc="' +
-      makePage(mounted, dark, token(), code, false, progress.current, theme?.bindings, true)
+      makePage(mounted, dark, token(), code, false, snapshot, theme?.bindings, true)
         .replaceAll('&', '&amp;')
         .replaceAll('"', '&quot;')
         .replaceAll('<', '&lt;') +
@@ -418,11 +470,21 @@ function Card({
               >
                 <Icon name="copy" />
               </button>
-              <button type="button" onClick={() => send('png')} disabled={!ready || !!error}>
-                <Icon name="save" /> PNG
+              <button
+                type="button"
+                onClick={() => startExport('png')}
+                disabled={!ready || !!error || !!exporting}
+                aria-busy={exporting === 'png'}
+              >
+                <Icon name="save" /> {exporting === 'png' ? 'PNG…' : 'PNG'}
               </button>
-              <button type="button" onClick={exportHTML}>
-                HTML
+              <button
+                type="button"
+                onClick={() => startExport('html')}
+                disabled={!ready || !!error || !!exporting}
+                aria-busy={exporting === 'html'}
+              >
+                {exporting === 'html' ? 'HTML…' : 'HTML'}
               </button>
               <button
                 type="button"
@@ -534,6 +596,7 @@ function Card({
           <div className="vr-alert" role="alert">
             <span>{error}</span>
             <button onClick={restart}>{t('retry')}</button>
+            <RepairDraft insert={insert} reference={id || JSON.stringify(spec.title.slice(0, 96))} />
             <button onClick={repair}>{t('copyRepair')}</button>
           </div>
         )}
@@ -582,14 +645,46 @@ function Card({
 }
 async function load(path, signal) {
   const res = await fetch(api + path, { signal })
-  if (!res.ok) throw Error(t('loadError'))
+  if (!res.ok) {
+    const reason = res.headers.get('x-visual-error')
+    const code = ['missing', 'damaged', 'storage', 'bundle'].includes(reason) ? reason : null
+    throw Object.assign(Error(t('loadError')), { code })
+  }
   return res
 }
-function loadMessage(signal, record = false) {
+function loadMessage(signal, record = false, cause) {
+  if (cause?.code && ['missing', 'damaged', 'storage', 'bundle'].includes(cause.code))
+    return t('fault_' + cause.code)
   const target = record ? t('record') : t('renderer')
   if (signal.aborted && signal.reason?.name === 'TimeoutError')
     return t('loadTimeout') + target + t('timeoutLimit')
   return t('loadFailed') + target + (record ? t('checkRecord') : t('checkPlugin'))
+}
+// A user-initiated correction leaves the surrounding answer and valid
+// figures in place. Never insert model-generated instructions or send a turn.
+function RepairDraft({ insert, reference }) {
+  const [result, set] = useState('')
+  const anchor = useRef()
+  return (
+    <span ref={anchor} className="vr-repair">
+      <button
+        type="button"
+        title={t('repairTip')}
+        onClick={() => {
+          const node = anchor.current.closest('[data-chat-node-key],[data-text-interaction-source]')
+          const cards = node ? [...node.querySelectorAll('.vr-card,.vr-fallback,.vr-pending')] : []
+          const i = cards.findIndex((n) => n.contains(anchor.current))
+          const label = i >= 0 ? '#' + (i + 1) : ''
+          const text = t('repairSingle') + ' ' + [label, reference].filter(Boolean).join(' ')
+          if (insert?.(text)) set(t('appended'))
+          else set(text)
+        }}
+      >
+        {t('repairOne')}
+      </button>
+      {result && <span role="status">{result}</span>}
+    </span>
+  )
 }
 function Fallback({ scope, copyKey, text, children, spec }) {
   const ref = useRef()
@@ -681,9 +776,9 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
         set({ record, code, seed })
         wait(false)
       }
-    })().catch(() => {
+    })().catch((cause) => {
       if (!controller.signal.aborted) {
-        fail({ message: loadMessage(signal, !fallback), record: fallback })
+        fail({ message: loadMessage(signal, !fallback, cause), record: fallback })
         wait(false)
       }
     })
@@ -743,6 +838,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
           {error.message}
           {path.length > 1 && <button onClick={back}>{t('back')}</button>}
           <button onClick={() => setRetry(retry + 1)}>{t('retry')}</button>
+          <RepairDraft insert={insert} reference={current} />
         </div>
       </Fallback>
     )
@@ -788,8 +884,8 @@ function Inline({ copyKey, spec, draft = false, scope, insert, grade, submitQuiz
       .then((code) => {
         if (!signal.aborted) setAsset({ type, code })
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setAsset({ type, error: loadMessage(signal) })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setAsset({ type, error: loadMessage(signal, false, cause) })
       })
     return () => controller.abort()
   }, [active, type, retry])
@@ -858,7 +954,7 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
   const language = useLanguage()
   const raw = code.trim()
   const result = useMemo(() => {
-    if (!raw.startsWith('{')) return null
+    if (!/^(?:\{|\[\s*\{|"\s*\{)/.test(raw)) return null
     if (streaming && !raw.endsWith('}')) return { error: t('json') }
     try {
       return { spec: parseInline(raw) }
@@ -886,6 +982,10 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
   if (!result && raw.length <= maxInlineLength) return children
   return (
     <Fallback scope={scope} copyKey={raw} text={unavailable(raw)}>
+      <RepairDraft
+        insert={insert}
+        reference={JSON.stringify(unavailable(raw).split('\n')[0].slice(0, 96))}
+      />
       <details className="vr-invalid">
         <summary>
           {result?.expression ? t('expression') : t('parse')} · {result?.error || t('oversize')}
@@ -1007,8 +1107,8 @@ export const plugin = {
       const binding = ctx.sessions?.binding(scope)
       return {
         scope,
-        submitQuiz(key, lesson, choice) {
-          return submitChoice(ctx.sessions, binding, scope, key, lesson, choice)
+        submitQuiz(key, lesson, choice, warn) {
+          return submitChoice(ctx.sessions, binding, scope, key, lesson, choice, warn)
         },
         grade(spec, data) {
           const session = ctx.sessions?.list?.getSnapshot()?.byId[scope]

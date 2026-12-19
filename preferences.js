@@ -1,9 +1,8 @@
 import { turnScenes, ordinary, sceneText, illustration } from './scenes.js'
 import { currentPreset } from './adaptive.js'
 import { instructions, turnLanguage } from './guidance.js'
-import { createHash, randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { mkdir, writeFile, rename, unlink } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readSetting, writeSetting } from './settings-file.js'
 import { join } from 'node:path'
 
 const modes = ['auto', 'rich', 'simple', 'off']
@@ -17,21 +16,20 @@ export function preferences(root, onDisable) {
   }
   // Tool discovery is synchronous. Reading these small files also picks up
   // changes made by a second DSH process sharing this profile.
-  function read(file, choices) {
+  function read(file, choices, invalid = null) {
     try {
-      const value = readFileSync(file, 'utf8')
-      return choices.includes(value) ? value : null
+      const value = readSetting(file)
+      return choices.includes(value) ? value : invalid
     } catch (e) {
-      if (e.code === 'ENOENT') return null
-      throw e
+      return e.code === 'ENOENT' ? null : invalid
     }
   }
   function get(id = null) {
     // Retain the existing visual files. Each setting inherits independently.
     const defaults = path(null)
     const current = id === null ? null : path(id)
-    const global = read(defaults, modes) ?? 'auto'
-    const override = current && read(current, modes)
+    const global = read(defaults, modes, 'off') ?? 'auto'
+    const override = current && read(current, modes, 'off')
     const globalDetail = read(defaults + '.detail', details) ?? 'auto'
     const overrideDetail = current && read(current + '.detail', details)
     return {
@@ -45,23 +43,9 @@ export function preferences(root, onDisable) {
   }
   async function write(id, suffix, choices, value) {
     const file = path(id) + suffix
-    if (id !== null && value === 'inherit') {
-      try {
-        await unlink(file)
-      } catch (e) {
-        if (e.code !== 'ENOENT') throw e
-      }
-    } else {
-      if (!choices.includes(value)) throw Error('Invalid preference')
-      await mkdir(dir, { recursive: true, mode: 0o700 })
-      const temp = file + '.' + randomUUID()
-      await writeFile(temp, value, { flag: 'wx', mode: 0o600 })
-      try {
-        await rename(temp, file)
-      } finally {
-        await unlink(temp).catch(() => {})
-      }
-    }
+    if (id !== null && value === 'inherit') return writeSetting(file, null)
+    if (!choices.includes(value)) throw Error('Invalid preference')
+    await writeSetting(file, value)
   }
   async function set(id, mode) {
     await write(id, '', modes, mode)
@@ -74,29 +58,11 @@ export function preferences(root, onDisable) {
   }
   // Opt-out only. No performance or prompt data is stored in preferences.
   function learningEnabled(id) {
-    try {
-      return readFileSync(path(id) + '.learning', 'utf8') !== 'off'
-    } catch (e) {
-      if (e.code === 'ENOENT') return true
-      throw e
-    }
+    return read(path(id) + '.learning', ['off'], 'off') === null
   }
   async function setLearning(id, enabled) {
-    const file = path(id) + '.learning'
-    if (enabled) {
-      try {
-        await unlink(file)
-      } catch (e) {
-        if (e.code !== 'ENOENT') throw e
-      }
-    } else {
-      await mkdir(dir, { recursive: true, mode: 0o700 })
-      try {
-        await writeFile(file, 'off', { flag: 'wx', mode: 0o600 })
-      } catch (e) {
-        if (e.code !== 'EEXIST') throw e
-      }
-    }
+    if (typeof enabled !== 'boolean') throw Error('Invalid learning preference')
+    await writeSetting(path(id) + '.learning', enabled ? null : 'off')
   }
   async function request(req) {
     try {
@@ -131,6 +97,8 @@ export function preferences(root, onDisable) {
 export const supportsInline = (preset) => ['visual-chat', 'visual-learning'].includes(preset)
 
 export function registerVisual(ctx, tool, prefs) {
+  let included = false,
+    section = false
   const current = turnScenes(ctx)
   const setting = (scope) => {
     try {
@@ -141,7 +109,7 @@ export function registerVisual(ctx, tool, prefs) {
   }
   function inlineOnly(scope) {
     const preset = currentPreset(ctx, scope?.session?.id, scope)
-    return supportsInline(preset) && ordinary(current(scope), preset === 'visual-learning')
+    return section && supportsInline(preset) && ordinary(current(scope), preset === 'visual-learning')
   }
   // Inspect only a cold preset lease, never a live agent. Let DSH apply the real
   // tool registry and masks without mistaking our own off switch for a ban.
@@ -150,7 +118,7 @@ export function registerVisual(ctx, tool, prefs) {
     if (!key || key.session) throw Error('Expected a preset scope')
     probes.add(key)
     try {
-      return ctx.tools.get(tool.name, key) === tool
+      return included && ctx.tools?.get?.(tool.name, key) === tool
     } finally {
       probes.delete(key)
     }
@@ -161,11 +129,21 @@ export function registerVisual(ctx, tool, prefs) {
   // permission grant: the host still owns the bindings and call guards.
   function route(scope) {
     if (inlineOnly(scope)) return 'inline'
-    if (ctx.tools.get(tool.name, scope) === tool) return 'direct'
-    if (ctx.tools.get('run_code', scope)) return 'ptc'
+    if (included && ctx.tools?.get?.(tool.name, scope) === tool) return 'direct'
+    if (included && ctx.tools?.get?.('run_code', scope)) return 'ptc'
   }
   const active = (scope) => setting(scope).mode !== 'off' && !!route(scope)
-  ctx.tools.include({
+  function register(name, target, method, arg) {
+    if (typeof target?.[method] === 'function') {
+      try {
+        target[method](arg)
+        return true
+      } catch {}
+    }
+    ctx.logger?.warn?.('DSH Visual Response: unavailable ' + name)
+    return false
+  }
+  included = register('tools.include', ctx.tools, 'include', {
     get: (name, scope) => (name === tool.name && offersTool(scope) ? tool : undefined),
     getAll: (scope) => (offersTool(scope) ? [tool] : []),
   })
@@ -201,9 +179,10 @@ export function registerVisual(ctx, tool, prefs) {
       .filter(Boolean)
       .join('\n')
   }
-  ctx.systemPrompt.section({
+  const order = ctx.systemPrompt?.getSectionOrder?.(tool.guidance.order) ?? 0
+  section = register('systemPrompt.section', ctx.systemPrompt, 'section', {
     name: 'tool:visualize',
-    order: ctx.systemPrompt.getSectionOrder(tool.guidance.order),
+    order,
     retirement: tool.guidance.retirement,
     text: ({ scope }) => {
       const preset = presetOf(scope)
@@ -212,25 +191,27 @@ export function registerVisual(ctx, tool, prefs) {
   })
   // Keep the complete minimal persona intact. DSH delivers operational
   // settings through a separate context even with optional contexts off.
-  ctx.systemPrompt.context?.({
-    name: 'dsh-visual-response.preferences',
-    order: ctx.systemPrompt.getSectionOrder(tool.guidance.order),
-    required: true,
-    interpolate: false,
-    text: ({ scope }) => {
-      if (presetOf(scope) !== 'minimal') return ''
-      const text = guidance(scope, 'minimal')
-      return text && [text, components(scope, 'minimal')].filter(Boolean).join('\n')
-    },
-  })
-  ctx.systemPrompt.context?.({
-    name: 'dsh-visual-response.components',
-    order: ctx.systemPrompt.getSectionOrder(tool.guidance.order),
-    interpolate: false,
-    text: ({ scope }) => {
-      const preset = presetOf(scope)
-      return preset === 'minimal' ? '' : components(scope, preset)
-    },
-  })
-  return { current, active, available }
+  if (typeof ctx.systemPrompt?.context === 'function')
+    register('systemPrompt.context', ctx.systemPrompt, 'context', {
+      name: 'dsh-visual-response.preferences',
+      order,
+      required: true,
+      interpolate: false,
+      text: ({ scope }) => {
+        if (presetOf(scope) !== 'minimal') return ''
+        const text = guidance(scope, 'minimal')
+        return text && [text, components(scope, 'minimal')].filter(Boolean).join('\n')
+      },
+    })
+  if (typeof ctx.systemPrompt?.context === 'function')
+    register('systemPrompt.context', ctx.systemPrompt, 'context', {
+      name: 'dsh-visual-response.components',
+      order,
+      interpolate: false,
+      text: ({ scope }) => {
+        const preset = presetOf(scope)
+        return preset === 'minimal' ? '' : components(scope, preset)
+      },
+    })
+  return { current, active, available, section, included }
 }

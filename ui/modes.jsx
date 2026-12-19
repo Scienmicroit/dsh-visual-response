@@ -87,9 +87,10 @@ function ModeGate({ session, preset }) {
   useLanguage()
   const [caps, set] = useState(null)
   useEffect(() => {
-    let pending
+    let pending, timer
     const query = preset ? '?preset=' + encodeURIComponent(preset) : ''
-    async function refresh() {
+    async function refresh(attempt = 0) {
+      clearTimeout(timer)
       pending?.abort()
       const abort = (pending = new AbortController())
       try {
@@ -100,18 +101,23 @@ function ModeGate({ session, preset }) {
         if (!res.ok) throw Error()
         const next = await res.json()
         if (!['enabled', 'hidden', 'unknown'].includes(next?.status)) throw Error()
-        if (!abort.signal.aborted) set(next)
+        if (abort.signal.aborted) return
+        if (!next.unavailable) return set(next)
       } catch {
-        if (!abort.signal.aborted) set({ status: 'unknown' })
+        if (abort.signal.aborted) return
       }
+      set({ status: 'unknown', unavailable: true })
+      if (attempt < 2) timer = setTimeout(() => refresh(attempt + 1), [750, 2500][attempt])
     }
-    refresh()
-    changes.addEventListener('presets', refresh)
-    window.addEventListener('focus', refresh)
+    const restart = () => refresh()
+    restart()
+    changes.addEventListener('presets', restart)
+    window.addEventListener('focus', restart)
     return () => {
+      clearTimeout(timer)
       pending?.abort()
-      changes.removeEventListener('presets', refresh)
-      window.removeEventListener('focus', refresh)
+      changes.removeEventListener('presets', restart)
+      window.removeEventListener('focus', restart)
     }
   }, [preset])
   if (!caps)
@@ -284,6 +290,78 @@ function SettingsSelect({ title, labels, hints, value, busy, onChange }) {
   )
 }
 
+function StorageSettings() {
+  const [data, set] = useState(null),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(false)
+  const [confirm, ask] = useState(false)
+  async function run(action) {
+    if (busy) return
+    wait(true)
+    fail(false)
+    ask(false)
+    try {
+      const r = await fetch('/api/dsh-visual-response/storage', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(60000),
+        ...(action
+          ? {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-dsh-visual': 'storage' },
+              body: JSON.stringify({ action }),
+            }
+          : {}),
+      })
+      if (!r.ok) throw Error()
+      set(await r.json())
+    } catch {
+      fail(true)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      <h3>{t('storageTitle')}</h3>
+      <div className="vr-defaults-card vr-storage" aria-busy={busy}>
+        {data && (
+          <div role="status">
+            {t('storageFiles')} {data.records} · {(data.bytes / 1024).toFixed(1)} KiB · {t('packed')}{' '}
+            {data.packed} · {t('temporary')} {data.temporary} · {t('invalid')} {data.invalid} ·{' '}
+            {t('skipped')} {data.skipped}
+          </div>
+        )}
+        <div>{t('storageTip')}</div>
+        {error && <div role="alert">{t('storageError')}</div>}
+        <div className="vr-storage-actions">
+          <button className="vr-defaults-selector" disabled={busy} onClick={() => run()}>
+            {busy ? t('storageBusy') : t('storageRead')}
+          </button>
+          {data && (
+            <button
+              className="vr-defaults-selector"
+              disabled={busy}
+              onClick={() => (confirm ? run('compact') : ask(true))}
+            >
+              {t(confirm ? 'storageConfirm' : 'storageClean')}
+            </button>
+          )}
+          {confirm && (
+            <button className="vr-defaults-selector" disabled={busy} onClick={() => ask(false)}>
+              {t('storageCancel')}
+            </button>
+          )}
+          {!!data?.packed && (
+            <button className="vr-defaults-selector" disabled={busy} onClick={() => run('restore')}>
+              {t('storageRestore')}
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  )
+}
+
 export function GlobalPreferences() {
   useLanguage()
   const { labels, tips, detailLabels, detailTips } = preferenceLabels()
@@ -319,6 +397,7 @@ export function GlobalPreferences() {
           </button>
         </div>
       )}
+      <StorageSettings />
     </section>
   )
 }
@@ -354,7 +433,15 @@ function PreferenceMenu({ session, preset, caps }) {
   const mode = global ? data?.global : (data?.override ?? 'inherit')
   const detail = global ? data?.globalDetail : (data?.overrideDetail ?? 'inherit')
   const items = [
-    ...(caps.status === 'unknown' ? [{ type: 'label', id: 'unknown', text: t('unknownPreset') }] : []),
+    ...(caps.status === 'unknown'
+      ? [
+          {
+            type: 'label',
+            id: 'unknown',
+            text: t(caps.unavailable ? 'presetUnavailable' : 'unknownPreset'),
+          },
+        ]
+      : []),
     { type: 'label', id: 'scope', text: global ? t('globalVisual') : t('sessionVisual') },
     ...choices('mode', labels, mode, (mode) => sync({ mode }), {
       fallback: !global && data?.global,

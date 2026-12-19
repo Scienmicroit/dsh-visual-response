@@ -4,7 +4,7 @@ import { readProgress, saveProgress } from './progress.js'
 // in-flight request, but restoring a card never initiates a submission.
 const pending = new Map()
 
-export function submitChoice(sessions, binding, scope, key, quiz, choice) {
+export function submitChoice(sessions, binding, scope, key, quiz, choice, warn) {
   if (
     !key ||
     !binding ||
@@ -27,7 +27,7 @@ export function submitChoice(sessions, binding, scope, key, quiz, choice) {
   const result = (async () => {
     const receipt = await binding.session.prompt([{ type: 'text', text }], 'queue')
     if (!receipt.ok) return null
-    saveProgress(key, { state: { choice } })
+    if (!saveProgress(key, { state: { choice } })) warn?.()
     return choice
   })()
     .catch(() => null)

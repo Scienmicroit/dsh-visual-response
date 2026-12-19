@@ -632,3 +632,34 @@ strong[data-vr-step]::after {
   margin: 0;
   border: 0;
 }
+.vr-storage {
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.vr-storage-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vr-storage-actions button:not(:disabled) {
+  cursor: pointer;
+}
+.vr-repair {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.vr-repair button {
+  padding: 4px 6px;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.vr-repair button:hover {
+  text-decoration: underline;
+}

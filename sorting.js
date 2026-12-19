@@ -10,7 +10,7 @@ function namedSorts(text) {
     (kind) =>
       text.includes(sortNames[kind]) ||
       aliases[kind]?.test(text) ||
-      new RegExp('\\b' + kind + '\\s*sort\\b', 'i').test(text),
+      new RegExp('\\b' + kind + '[ -]?sort(?:ing)?\\b', 'i').test(text),
   )
 }
 // Direction, preparation and partition rules are algorithm-specific. For
@@ -22,7 +22,8 @@ const variants = {
   quick:
     /首(?:位|元|项)|(?:第一个|最左).{0,6}(?:枢|基准)|三路|随机|双指针|挖坑|严格小于|first (?:element|pivot)|random pivot|three.way|\bHoare\b/i,
   heap: /小[根顶]堆|min.heap/i,
-  merge: /自底向上|非递归|bottom.up/i,
+  merge:
+    /自底向上|非递归|右(?:半|侧|边|段)?(?:多|较长)|左(?:半|侧|边|段)?(?:少|较短)|向下取整.{0,6}左|bottom.up|extra (?:item|element) (?:on|to) the right|right (?:side |half )?(?:larger|longer)/i,
   shell: /增量序列|自定义增量/,
   radix: /(?:二|八|十六)进制|\bMSD\b/i,
 }
@@ -77,6 +78,37 @@ function facts(run, en = false) {
             passes.map((s) => s[key]).join(en ? ', ' : '、'),
         )
   }
+  if (passes.length && (run.kind === 'merge' || run.kind === 'quick')) {
+    const merge = run.kind === 'merge'
+    const root = merge ? passes.at(-1) : passes[0]
+    const left = merge ? root.mid + 1 : root.destination
+    const right = root.hi - (merge ? root.mid : root.destination)
+    details.push(
+      merge
+        ? (en ? 'First split, left/right lengths ' : '首次拆分左右长度 ') + left + ' + ' + right
+        : (en ? 'First partition, left/pivot/right lengths ' : '首次分区左/枢轴/右长度 ') +
+            left +
+            ' + 1 + ' +
+            right,
+    )
+    if (passes.length <= 12)
+      details.push(
+        (merge
+          ? en
+            ? 'Merge order (zero-based inclusive, left | right) '
+            : '归并顺序（下标从 0 起，闭区间，左段 | 右段）'
+          : en
+            ? 'Partitions (zero-based inclusive, range → pivot index) '
+            : '分区顺序（下标从 0 起，闭区间 → 枢轴落点）') +
+          passes
+            .map((s) =>
+              merge
+                ? s.lo + '..' + s.mid + '|' + (s.mid + 1) + '..' + s.hi
+                : s.lo + '..' + s.hi + '→' + s.destination,
+            )
+            .join(', '),
+      )
+  }
   if (en) {
     const unit = { quick: 'partition', merge: 'merge', heap: 'extraction' }[run.kind] || 'pass'
     const suffix = run.count === 1 ? '' : unit === 'pass' ? 'es' : 's'
@@ -89,6 +121,24 @@ function facts(run, en = false) {
   return [sortNames[run.kind] + sortTotal(run), ...details].join('。')
 }
 
+// A bare list is usable only if all the numbers belong to that one list.
+// Ignore units, multiple examples, alternate algorithms and ambiguous fragments.
+const numeric = /[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?/gi
+function singleArray(text) {
+  const arrays = [...text.matchAll(/[\[［]([^\[\]［］]+)[\]］]/g)]
+  if (/[\[\]［］]/.test(text)) {
+    if (arrays.length !== 1 || text.match(/[\[\]［］]/g).length !== 2) return
+    return arrays[0][1].trim().split(/\s*[,，、]\s*|\s+/)
+  }
+  const matches = [...text.matchAll(numeric)]
+  if (matches.length < 2 || matches.length > 50) return
+  const first = matches[0].index,
+    end = matches.at(-1).index + matches.at(-1)[0].length
+  if (/[\w.+\-−、]$/.test(text.slice(0, first)) || /^[\w%+、]|^\.\d/.test(text.slice(end))) return
+  const parts = text.slice(first, end).split(/\s*[,，、]\s*|\s+/)
+  if (parts.length === matches.length && parts.every((v, i) => matches[i][0] === v)) return parts
+}
+
 export function sortGuide(text, en = false) {
   if (
     /\b(?:hint(?:s)? only|just a hint|no (?:answer|solution)|(?:do not|don['’]t) (?:give|reveal|show))\b/i.test(
@@ -99,9 +149,8 @@ export function sortGuide(text, en = false) {
   if (text.length > 2400 || /\x60{3}|~~~|只提示|不要答案|先不.{0,3}(?:结果|答案)/.test(text)) return ''
   const kinds = namedSorts(text)
   if (kinds.length !== 1 || variant(text, kinds[0])) return ''
-  const arrays = [...text.matchAll(/[\[［]([^\[\]［］]+)[\]］]/g)]
-  if (arrays.length !== 1 || (text.match(/[\[\]［］]/g) || []).length !== 2) return ''
-  const parts = arrays[0][1].split(/[,，、]/).map((x) => x.trim())
+  const parts = singleArray(text)
+  if (!parts) return ''
   if (parts.length > 50 || !parts.every((x) => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(x)))
     return ''
   const input = parts.map(Number)
@@ -208,5 +257,115 @@ export function sortConflict(prose, cards) {
         facts(run) +
         '。请按各次的实际情况修正概括'
       )
+  }
+}
+
+// Only compare explicit completed operations for one unambiguous run.
+// Ignore arbitrary examples, mixed algorithms, estimates and partial subarrays.
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
+function lists(text) {
+  const result = []
+  for (const [, body] of text.matchAll(/\[([+\-.\deE,，、\s]{1,720})\]/g)) {
+    const fields = body.trim().split(/\s*[,，、]\s*|\s+/)
+    if (fields.length <= 50 && fields.every((s) => s && Number.isFinite(Number(s))))
+      result.push(fields.map(Number))
+  }
+  return result
+}
+function splitDisagrees(input, expected, drawings) {
+  for (const spec of drawings) {
+    if (!/拆分|划分|分解|递归树|分治|split|recursion|divid/i.test(spec.title)) continue
+    const source =
+      spec.type === 'diagram'
+        ? spec.content
+        : JSON.parse(spec.content)
+            .nodes.map((n) => n?.label)
+            .join('\n')
+    const [root, left, right] = lists(source)
+    if (right && same(root, input) && same([...left, ...right], input) && left.length !== expected)
+      return true
+  }
+  return false
+}
+export function stepConflict(prose, cards, drawings, en, scene) {
+  const sortsInAnswer = cards.filter((c) => c.numbers)
+  if (
+    !sortsInAnswer.length ||
+    /变体|不同(?:例子|数组|算法)|另一(?:组|种)|对比|alternative|different (?:array|example|variant)/i.test(
+      prose,
+    )
+  )
+    return
+  const card = sortsInAnswer[0]
+  const kind = JSON.parse(card.content).kind
+  if (
+    sortsInAnswer.some((c) => JSON.parse(c.content).kind !== kind) ||
+    namedSorts(prose).some((k) => k !== kind) ||
+    (!scene?.sortGuide && variant(prose, kind))
+  )
+    return
+  const input = card.numbers
+  if (sortsInAnswer.some((c) => !same(input, c.numbers))) {
+    if (scene?.sortGuide && sortsInAnswer.some((c) => c.static) && sortsInAnswer.some((c) => !c.static))
+      return en
+        ? 'Use the same original numbers in the summary and player.'
+        : '排序总览和回放的输入不一致，请统一使用原题数组。'
+    return
+  }
+  const run = sortRun(kind, input)
+  if (!run.count) return
+  const passes = run.stages.filter((s) => s.phase === 'pass')
+  const merge = kind === 'merge'
+  const expected = merge ? passes.at(-1).mid + 1 : 0
+  const mismatch = () =>
+    (en
+      ? 'Align prose and figures with the player. '
+      : '正文或配图的操作与播放器不一致，请按同一运行修正。') +
+    facts(run, en) +
+    (merge && input.length <= 12
+      ? en
+        ? '. Use a static merge lesson with view "tree".'
+        : '。拆分树使用静态 merge 组件，content 中加 "view":"tree"。'
+      : '')
+  if (merge && splitDisagrees(input, expected, drawings)) return mismatch()
+  for (const line of prose.replace(/[*_]/g, '').split(/\n|(?<=[。！？!?])/)) {
+    if (
+      line.length > 760 ||
+      /[?？“”「」]|如果|假如|假设|例如|比如|若|错误|并非|不是|不一定|可能|另一|误以为|\b(?:if|could|might|wrong|suppose|example|not)\b/i.test(
+        line,
+      )
+    )
+      continue
+    if (
+      merge &&
+      /首(?:次|轮)|第一(?:次|层)|原数组|顶层|根节点|first (?:split|division)|initial split/i.test(line)
+    ) {
+      const counts =
+        /左(?:侧|段|半|边|组|半边|半段)?\s*(\d+)\s*个?\s*[,，、和+，]\s*右(?:侧|段|半|边|组|半边|半段)?\s*(\d+)/.exec(
+          line,
+        )
+      if (counts && +counts[1] + +counts[2] === input.length && +counts[1] !== expected)
+        return mismatch()
+      const parts = lists(line)
+      if (parts.length === 2 && same(parts.flat(), input) && parts[0].length !== expected)
+        return mismatch()
+    }
+    const match =
+      /(?:第\s*(\d+)\s*(趟|轮|次归并|次合并|次分区|次划分|次取顶)|\b(pass|merge|partition|extraction)\s*#?(\d+))\s*(?:结束|完成)?(?:后|的结果|后数组|后的数组|后整个数组|后序列|result|results? in|produces|after)?\s*(?:为|是|得到|is|=|→|:|：)+\s*(\[[+\-.\deE,，、\s]+\])/i.exec(
+        line,
+      )
+    if (!match) continue
+    const unit = (match[2] || match[3]).toLowerCase()
+    const phase = /合并|归并|merge/.test(unit)
+      ? 'merge'
+      : /分区|划分|partition/.test(unit)
+        ? 'quick'
+        : /取顶|extraction/.test(unit)
+          ? 'heap'
+          : 'pass'
+    if (phase !== (['merge', 'quick', 'heap'].includes(kind) ? kind : 'pass')) continue
+    const stage = passes[Number(match[1] || match[4]) - 1]
+    const [values] = lists(match[5])
+    if (stage && values?.length === input.length && !same(values, stage.values)) return mismatch()
   }
 }
