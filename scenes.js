@@ -4,11 +4,13 @@ import { exampleEN } from './locale/prompts.js'
 import { turnLanguages } from './locale/turn.js'
 import { functionExample } from './guidance.js'
 import { sortGuide } from './sorting.js'
+import { decisionTreePattern } from './ui/mermaid.js'
 // Pure, local intent routing. Only a bounded set of constant identifiers is
 // retained for follow-ups, never questions, paths, numbers or answers.
 
 const hintsFor = (scene) => (scene?.english ? en : zh)
 const library = {
+  decisionTree: decisionTreePattern,
   map: /地点分布|地图|经纬度|途经|游览路线|旅行路线|地理位置|\b(?:geographic map|world map|map of|latitude and longitude|travel route)\b/i,
   gantt: /甘特图|项目排期|项目进度|工期|gantt/i,
   calendar: /日程|日历|每日安排|行程表|时间表|活动安排|会议安排|calendar|agenda/i,

@@ -1,4 +1,6 @@
 #root {
+  /* Measure the same content box in chat, the modal, and cloned PNGs. */
+  container: figure / inline-size;
   overflow-wrap: anywhere;
   --tint: color-mix(in srgb, var(--accent) 8%, var(--bg));
   --edge: color-mix(in srgb, var(--muted) 75%, var(--bg));
@@ -218,8 +220,8 @@
 #root > .ns {
   width: min(100%, var(--ns-width));
   justify-self: center;
-  /* In a larger viewer grow the whole diagram, including its rows and text. */
-  zoom: clamp(1, (100vw - 24px) / var(--ns-width), 1.65);
+  /* Use the drawing's layout width. Fullscreen already scales it as a unit. */
+  zoom: clamp(1, 100cqw / var(--ns-width), 1.65);
 }
 .blocks {
   display: flex;
@@ -484,7 +486,7 @@
   font-size: 17px;
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 460px) {
+@container figure (max-width: 436px) {
   .results b {
     font-size: 14px;
   }
@@ -572,6 +574,8 @@
     order: 2;
     flex: 1 1 100%;
   }
+}
+@container figure (max-width: 436px) {
   .practice .answers button {
     font-size: 13px;
     padding: 6px 9px;
@@ -668,7 +672,7 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 400px) {
+@container figure (max-width: 376px) {
   .ns .stmt,
   .ns .case-title,
   .ns .test,

@@ -214,7 +214,7 @@
 .system-tools select {
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 490px) {
+@container figure (max-width: 466px) {
   .systems {
     padding-inline: 0;
   }

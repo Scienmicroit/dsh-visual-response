@@ -42,6 +42,8 @@ export const hints = {
     '曲线用 function，expr 用 Math.sin(x)、x**2 等，显式乘号。每条曲线写 name 和 expr。x 是显示区间，y 可省略，固定比较用静态图并保留基准。核对显示区间内的周期数、端点与参数为零时的特例。无需生成采样点。',
   chart:
     '数据用 chart，固定读数优先静态，需查点或切换系列时可交互。content 如 {"kind":"bar","labels":["甲","乙"],"series":[{"name":"数量","data":[1,2]}]}。也支持 line、pie、radar，scatter 用 [x,y] 点对，省略 labels。只画有依据的数值。',
+  decisionTree:
+    '判定树优先用 diagram，标题含“决策树”或“判定树”。Mermaid 可竖排 flowchart TD 或横排 flowchart LR。条件用圆角矩形，分支标取值，短结果用圆形，如 A("天气") -->|晴| B(("出行"))。每个叶子单独用一个 ID，相同结果也不合并。程序流程图仍用菱形判断。',
   diagram:
     'diagram 的 content 为 Mermaid 字符串。流程 flowchart TD，文字加双引号如 A["调用 P(S)"] --> B{"S < 0 ?"}，分支 B -->|是| C["等待"]。时序图 sequenceDiagram 用短 ID 和别名。节点、消息和 Note 内按语义断行。长注释若会撑宽图形，优先在条件与结果间用 <br/>，如 Note over A,B: 请求已过期<br/>等待重新提交。短句可保留单行。自动配色，省略指令、样式与链接。',
   quiz: '单选题用 lesson，按解题难度自行选择 grading。概念辨析或一步计算用 {"kind":"quiz","grading":"local","question":"题干","options":["甲","乙"],"answer":0,"why":"解析"}。答案只放 answer（从 0 起），解析只放 why，逐项错因只放 feedback 数组。多步推导、综合分析、复杂计算用 {"kind":"quiz","grading":"chat","question":"题干","options":["甲","乙"]}，不写 answer、why、feedback，等下一轮收到选择再判定并详解。每轮只出一道 chat 题。选项按 A 起顺序，不加字母前缀。可选 hint 不泄题，diagram 可放 ns。题卡后立即结束输出。',

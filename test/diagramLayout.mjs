@@ -108,5 +108,53 @@ export async function diagramLayout({ page, frame, stream, show, naturalHeight, 
   assert.match(await labelDiagram.textContent(), /https:\/\/example\.org;/)
   assert.equal(await labelDiagram.locator('a, image, [href]').count(), 0)
   console.log('PASS native multiline SVG, decision colors, backed labels, actors, notes and parentheses')
+  const conditions = [
+    [
+      'flowchart TD\nA{"a + b > c ?"} -->|x>=1| B[/x<y/]\nB -- y < 0 --> C["p!=q<br/>i<=j"]',
+      ['a + b > c ?', 'x>=1', 'x<y', 'y < 0', 'p!=qi<=j'],
+    ],
+    [
+      'graph LR\nsubgraph g["n>0"]\nA@{shape: diam, label: "p<q"} --> B["x &gt;= 2"]\nend',
+      ['n>0', 'p<q', 'x >= 2'],
+    ],
+    [
+      'flowchart TD\nA{"a<b && b>c"} -->|p #62; 0| B[(x == 3)]\nB --> C["a ≤ b ≠ c ≥ d"]',
+      ['a<b && b>c', 'p > 0', 'x == 3', 'a ≤ b ≠ c ≥ d'],
+    ],
+    ['stateDiagram-v2\n[*] --> A\nA --> B : x>y\nB --> A : a<b', ['x>y', 'a<b']],
+    ['classDiagram\nA --> B : a>b\nA --> C : a<b', ['a>b', 'a<b']],
+    ['mindmap\n  root((x>y))\n    A[x<y]\n    B[0 <= k]', ['x>y', 'x<y', '0 <= k']],
+    ['sequenceDiagram\nA->>B: x>y\nB-->>A: a<b\nNote over B: z >= 0', ['x>y', 'a<b', 'z >= 0']],
+    ['erDiagram\nA ||--o{ B : "x > y"\nA ||--o{ C : "a<b"', ['x > y', 'a<b']],
+  ]
+  for (const [i, [content, expected]] of conditions.entries()) {
+    await show(records.push({ title: '条件校验 ' + i, type: 'diagram', content }) - 1)
+    await labelDiagram.waitFor({ timeout: 6000 })
+    const texts = await labelDiagram.locator('text').allTextContents()
+    for (const label of expected) assert.ok(texts.includes(label), JSON.stringify({ label, texts }))
+    assert.equal(await labelDiagram.locator('foreignObject, script, image, [href]').count(), 0)
+  }
+  for (const [type, content] of [
+    [
+      'drawing',
+      {
+        nodes: [
+          { id: 'n', label: 'x<y' },
+          { id: 'm', label: 'p>=0' },
+        ],
+      },
+    ],
+    ['lesson', { kind: 'ns', blocks: [{ while: 'x<y', body: [{ if: 'p>=0', then: ['x++'] }] }] }],
+    ['svg', '<svg viewBox="0 0 200 40"><text x="10" y="25">x&lt;y p&gt;=0</text></svg>'],
+  ]) {
+    const title = '比较条件 ' + type
+    await stream(JSON.stringify({ title, type, content }), false)
+    await page.getByText(title, { exact: true }).first().waitFor()
+    await frame.locator('main').filter({ hasText: 'x<y' }).waitFor({ timeout: 6000 })
+    assert.match(await frame.locator('main').textContent(), /p>=0/)
+  }
+  console.log(
+    'PASS comparison operators in Mermaid nodes, links, groups, five other diagram families, drawing, N-S and SVG',
+  )
   return diagramCheck
 }

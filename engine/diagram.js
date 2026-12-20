@@ -1,6 +1,10 @@
 import { local } from '../locale/language.js'
 import { waitForText } from './measure.js'
 import { quoteLabels, diagramBudget } from '../ui/mermaid.js'
+import { captureComparisons, comparisonsMatch } from './diagram-check.js'
+import { plainDiagramLabel } from '../ui/diagram-labels.js'
+import { decisionTree, wantsDecisionTree } from './decision-tree.js'
+import { finishJunctions, sharedLinks } from './flow-routing.js'
 export { png } from './snapshot.js'
 
 // Background, outline and text. Keep the shape and label as independent cues.
@@ -187,6 +191,36 @@ function sequence(svg, colors, background, colorFor) {
     text.style.strokeLinejoin = 'round'
   }
 }
+function mermaidTree(ctx, db) {
+  const links = db.getEdges()
+  if (db.getSubGraphs().length || links.defaultStyle || links.defaultInterpolate) return
+  // Only take plain labels and links. Let Mermaid handle authored markup,
+  // special arrowheads, styled routes and group boundaries as before.
+  const label = (text) => plainDiagramLabel(text.replace(/<br\s*\/?>/gi, '\n')).replaceAll('&amp;', '&')
+  const nodes = [],
+    edges = []
+  for (const n of db.getVertices().values()) {
+    if (n.labelType === 'markdown' || !n.text || n.icon || n.img) return
+    const styles = [...n.classes.flatMap((c) => db.getClasses().get(c)?.styles || []), ...n.styles]
+    const stroke = styles.findLast((s) => /^stroke:\s*#[0-9a-f]{6}$/i.test(s))
+    nodes.push({ id: n.id, domId: n.domId, label: label(n.text), ink: stroke?.slice(-7) })
+  }
+  for (const e of links) {
+    if (
+      !['arrow_point', 'arrow_open'].includes(e.type) ||
+      e.stroke !== 'normal' ||
+      e.labelType === 'markdown' ||
+      e.style ||
+      e.classes?.length ||
+      e.animate ||
+      e.interpolate
+    )
+      return
+    edges.push({ id: e.id, from: e.start, to: e.end, label: label(e.text || '') })
+  }
+  return decisionTree(ctx, { direction: db.getDirection(), nodes, edges })
+}
+
 export async function render(ctx) {
   // A timer cannot interrupt synchronous DOM layout. Guard the parsed graph
   // first, then stop between stages and never install a late result.
@@ -221,7 +255,7 @@ async function drawDiagram(ctx, check) {
   const font = 'system-ui, sans-serif'
   const flowchart = /^\s*(?:graph|flowchart)\s/.test(spec.content)
   const isSequence = /^\s*sequenceDiagram\b/.test(spec.content)
-  window.mermaid.initialize({
+  const options = {
     startOnLoad: false,
     securityLevel: 'strict',
     // Mermaid's root setting takes precedence over the flowchart option.
@@ -270,7 +304,7 @@ async function drawDiagram(ctx, check) {
     maxEdges: 250,
     maxTextSize: 12000,
     suppressErrorRendering: true,
-  })
+  }
   let source = spec.content
   // Mermaid stacks disconnected LR nodes vertically. For plain comparisons,
   // use a single horizontal row in the order supplied, without adding edges.
@@ -290,15 +324,30 @@ async function drawDiagram(ctx, check) {
     const complex = () =>
       Error(local('关系图过于复杂，请分图展示。', 'Diagram too complex. Split into smaller diagrams.'))
     if (!diagramBudget(text)) throw complex()
+    window.mermaid.initialize(options)
     const parsed = await window.mermaid.mermaidAPI.getDiagramFromText(text)
     check()
     if (!diagramBudget(text, parsed.db)) throw complex()
+    // render() parses again and can reset the diagram database.
+    const expected = flowchart ? captureComparisons(parsed.db) : null
+    if (flowchart && wantsDecisionTree(spec)) {
+      const tree = mermaidTree(ctx, parsed.db)
+      if (tree) return { tree, expected, links: [] }
+    }
+    const links = flowchart ? sharedLinks(parsed.db) : []
+    if (links.length) {
+      // Preserve branch declaration order when it doesn't add crossings.
+      window.mermaid.initialize({
+        ...options,
+        elk: { mergeEdges: true, considerModelOrder: 'PREFER_EDGES' },
+      })
+    }
     const result = await window.mermaid.render('visualDiagram', text)
     check()
     if (result.svg.length > 2000000) throw complex()
-    return result
+    return { svg: result.svg, expected, links }
   }
-  const { svg } = await layout(source).catch((error) => {
+  const { svg, tree, expected, links } = await layout(source).catch((error) => {
     // Only retry unquoted rectangular labels containing function calls.
     // Leave shape syntax such as A[(db)] and all links untouched.
     if (!flowchart || !/parse error/i.test(error.message)) throw error
@@ -306,6 +355,28 @@ async function drawDiagram(ctx, check) {
     if (quoted === source) throw error
     return layout(quoted)
   })
+  const chart = tree || importDiagram(svg)
+  if (chart.classList.contains('flowchart')) flow(chart, colors, colorFor, bg)
+  if (expected?.size && !comparisonsMatch(expected, chart)) {
+    throw Error(
+      local(
+        '流程图中的比较符号与原文不一致，已停止显示。请查看源码核对条件。',
+        'Comparison operators changed during rendering. Diagram hidden. Check the source for the original conditions.',
+      ),
+    )
+  }
+  check()
+  root.replaceChildren(chart)
+  if (links.length) finishJunctions(chart, links)
+  if (chart.getAttribute('aria-roledescription') === 'sequence') sequence(chart, colors, bg, colorFor)
+  // Use the final SVG after note expansion. A percentage width would simply
+  // report the chat column and a narrow viewport must not become a permanent cap.
+  const width = chart.viewBox.baseVal.width
+  if (tree) chart.style.maxWidth = width + 'px'
+  if (width > 0) ctx.preferredWidth = width + 24
+}
+
+function importDiagram(svg) {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
   if (doc.querySelector('parsererror')) throw Error(local('图形解析失败', 'Could not parse diagram'))
   if (doc.querySelectorAll('*').length > 8000)
@@ -316,13 +387,5 @@ async function drawDiagram(ctx, check) {
     el.remove()
   for (const el of doc.querySelectorAll('*'))
     for (const attr of el.getAttributeNames()) if (/^on|href$/i.test(attr)) el.removeAttribute(attr)
-  const chart = document.importNode(doc.documentElement, true)
-  if (chart.classList.contains('flowchart')) flow(chart, colors, colorFor, bg)
-  check()
-  root.replaceChildren(chart)
-  if (chart.getAttribute('aria-roledescription') === 'sequence') sequence(chart, colors, bg, colorFor)
-  // Use the final SVG after note expansion. A percentage width would simply
-  // report the chat column and a narrow viewport must not become a permanent cap.
-  const width = chart.viewBox.baseVal.width
-  if (width > 0) ctx.preferredWidth = width + 24
+  return document.importNode(doc.documentElement, true)
 }

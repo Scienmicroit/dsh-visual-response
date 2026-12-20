@@ -220,7 +220,7 @@ export async function mathDetail({ page, frame, card, stream, button, naturalHei
       el.querySelector('.detail-pane').offsetWidth,
     ])
     assert.equal(pane, group, 'a single plot must fill the row under its key')
-    return group
+    return panel.evaluate((el) => el.getBoundingClientRect().width)
   }
   await checkPane()
   await show({

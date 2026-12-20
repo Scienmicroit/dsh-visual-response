@@ -4,6 +4,8 @@ import { resolve } from 'node:path'
 import { kinds } from '../spec.js'
 import { Script } from 'node:vm'
 import { pathToFileURL } from 'node:url'
+import { mermaidLabels } from './mermaid-labels.mjs'
+import { mermaidPorts } from './mermaid-ports.mjs'
 
 await mkdir('.local', { recursive: true })
 const stage = await mkdtemp(resolve('.local', 'build-'))
@@ -52,6 +54,7 @@ async function compile() {
     if (type === 'diagram') {
       // One copy for both isolated syntax checks and the browser frame.
       const lib = await bundle({
+        plugins: [mermaidLabels(), mermaidPorts()],
         stdin: {
           contents: 'import mermaid from "mermaid";globalThis.mermaid=mermaid',
           resolveDir: process.cwd(),

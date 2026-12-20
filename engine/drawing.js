@@ -1,11 +1,11 @@
-import { region } from '../locale/language.js'
 import { local } from '../locale/language.js'
-import { sizeGraph, waitForText } from './measure.js'
+import { sizeGraph, waitForText, textWrapper } from './measure.js'
 import { Graph } from 'dagre-d3-es/src/graphlib/graph.js'
 import { layout } from 'dagre-d3-es/src/dagre/layout.js'
 import { normalizeDrawing } from '../drawing.js'
 import { svg, box } from './view.js'
 import { colorsFor } from './palette.js'
+import { decisionTree, wantsDecisionTree } from './decision-tree.js'
 import css from './drawing.css'
 export { png } from './snapshot.js'
 
@@ -14,11 +14,8 @@ const tones = { teal: 0, blue: 1, amber: 2, purple: 4, green: 5, red: 7 }
 const shapeTone = { pill: 0, diamond: 2, box: 1, data: 4, database: 4, circle: 5 }
 const pos = (x, y) => 'translate(' + x + ' ' + y + ')'
 
-// An authored newline starts a new row or column. A width guard only breaks
-// segments that cannot fit, preserving words and graphemes where possible.
 function labels(graph, staging, compact) {
-  const meter = document.createElement('canvas').getContext('2d')
-  const segmenter = new Intl.Segmenter(region(), { granularity: 'grapheme' })
+  const wrap = textWrapper()
   const blocks = []
   function prepare(record, edge) {
     if (!record.label) return
@@ -27,24 +24,7 @@ function labels(graph, staging, compact) {
     const { label, vertical } = record
     const limit =
       (compact ? 128 : 196) * (edge || ['circle', 'diamond'].includes(record.shape) ? 0.76 : 1)
-    meter.font = weight + ' ' + size + 'px system-ui, sans-serif'
-    const measure = (s) => (vertical ? Array.from(s).length * (size + 1) : meter.measureText(s).width)
-    const lines = []
-    for (const segment of label.split(/\r\n?|[\n\u2028\u2029]|<br\s*\/?>/iu)) {
-      let row = ''
-      function push(word) {
-        if (row && measure(row + word) > limit) {
-          if (row.trim()) lines.push(row.trim())
-          row = ''
-        }
-        if (row || word.trim()) row += word
-      }
-      for (const token of segment.match(/[A-Za-z0-9_.]+|[^A-Za-z0-9_.]+/gu) || []) {
-        if (measure(token) <= limit && /^[A-Za-z0-9_.]/.test(token)) push(token)
-        else for (const part of segmenter.segment(token)) push(part.segment)
-      }
-      if (row.trim()) lines.push(row.trim())
-    }
+    const { lines } = wrap(label, limit, size, weight, vertical)
     const text = svg('g', { 'font-size': size, 'font-weight': weight })
     for (const line of lines.length ? lines : [label])
       text.append(svg('text', { 'writing-mode': vertical ? 'vertical-rl' : 'horizontal-tb' }, line))
@@ -124,7 +104,33 @@ function arrange({ direction, nodes, edges }, available) {
     e.labelpos = 'c'
     g.setEdge(keys.get(e.from), keys.get(e.to), e, 'e' + i)
   })
+  // Reserve space in the same rank for two side exits. Dagre supplies
+  // the lanes beyond that rank, including edge labels and return paths.
+  const [along, across, span, depth] =
+    direction === 'LR' ? ['x', 'y', 'height', 'width'] : ['y', 'x', 'width', 'height']
+  const decisions = new Map()
+  const lead = 18
+  for (const node of nodes) {
+    if (node.shape !== 'diamond') continue
+    const branches = edges.filter((e) => e.from === node.id)
+    if (branches.length !== 2 || branches.some((e) => !e.arrow || e.to === node.id)) continue
+    node[span] += lead * 2
+    decisions.set(node, branches)
+  }
   layout(g)
+  for (const [node, branches] of decisions) {
+    node[span] -= lead * 2
+    branches.sort((a, b) => a.points[1][across] - b.points[1][across])
+    branches.forEach(({ points }, i) => {
+      const exit = {
+        [across]: node[across] + (i ? 1 : -1) * (node[span] / 2 + lead),
+        [along]: node[along],
+      }
+      const turn = node[along] + Math.sign(points[1][along] - node[along]) * (node[depth] / 2 + gap / 3)
+      const lane = { [along]: turn, [across]: points[1][across] }
+      points.splice(1, 0, exit, { ...exit, [along]: turn }, lane)
+    })
+  }
   return g.graph()
 }
 
@@ -204,13 +210,37 @@ function route(layer, edge, nodes, color) {
 
 export async function render(ctx) {
   await waitForText()
-  const { root, spec, dark, colorFor } = ctx
+  const { root, spec, dark } = ctx
   const raw = JSON.parse(spec.content)
   const graph = normalizeDrawing(raw)
   const { nodes, edges, issues } = graph
   const lookup = new Map(nodes.map((n) => [n.id, n]))
   const palette = colorsFor(dark)
   const paint = (name) => (name === 'slate' ? 'var(--muted)' : palette[tones[name]])
+  const tree =
+    wantsDecisionTree(spec) &&
+    decisionTree(ctx, {
+      ...graph,
+      nodes: nodes.map((n) => ({ ...n, ink: paint(n.color) })),
+    })
+  if (tree) {
+    root.replaceChildren(box('drawing', tree))
+    sizeGraph(ctx, tree, tree.viewBox.baseVal.width)
+  } else drawGraph(ctx, raw, graph, lookup, palette, paint)
+  const descriptions = edges.map(
+    (e) =>
+      lookup.get(e.from).label +
+      (e.arrow ? ' → ' : ' — ') +
+      lookup.get(e.to).label +
+      (e.label ? local('（', ' (') + e.label + local('）', ')') : ''),
+  )
+  const isolated = nodes.filter((n) => !edges.some((e) => n.id === e.from || n.id === e.to))
+  ctx.summary = [...descriptions, ...isolated.map((n) => n.label), ...issues].join(local('。', '. '))
+}
+
+function drawGraph(ctx, raw, graph, lookup, palette, paint) {
+  const { root, spec, colorFor } = ctx
+  const { nodes, edges, issues } = graph
   const width = Math.max(240, root.clientWidth - 24)
   const image = svg('svg', { role: 'img', 'aria-label': spec.description || spec.title })
   const view = box('drawing', image)
@@ -270,15 +300,6 @@ export async function render(ctx) {
     warning.setAttribute('role', 'status')
     view.append(warning)
   }
-  const descriptions = edges.map(
-    (e) =>
-      lookup.get(e.from).label +
-      (e.arrow ? ' → ' : ' — ') +
-      lookup.get(e.to).label +
-      (e.label ? local('（', ' (') + e.label + local('）', ')') : ''),
-  )
-  const isolated = nodes.filter((n) => !edges.some((e) => n.id === e.from || n.id === e.to))
-  ctx.summary = [...descriptions, ...isolated.map((n) => n.label), ...issues].join(local('。', '. '))
 }
 
 render.setup = (ctx) => {

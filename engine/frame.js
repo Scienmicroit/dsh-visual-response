@@ -1,4 +1,4 @@
-import { inlineHeight, maxInlineHeight } from './budget.js'
+import { inlineHeight, maxFrameWidth, maxInlineHeight } from './budget.js'
 import { local } from '../locale/language.js'
 import './language.js'
 import { fitSvgBounds } from './svg-bounds.js'
@@ -73,6 +73,7 @@ const intrinsic =
 // A synchronous lesson can finish before the host's iframe load event. Use
 // the embedded layout from the first draw, even before the first mode sync.
 let inline = standalone === false && parent !== window
+let zoomWidth = 0
 let requestedHeight = 0
 let requestedWidth = 0
 let readyPending = false
@@ -117,11 +118,19 @@ function fitPage() {
   // Canvas renderers have no intrinsic height. Give the plot its own drawing
   // area and add the actual height of its controls, including wrapped labels.
   let contentHeight = spec.height || 376
-  if (intrinsic) {
-    const w = root.scrollWidth
-    const h = root.scrollHeight
-    const naturalScale = Math.min(1, width / w)
-    const scroll = Math.ceil(h * naturalScale) + panelHeight + errorHeight > maxInlineHeight
+  if (intrinsic || zoomWidth) {
+    // Canvas pixels may still reflect the previous ResizeObserver callback.
+    // Use the layout box for those renderers, including during a fast return.
+    const w = Math.max(1, intrinsic ? root.scrollWidth : root.clientWidth)
+    const h = Math.max(1, intrinsic ? root.scrollHeight : root.clientHeight)
+    const naturalScale = Math.min(1, (zoomWidth || width) / w)
+    const fitHeight = stage.clientHeight / h
+    // A tall flowchart can already be taller than the window in chat.
+    // Enlarge it too, with a scrollable stage and a fixed control panel.
+    const target = fitHeight > naturalScale ? fitHeight : naturalScale * 1.5
+    const scroll = zoomWidth
+      ? Math.min(stage.offsetWidth / w, target) * h > stage.clientHeight + 0.5
+      : Math.ceil(h * naturalScale) + panelHeight + errorHeight > maxInlineHeight
     if (stage.classList.contains('scrollable') !== scroll) {
       stage.classList.toggle('scrollable', scroll)
       if (scroll) {
@@ -134,12 +143,18 @@ function fitPage() {
         stage.removeAttribute('aria-label')
       }
     }
-    const scale = inline || scroll ? naturalScale : Math.min(naturalScale, stage.clientHeight / h)
+    // A vertical scrollbar may have changed the available width.
+    const space = stage.clientWidth
+    const scale = zoomWidth
+      ? Math.min(space / w, target)
+      : inline || scroll
+        ? naturalScale
+        : Math.min(naturalScale, fitHeight)
     contentHeight = Math.ceil(h * scale)
     root.style.transform = fitTransform(
       w,
       h,
-      width,
+      space,
       inline || scroll ? contentHeight : stage.clientHeight,
       scale,
     )
@@ -511,6 +526,17 @@ window.addEventListener('message', async (e) => {
   }
   if (e.data.event === 'inline' || e.data.event === 'fullscreen') {
     inline = e.data.event === 'inline'
+    const width = e.data.data
+    zoomWidth = !inline && Number.isInteger(width) && width > 0 && width <= maxFrameWidth ? width : 0
+    // Keep the original coordinate system, including the canvas plot height.
+    // Scale only the drawing. The toolbar, controls and standalone exports
+    // keep their normal sizing and the same renderer stays alive.
+    root.style.width = zoomWidth ? zoomWidth + 'px' : ''
+    if (!intrinsic) {
+      root.style.height = zoomWidth ? (spec.height || 376) + 'px' : ''
+      if (!zoomWidth) root.style.transform = ''
+    }
+    dirty = true
     requestedHeight = 0
     fitPage()
   }

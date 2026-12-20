@@ -135,13 +135,33 @@ async function check(stage, enabled) {
           await defaults.getByRole('heading', { name: '全局默认' }).waitFor()
           assert.equal(await defaults.getByRole('button').count(), 3)
           const storage = defaults.locator('.vr-storage')
+          const title = defaults.getByRole('heading', { name: '本地图卡存储空间', exact: true })
+          assert((await title.evaluate((el) => parseFloat(getComputedStyle(el).marginTop))) >= 20)
+          assert.equal(await storage.getByRole('status').count(), 0)
           await storage.getByRole('button', { name: '查看用量' }).click()
-          await storage
-            .getByRole('status')
-            .filter({ hasText: /记录 \d+ .*KiB/ })
-            .waitFor({ timeout: 6000 })
+          const refresh = storage.getByRole('button', { name: '刷新用量' })
+          await refresh.waitFor({ timeout: 6000 })
+          const usage = storage.getByRole('status')
+          assert.deepEqual(await usage.locator('dt').allTextContents(), [
+            '已用空间',
+            '图卡记录',
+            '已压缩',
+            '过期临时文件',
+            '异常记录',
+            '已跳过的文件',
+          ])
+          assert.match(await usage.locator('dd').first().innerText(), /^\d+(\.\d+)? (B|KiB|MiB|GiB)$/)
+          const response = page.waitForResponse(
+            (r) =>
+              r.url().endsWith('/api/dsh-visual-response/storage') && r.request().method() === 'GET',
+          )
+          await refresh.click()
+          assert((await response).ok())
+          await refresh.waitFor()
+          assert.equal(await storage.getByRole('button', { name: '查看用量' }).count(), 0)
           await storage.getByRole('button', { name: '压缩并清理' }).click()
           await storage.getByRole('button', { name: '确认压缩并清理' }).waitFor()
+          await storage.getByText(/如需降级插件/).waitFor()
           await storage.getByRole('button', { name: '取消' }).click()
           await storage.getByRole('button', { name: '压缩并清理' }).waitFor()
           const visual = defaults.getByRole('button', { name: /^配图偏好/ })

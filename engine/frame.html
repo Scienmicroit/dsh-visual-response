@@ -13,6 +13,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-
 main,footer{transform-origin:0 0}
 main{position:relative;height:100%}
 [data-kind=board] main,[data-kind=drawing] main,[data-kind=lesson] main,[data-kind=svg] main,[data-kind=interactive] main,[data-kind=formula] main,[data-kind=diagram] main{display:grid;height:auto;padding:12px}
+.function-detail{container:figure / inline-size}
 main svg{max-width:100%;height:auto;margin:auto;display:block}
 [data-kind=interactive] svg[viewBox],[data-kind=diagram] main>svg{width:100%}
 [data-kind=svg] main>svg{pointer-events:none}
@@ -62,8 +63,8 @@ div.inspect-mark{background:color-mix(in srgb,var(--accent) 7%,transparent);outl
 .detail-x{grid-column:2;display:grid;grid-template-columns:repeat(3, minmax(0,1fr))}
 .detail-x span:nth-child(2){text-align:center}
 .detail-x span:last-child{text-align:right}
-main .math-details svg{width:100%;max-width:none;height:clamp(128px,23vw,195px);margin:0}
-.detail-only .detail-key + .detail-pane:last-child svg{height:clamp(128px,31vw,260px)}
+main .math-details svg{width:100%;max-width:none;height:clamp(128px,23cqw,195px);margin:0}
+.detail-only .detail-key + .detail-pane:last-child svg{height:clamp(128px,31cqw,260px)}
 @media(max-width:420px){#timeline:not([hidden]){flex-wrap:wrap;gap:6px}#seek{order:-1;flex-basis:100%}#counter{margin-left:auto}}
 main .math-details svg.spatial, main .math svg.spatial{height:auto;width:100%;max-width:520px;margin:auto}
 </style></head><body><div class="stage"><main id="root"></main></div><div id="error" role="alert"></div><div class="panel"><footer>

@@ -1,4 +1,5 @@
 import { quizState } from '../engine/quiz-state.js'
+import { plainDiagramLabel } from './diagram-labels.js'
 import { local } from '../locale/language.js'
 import { boardItems } from '../board.js'
 import { normalizeDrawing } from '../drawing.js'
@@ -369,14 +370,16 @@ function flowText(content) {
       .split(/\s*-->\s*(?:\|([^|]+)\|\s*)?/)
     let last
     for (let i = 0; i < parts.length; i += 2) {
-      const m = /^([a-zA-Z_]\w*)(?:\[([^\[\]]+)\]|\{([^{}]+)\}|\(([^()]+)\))?$/.exec(parts[i])
+      const m = /^([a-zA-Z_]\w*)(?:\[([^\[\]]+)\]|\{([^{}]+)\}|\(([^()]+)\)|\(\(([^()]+)\)\))?$/.exec(
+        parts[i],
+      )
       if (!m) return
       const id = m[1]
-      const label = (m[2] || m[3] || m[4])?.replace(/^"|"$/g, '').replace(/<br\s*\/?>/gi, ' ')
+      const label = plainDiagramLabel((m[2] || m[3] || m[4] || m[5] || '').replace(/^"|"$/g, ''))
       if (label) nodes.set(id, label)
       else if (!nodes.has(id)) nodes.set(id, id)
       if (last) {
-        links.push([last, parts[i - 1], id])
+        links.push([last, plainDiagramLabel(parts[i - 1] || ''), id])
         used.add(last)
         used.add(id)
       }
@@ -416,19 +419,22 @@ function labels({ type, content }) {
   if (type !== 'diagram') return
   const [header, ...body] = content.trim().split(/\r?\n/)
   const names = []
+  function add(label) {
+    // Allow comparison expressions but keep markup out of text-only fallbacks.
+    const text = plainDiagramLabel(label.trim())
+    if (!/<(?:[!?/]|[a-z][\w:-]*(?:\s+[^<>]*)?\/?>)/i.test(text)) names.push(text)
+  }
   for (const line of body) {
     if (/^\s*(?:click|class|style|linkStyle|subgraph|end)/i.test(line) || line.includes('%%')) continue
     if (/^sequenceDiagram\b/.test(header)) {
       const m =
-        /^\s*(?:participant\s+\S+\s+as\s+|(?:Note\s+[^:]+|\S+[-=]+>>?[+-]?\S+)\s*:\s*)([^<>]+)$/i.exec(
-          line,
-        )
-      if (m) names.push(m[1].trim())
+        /^\s*(?:participant\s+\S+\s+as\s+|(?:Note\s+[^:]+|\S+[-=]+>>?[+-]?\S+)\s*:\s*)(.+)$/i.exec(line)
+      if (m) add(m[1])
     } else if (/^(graph|flowchart)\s/.test(header)) {
       const nodes = /\b[\w-]{1,80}(?:\[([^\[\]]+)\]|\{([^{}]+)\}|\(([^()]+)\))/g
       for (const m of line.matchAll(nodes)) {
         const label = (m[1] || m[2] || m[3]).trim().replace(/^"(.*)"$/, '$1')
-        if (!/<[^>]*>/.test(label)) names.push(label)
+        add(label)
       }
     }
   }

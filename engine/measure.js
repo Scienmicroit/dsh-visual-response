@@ -1,4 +1,4 @@
-import { local } from '../locale/language.js'
+import { local, region } from '../locale/language.js'
 // Only for allocating space before layout. Treat a CJK glyph as two narrow
 // characters. The browser measures the rendered text for overflow separately.
 export const textSpan = (text, unit = 8) =>
@@ -38,5 +38,33 @@ export async function waitForText() {
     )
   } finally {
     probe.remove()
+  }
+}
+
+// An authored newline starts a new row or column. A width guard only breaks
+// segments that cannot fit, preserving words and graphemes where possible.
+export function textWrapper() {
+  const meter = document.createElement('canvas').getContext('2d')
+  const segmenter = new Intl.Segmenter(region(), { granularity: 'grapheme' })
+  return (label, limit, size, weight, vertical = false) => {
+    meter.font = weight + ' ' + size + 'px system-ui, sans-serif'
+    const measure = (s) => (vertical ? Array.from(s).length * (size + 1) : meter.measureText(s).width)
+    const lines = []
+    for (const segment of label.split(/\r\n?|[\n\u2028\u2029]|<br\s*\/?>/iu)) {
+      let row = ''
+      function push(word) {
+        if (row && measure(row + word) > limit) {
+          if (row.trim()) lines.push(row.trim())
+          row = ''
+        }
+        if (row || word.trim()) row += word
+      }
+      for (const token of segment.match(/[A-Za-z0-9_.]+|[^A-Za-z0-9_.]+/gu) || []) {
+        if (measure(token) <= limit && /^[A-Za-z0-9_.]/.test(token)) push(token)
+        else for (const part of segmenter.segment(token)) push(part.segment)
+      }
+      if (row.trim()) lines.push(row.trim())
+    }
+    return { lines, width: Math.ceil(Math.max(0, ...lines.map(measure))) }
   }
 }

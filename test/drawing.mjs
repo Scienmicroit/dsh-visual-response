@@ -35,6 +35,22 @@ export const feedback = {
 }
 
 export async function drawing({ page, frame, stream, naturalHeight, card }) {
+  async function checkDecision(axis) {
+    const ports = await frame.locator('.drawing svg').evaluate((svg) => {
+      const diamond = svg.querySelector('polygon.shape')
+      const transform = diamond.getScreenCTM().inverse()
+      return [...svg.querySelectorAll('.wire')].slice(1, 3).map((wire) => {
+        const p = wire
+          .getPointAtLength(0)
+          .matrixTransform(wire.getScreenCTM())
+          .matrixTransform(transform)
+        return [p.x, p.y]
+      })
+    })
+    assert.equal(ports.length, 2)
+    assert.ok(ports[0][axis] * ports[1][axis] < 0)
+    assert.ok(ports.every((p) => Math.abs(p[1 - axis]) < 0.01))
+  }
   async function show(title, content) {
     await stream(JSON.stringify({ type: 'drawing', title, content }), false)
     await card.getByText(title, { exact: true }).waitFor()
@@ -87,6 +103,7 @@ export async function drawing({ page, frame, stream, naturalHeight, card }) {
     assert.deepEqual(failures, [])
   }
   await show('缓存访问流程', flow)
+  await checkDecision(0)
   assert.equal(await frame.locator('.node').count(), 5)
   assert.equal(await frame.locator('.arrow').count(), 5)
   assert.equal(await frame.locator('.partial').count(), 0)
@@ -109,6 +126,7 @@ export async function drawing({ page, frame, stream, naturalHeight, card }) {
   })
   await page.setViewportSize({ width: 390, height: 700 })
   await show('校验与反馈', feedback)
+  await checkDecision(1)
   assert.equal(await card.getAttribute('data-dark'), 'true')
   assert.equal(await frame.locator('.node').count(), 3)
   assert.equal(await frame.locator('.wire').count(), 3)

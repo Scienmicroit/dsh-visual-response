@@ -378,7 +378,12 @@ function Card({
       }
     })
   }, [error, draft])
-  const syncLayout = () => send(dialog.current.dataset.modal === 'open' ? 'fullscreen' : 'inline')
+  // The slot stays in the conversation when the dialog moves to the top
+  // layer. Its width is still the original layout width after the resize.
+  const syncLayout = () => {
+    if (dialog.current.dataset.modal === 'open') send('fullscreen', slot.current.clientWidth)
+    else send('inline')
+  }
   React.useLayoutEffect(syncLayout, [phase, nonce])
   useEffect(() => {
     if (draft && (ready || error) && spec !== mounted) send('preview', spec.content)

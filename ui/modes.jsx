@@ -290,6 +290,12 @@ function SettingsSelect({ title, labels, hints, value, busy, onChange }) {
   )
 }
 
+function storageSize(bytes) {
+  if (bytes < 1024) return bytes + ' B'
+  const unit = bytes < 1024 ** 2 ? 1 : bytes < 1024 ** 3 ? 2 : 3
+  return (bytes / 1024 ** unit).toFixed(1) + ' ' + ['B', 'KiB', 'MiB', 'GiB'][unit]
+}
+
 function StorageSettings() {
   const [data, set] = useState(null),
     [busy, wait] = useState(false),
@@ -322,20 +328,40 @@ function StorageSettings() {
   }
   return (
     <>
-      <h3>{t('storageTitle')}</h3>
+      <h3 className="vr-storage-title">{t('storageTitle')}</h3>
       <div className="vr-defaults-card vr-storage" aria-busy={busy}>
-        {data && (
-          <div role="status">
-            {t('storageFiles')} {data.records} · {(data.bytes / 1024).toFixed(1)} KiB · {t('packed')}{' '}
-            {data.packed} · {t('temporary')} {data.temporary} · {t('invalid')} {data.invalid} ·{' '}
-            {t('skipped')} {data.skipped}
-          </div>
+        {data ? (
+          <>
+            <div role="status" aria-atomic="true">
+              <dl className="vr-storage-usage">
+                {[
+                  ['storageUsed', storageSize(data.bytes)],
+                  ['storageFiles', data.records],
+                  ['packed', data.packed],
+                  ['temporary', data.temporary],
+                  ['invalid', data.invalid],
+                  ['skipped', data.skipped],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{t(label)}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div className="vr-storage-help">
+              <div>{t('storageTip')}</div>
+              <div>{t('storageCleanup')}</div>
+              {(confirm || data.packed > 0) && <div>{t('storageDowngrade')}</div>}
+            </div>
+          </>
+        ) : (
+          <div>{t('storageIntro')}</div>
         )}
-        <div>{t('storageTip')}</div>
         {error && <div role="alert">{t('storageError')}</div>}
         <div className="vr-storage-actions">
           <button className="vr-defaults-selector" disabled={busy} onClick={() => run()}>
-            {busy ? t('storageBusy') : t('storageRead')}
+            {t(busy ? 'storageBusy' : data ? 'storageRefresh' : 'storageRead')}
           </button>
           {data && (
             <button

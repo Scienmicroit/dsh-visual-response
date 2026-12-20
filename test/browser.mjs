@@ -1,5 +1,7 @@
 import { performanceChecks } from './performance.mjs'
 import { diagramLayout } from './diagramLayout.mjs'
+import { decisionTrees } from './decision-tree.mjs'
+import { flowRouting } from './flow-routing.mjs'
 import { renderExamples } from './renderExamples.mjs'
 import { sortTrees } from './sort-tree.mjs'
 import { checklist } from './checklist.mjs'
@@ -495,6 +497,8 @@ try {
   await labs({ page, frame, card, stream, button, naturalHeight })
   await mathDetail({ page, frame, card, stream, button, naturalHeight })
   await inspectMath({ page, frame, card, stream, button, naturalHeight })
+  await flowRouting({ frame, show, records })
+  await decisionTrees({ frame, show, records, naturalHeight })
   const diagramCheck = await diagramLayout({ page, frame, stream, show, naturalHeight, records })
   await page.setViewportSize({ width: 370, height: 650 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

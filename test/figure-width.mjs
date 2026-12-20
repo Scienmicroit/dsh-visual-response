@@ -6,6 +6,40 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
   const desktop = { width: 896, height: 900 }
   const narrow = { width: 380, height: 680 }
   const width = () => frame.locator('#root').evaluate(() => innerWidth)
+  // Measure the actual rendered object, not just its enlarged iframe.
+  async function checkZoom(selector, long = false) {
+    const image = frame.locator(selector).first()
+    const measure = () =>
+      image.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const stage = el.closest('.stage')
+        return [box.width, box.height, box.x, box.y, stage.clientWidth, stage.clientHeight]
+      })
+    const before = await measure()
+    await button('全屏').click()
+    await page.locator('.vr-card[data-modal="open"]').waitFor()
+    await card.evaluate((d) => Promise.allSettled(d.getAnimations().map((a) => a.finished)))
+    const [w, h, x, y, sw, sh] = await measure()
+    const scale = w / before[0]
+    assert(scale > 1.05, selector + ' must enlarge the figure')
+    assert(Math.abs(h / before[1] - scale) < 0.005, selector + ' distorted')
+    assert(x >= -1 && y >= -1 && Math.abs(2 * x + w - sw) < 2, selector + ' off center')
+    if (long) {
+      assert(h > sh)
+      const end = await image.evaluate((el) => {
+        const stage = el.closest('.stage')
+        stage.scrollTop = stage.scrollHeight
+        return el.getBoundingClientRect().bottom - stage.getBoundingClientRect().bottom
+      })
+      assert(end <= 1 && end > -50, 'bottom of the enlarged diagram is unreachable')
+    } else {
+      assert(y + h <= sh + 1 && Math.abs(2 * y + h - sh) < 2)
+    }
+    await button('退出全屏').click()
+    await page.locator('.vr-card:not([data-modal])').waitFor()
+    await naturalHeight()
+    assert.deepEqual(await measure(), before)
+  }
   const checkCentered = async () => {
     const [left, right] = await card.evaluate((el) => {
       const column = el.closest('main').getBoundingClientRect()
@@ -102,6 +136,7 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     ]) {
       const w = await show(chart.kind, 'chart', chart, { static: true })
       assert(w < 600)
+      await checkZoom('canvas')
     }
     const seq = await show(
       '连接时序',
@@ -116,12 +151,7 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     await button('PNG').click()
     const png = await readFile(await (await download).path())
     assert.equal(png.readUInt32BE(16), 2 * seq)
-    await button('全屏').click()
-    await page.locator('.vr-card[data-modal="open"]').waitFor()
-    assert((await width()) > seq)
-    await button('退出全屏').click()
-    await page.locator('.vr-card:not([data-modal])').waitFor()
-    await naturalHeight()
+    await checkZoom('#root > svg')
     await checkCentered()
     assert.equal(await width(), seq)
     await page.setViewportSize(narrow)
@@ -133,7 +163,31 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     await checkCentered()
     assert.equal(await width(), seq)
 
+    await show(
+      '长流程回归',
+      'diagram',
+      'flowchart TD\nA{温度 > 0} --> B{气压 > 0} --> C{速度 > 0} --> D{计数 > 0} --> E{总量 > 0} --> F{时间 > 0} --> G{余量 > 0} --> H[结束]',
+    )
+    await checkZoom('#root > svg', true)
+    await show(
+      '等比示意图',
+      'svg',
+      '<svg viewBox="0 0 400 200"><circle cx="200" cy="100" r="88"/></svg>',
+    )
+    await checkZoom('circle')
+    // A function uses the full conversation column. Leave room to grow in
+    // the modal, as in DSH with its workspace sidebar open.
+    const column = page.locator('main')
+    const initialWidth = await column.evaluate((el) => el.style.maxWidth)
+    await column.evaluate((el) => (el.style.maxWidth = '540px'))
+    try {
+      await show('函数比例', 'function', { curves: [{ name: 'y', expr: 'x*x' }] }, { static: true })
+      await checkZoom('canvas')
+    } finally {
+      await column.evaluate((el, w) => (el.style.maxWidth = w), initialWidth)
+    }
     assert((await show('短公式', 'formula', 'a^2+b^2=c^2')) < 480)
+    await checkZoom('.katex-display')
     assert(
       (await show('矩阵', 'lesson', {
         kind: 'matrix',
@@ -164,6 +218,7 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     await naturalHeight()
     assert.equal(await frame.locator('.rail .unit').count(), 0)
     assert.equal(await width(), queue)
+    console.log('PASS proportional zoom, chart centering, tall flowchart scrolling and exact return')
     assert(
       (await show(
         '核对出栈和出队顺序',

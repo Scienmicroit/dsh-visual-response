@@ -12,7 +12,7 @@ To install from the command line, launch DSH once to initialize it, then quit th
 
 ```sh
 dsh plugin --profile desktop add dsh-visual-response
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.3.0.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.3.1.tgz
 ```
 
 ## Usage
@@ -43,6 +43,8 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 
 ## Known limitations
 
+- **Flowcharts.** Two-way decisions branch from the left and right corners of a diamond in vertical charts and from the top and bottom in horizontal charts. In Mermaid flowcharts, branches and joins at ordinary nodes can share a short segment. Count the original connections when calculating the number of edges. Cycles, subgraphs, complex many-to-many connections and individually styled edges keep separate routes.
+
 - **Model output and validation.** The model chooses the visuals and writes the accompanying explanation. The plugin checks some structural and numerical constraints. It can also verify certain totals when they clearly refer to a single demo. Automatic repair runs at most once per turn. Check conclusions yourself when comparing alternatives or using freeform drawings or custom code.
 - **Checklists and recursion trees.** A plan supports up to 12 stages and 60 tasks in total. Markdown checkboxes are read-only. Older custom checklists can be restored when their tasks and groups are unambiguous. Built-in recursion trees use the same run as playback. Merge sort gives the left half the extra item. Quicksort uses the last element as pivot. Only some explicit steps in free-form diagrams and prose can be checked.
 - **Playback and counts.** The first playback position shows the initial state. Completed operations, visits, and clock cycles start at zero. A failed or blocked attempt can still appear in the history. Sorting demos count passes, partitions, or merges according to the algorithm and show heap construction separately. In a generic trace, the playback index identifies a snapshot. Static excerpts do not automatically number operations.
@@ -59,7 +61,7 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 - In Visual Learning, you can turn off adaptive explanations or clear the learning history. The plugin temporarily keeps up to eight recent answers per conversation. They expire after 30 minutes of inactivity or when the plugin restarts. DSH keeps its message history separately.
 - Cards created by the tool and their revision history are stored in `$DSH_HOME/dsh-visual-response/`, which defaults to `~/.dsh/dsh-visual-response/`. Deleting a conversation or uninstalling the plugin leaves these records in place. Back up the directory or export the cards as HTML before migrating. Deleting the records can prevent older cards from reloading.
 
-- Open Settings → Visual preferences → Local figure storage to inspect usage. Manual maintenance losslessly compresses saved figures and removes temporary figure files older than 24 hours. Invalid files are skipped. **Restore JSON before downgrading.**
+- In Settings → Visual preferences → Local figure storage, select **Check usage**, then **Refresh usage** to update the storage statistics. Compression is lossless. Cleanup removes only temporary figure files older than 24 hours. Invalid files are skipped. **If you have compressed figures, select Restore JSON before downgrading.**
 - The client retains up to 256 recent progress entries, about 1 MiB in total. Older progress may be evicted. Failed saves show a notice. Saved figures are independent of progress.
 - Tested on DSH desktop `0.3.0-rc.4`. Routes rely on the host connection's access controls. Do not expose them directly. Missing permission hooks restrict optional tools or disable their settings.
 - Mermaid allows up to 180 countable nodes and 250 edges, 360 combined. Late results are discarded after six seconds. Synchronous browser layout cannot be forcibly interrupted. Answer checks have resource limits. Replies over 16,000 characters or six figures skip automatic resends. Use “Repair this figure” to draft a targeted follow-up.

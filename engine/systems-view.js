@@ -43,13 +43,13 @@ export function setupSystems(ctx, restored, controls) {
   Object.assign(s, systemState(p, ctx.spec.static ? {} : restored))
   ctx.sequence = systemFrames(p, s)
   // Only width changes affect how many columns fit in the card.
-  let width = innerWidth
-  window.addEventListener('resize', () => {
-    if (width !== innerWidth) {
-      width = innerWidth
+  let width = ctx.root.clientWidth
+  new ResizeObserver(() => {
+    if (width !== ctx.root.clientWidth) {
+      width = ctx.root.clientWidth
       ctx.draw()
     }
-  })
+  }).observe(ctx.root)
   if (ctx.spec.static) return
   const panel = box('tools system-tools')
   controls.append(panel)
@@ -134,7 +134,8 @@ export function setupSystems(ctx, restored, controls) {
   }
 }
 
-function pvView(p, s, seq, i, fixed) {
+function pvView(p, s, seq, i, ctx) {
+  const fixed = ctx.spec.static
   const x = seq[i]
   const op = (actor, action) => actor + ' · ' + action + '(S)'
   const history = box('events')
@@ -218,12 +219,12 @@ function table(headers, rows, cls = '') {
   return el('table', 'sys-table ' + cls, el('thead', '', header), body)
 }
 
-function cpuView(p, s, seq, i) {
+function cpuView(p, s, seq, i, ctx) {
   const x = seq[i]
   const name = (k) => p.jobs[k][0]
   const marker = (k) => el('span', 'pid p' + k, name(k))
   const timeline = box('gantt')
-  const perRow = Math.max(8, Math.min(30, Math.floor((innerWidth - 42) / 28)))
+  const perRow = Math.max(8, Math.min(30, Math.floor((ctx.root.clientWidth - 42) / 28)))
   const length = seq.length - 1
   for (let start = 0; start < length; start += perRow) {
     const stop = Math.min(start + perRow, length)
@@ -311,14 +312,14 @@ function cpuView(p, s, seq, i) {
 
 // Keep the current column visible on small displays. Earlier and later
 // columns are reachable with the same player as every other lesson.
-function columns(length, index, minWidth, firstWidth) {
-  const n = Math.max(3, Math.floor((innerWidth - 40 - firstWidth) / minWidth))
+function columns(width, length, index, minWidth, firstWidth) {
+  const n = Math.max(3, Math.floor((width - 40 - firstWidth) / minWidth))
   const start = Math.max(1, Math.min(length - n + 1, index - n + 3))
   return count(Math.min(length, n)).map((x) => x + start)
 }
-function pageView(p, s, seq, i) {
+function pageView(p, s, seq, i, ctx) {
   const x = seq[i]
-  const cols = columns(p.refs.length, i, 36, 52)
+  const cols = columns(ctx.root.clientWidth, p.refs.length, i, 36, 52)
   const stat = row(
     narrative('访问串', 'References'),
     ...p.refs.map((v, k) => chip(v, k + 1 === i ? 'now' : k + 1 < i ? 'past' : '')),
@@ -386,10 +387,10 @@ function pageView(p, s, seq, i) {
   return out
 }
 
-function pipeView(p, s, seq, i) {
+function pipeView(p, s, seq, i, ctx) {
   const x = seq[i],
     n = seq.length - 1
-  const cols = columns(n, i, 43, 46)
+  const cols = columns(ctx.root.clientWidth, n, i, 43, 46)
   const instructions = box('isa')
   const data = p.instructions.map((text, k) => {
     const stage = x.stages[k]
@@ -462,7 +463,7 @@ export function systemsView(ctx) {
   if (p.kind === 'schedule') ctx.preferredWidth = Math.max(550, 64 + 40 * count)
   if (p.kind === 'paging') ctx.preferredWidth = Math.max(520, 92 + 63 * p.refs.length)
   if (p.kind === 'pipeline') ctx.preferredWidth = Math.max(640, 92 + 57 * count)
-  const parts = views[p.kind](p, s, seq, i, ctx.spec.static)
+  const parts = views[p.kind](p, s, seq, i, ctx)
   const view = box('sequence systems', ...parts, box('note', note))
   view.dataset.frames = seq.length
   ctx.summary = systemSummary(p, s, seq[i])
