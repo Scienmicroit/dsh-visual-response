@@ -483,7 +483,7 @@ try {
       const f = card.frameLocator('iframe')
       await f.locator(selector).waitFor()
       await settled(f)
-      assert.equal(await f.locator('svg').count(), 1)
+      assert.equal(await f.locator('#root svg').count(), 1)
       assert.equal(await f.locator('.detail-warning').count(), i === 2 ? 1 : 0)
       assert.equal(await f.getByRole('slider').count(), i === 0 ? 2 : 0)
       assert.equal(await f.locator('#error').innerText(), '')

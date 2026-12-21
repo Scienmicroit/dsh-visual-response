@@ -1,5 +1,18 @@
+import {
+  IconChevronDownOutlineRegular,
+  IconChevronLeftOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconEllipsisOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { ActionMenu } from './action-menu.jsx'
+import { CardTitle } from './card-title.jsx'
+import { ChartData } from './chart-data.jsx'
+import { chartTable, exportRows } from '../table.js'
 import { pngBlob } from './export.js'
 import { inlineHeight, maxFrameWidth } from '../engine/budget.js'
+import { slide, slideStart, watchControl } from '../engine/viewport.js'
+import { zoomDigits } from './zoom-digits.js'
+import { missingPlot } from '../engine/plot-check.js'
 import { installPresetNames } from './preset-names.js'
 import { connectLocale, useLanguage, t } from './locale.js'
 import { languageTag } from '../locale/language.js'
@@ -13,13 +26,24 @@ import { figureWidth } from './figure-width.js'
 import css from './style.css'
 import { GlobalPreferences, Modes, PreferenceIcon, watchPresets } from './modes.jsx'
 import { isId, storedFigures, svgViewBox } from '../spec.js'
-import { resultId, missingIds } from './tail.js'
+import { resultId, missingIds, repairPair } from './tail.js'
+import { foldOriginal } from './repair-view.js'
 import { parseInline, draftSpec, svgDraft, maxInlineLength, savedPlot } from './inline.js'
 import { question } from './question.js'
-import { inheritProgress, progressKey, readProgress, saveProgress, progressWriter } from './progress.js'
+import {
+  fenceFingerprint,
+  fenceIndex,
+  inlineScope,
+  inlineOrigin,
+  inheritProgress,
+  progressKey,
+  readProgress,
+  saveProgress,
+  progressWriter,
+} from './progress.js'
 import { watchSteps } from './step-links.js'
 import { registerCopy, bindAnswerCopy, installSelectionCopy, answerParts, unavailable } from './copy.js'
-import { submitChoice } from './quiz-submit.js'
+import { submitChoice, quizReference } from './quiz-submit.js'
 import { quizPolicy, watchQuizAnswers } from './quiz-answers.js'
 import { figureText } from './copy-text.js'
 import { attachMotion } from './motion.js'
@@ -28,6 +52,8 @@ import { ExpressionError } from '../math.js'
 
 const api = '/api/dsh-visual-response/'
 const icons = {
+  zoomOut: 'M4 12h16',
+  zoomIn: 'M4 12h16M12 4v16',
   copy: 'M9 8h11v13H9z M5 16H3V3h11v2',
   reset: 'M3 11a9 9 0 1 1 2 7M3 4v7h7',
   expand: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
@@ -51,6 +77,120 @@ function Icon({ name }) {
     >
       <path d={icons[name]} />
     </svg>
+  )
+}
+function ZoomControls({ zoom, ready, send, setZoom }) {
+  const { min, max, scale } = zoom ?? { min: 0.25, max: 12, scale: 1 }
+  // Equal distances on the track multiply the scale by the same factor.
+  // Keep small fit scales usable even on a very tall diagram.
+  const position = (100 * Math.log(scale / min)) / Math.log(max / min)
+  const percent = (scale * 100).toFixed(1)
+  const disabled = !ready || !zoom
+  const fill = useRef()
+  const number = useRef()
+  const digits = useRef()
+  const pointer = useRef()
+  React.useLayoutEffect(() => {
+    const meter = number.current
+    const bar = fill.current
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    const stop = () => bar.getAnimations().forEach((a) => a.cancel())
+    reduced.addEventListener('change', stop)
+    digits.current = zoomDigits(meter)
+    return () => {
+      reduced.removeEventListener('change', stop)
+      stop()
+      digits.current.dispose()
+    }
+  }, [])
+  React.useLayoutEffect(() => {
+    if (disabled) return
+    const bar = fill.current
+    const start = zoom.start
+    const from = start && getComputedStyle(bar).width
+    bar.getAnimations().forEach((a) => a.cancel())
+    bar.style.width = position + '%'
+    if (start && slideStart() && from !== 'auto') {
+      const run = slide(bar, [{ width: from }, { width: bar.style.width }], start)
+      run.onfinish = () => run.cancel()
+    }
+  }, [zoom, disabled, position])
+  React.useLayoutEffect(() => {
+    if (disabled) return
+    const meter = number.current
+    const initial = !meter.childElementCount
+    digits.current.show(percent)
+    if (initial) return
+    meter.parentElement.dataset.active = ''
+    const timer = setTimeout(() => delete meter.parentElement.dataset.active, 1100)
+    return () => clearTimeout(timer)
+  }, [disabled, percent])
+  function adjust(value, direct) {
+    const next = value === 100 ? max : min * (max / min) ** (value / 100)
+    const start = direct ? 0 : slideStart()
+    setZoom({ min, max, scale: next, start })
+    send('viewport', { scale: next, start })
+  }
+  function release() {
+    pointer.current = null
+  }
+  const button = (action, limit = false) => (
+    <button
+      type="button"
+      disabled={disabled || limit}
+      title={t(action)}
+      aria-label={t(action)}
+      onClick={() => send('viewport', action)}
+    >
+      {icons[action] ? <Icon name={action} /> : t(action)}
+    </button>
+  )
+  return (
+    <div className="vr-zoom" role="group" aria-label={t('figureZoom')}>
+      <div className="vr-scale">
+        {button('zoomOut', scale <= min)}
+        <div className="vr-rail">
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="any"
+            disabled={disabled}
+            value={position}
+            aria-label={t('figureZoom')}
+            aria-valuetext={percent + '%'}
+            onPointerDown={(e) => {
+              if (disabled || e.button !== 0) return
+              const bar = fill.current
+              const rect = bar.getBoundingClientRect()
+              const thumb = Math.abs(e.clientX - rect.right) <= 6
+              pointer.current = { x: e.clientX, direct: thumb }
+              if (thumb && bar.getAnimations().length)
+                adjust((100 * rect.width) / bar.parentElement.getBoundingClientRect().width, true)
+            }}
+            onPointerMove={(e) => {
+              const p = pointer.current
+              if (p && e.buttons && e.clientX !== p.x) p.direct = true
+            }}
+            onPointerUp={release}
+            onPointerCancel={release}
+            onLostPointerCapture={release}
+            onBlur={release}
+            onKeyDown={release}
+            onInput={(e) => adjust(e.currentTarget.valueAsNumber, pointer.current?.direct)}
+          />
+          <span className="vr-track" aria-hidden="true">
+            <span ref={fill} />
+          </span>
+        </div>
+        {button('zoomIn', scale >= max)}
+        <span className="vr-percentage" aria-hidden="true">
+          <span ref={number} />%
+        </span>
+      </div>
+      {button('fitWidth')}
+      {button('fitAll')}
+    </div>
   )
 }
 const token = () => crypto.getRandomValues(new Uint32Array(4)).join('-')
@@ -134,11 +274,19 @@ function Card({
   const language = useLanguage()
   const renderTimeout = t('timeout')
   const { id, spec, version } = record
+  const incomplete = useMemo(() => !draft && missingPlot(spec), [draft, spec])
   const lesson = useMemo(() => (spec.type === 'lesson' ? JSON.parse(spec.content) : null), [spec])
   const maxWidth = useMemo(() => (draft ? undefined : figureWidth(spec, lesson)), [draft, spec, lesson])
+  const [layoutWarning, warnLayout] = useState(false)
   const [copyFallback, setCopyFallback] = useState(false)
   const [manual, setManual] = useState('')
   const asked = useRef(false)
+  const [dataOpen, setDataOpen] = useState(false)
+  const [zoom, setZoom] = useState(null)
+  const downloadData = () => {
+    const { columns, rows } = chartTable(JSON.parse(mounted.content), language === 'en')
+    save(new Blob([exportRows(columns, rows)], { type: 'text/csv;charset=utf-8' }), basename + '.csv')
+  }
   const [source, setSource] = useState(false),
     [phase, setPhase] = useState('inline'),
     [attempt, reset] = useState(0)
@@ -157,15 +305,17 @@ function Card({
   const mounted = draft ? initial.current : spec
   const [theme, setTheme] = useState(null)
   const chat = lesson?.kind === 'quiz' && lesson.grading === 'chat'
-  const owner = chat && theme?.spec === mounted ? theme.node : null
+  const owner = theme?.spec === mounted ? theme.node : null
   const key = useMemo(
     () =>
-      draft
+      draft || (chat && !owner)
         ? null
-        : chat
-          ? owner && progressKey(scope + '/' + owner, null, mounted)
-          : progressKey(scope, record.fromInline ? null : id, mounted),
-    [draft, scope, id, mounted, chat, owner],
+        : progressKey(
+            !id && copyKey ? inlineScope(scope, owner, theme?.index, copyKey) : scope,
+            id,
+            mounted,
+          ),
+    [draft, scope, id, copyKey, mounted, chat, owner, theme?.index],
   )
   const saved = useMemo(() => ({ current: readProgress(key) ?? seed }), [key, mounted])
   const [example, setExample] = useState(null)
@@ -210,9 +360,10 @@ function Card({
     setTheme({
       spec: mounted,
       node: root?.dataset.chatNodeKey,
+      index: fenceIndex(slot.current),
       bindings: draft ? [] : answerColors(root, mounted),
     })
-  }, [mounted, draft])
+  }, [mounted, draft, scope, copyKey])
   const html = useMemo(
     () =>
       theme?.spec === mounted
@@ -231,6 +382,8 @@ function Card({
   React.useLayoutEffect(() => {
     finishExport()
     visible.current = ''
+    setDataOpen(false)
+    warnLayout(false)
     setReady(false)
     asked.current = false
     setCopyFallback(false)
@@ -266,6 +419,17 @@ function Card({
       if (event === 'size' && inlineHeight(data) && dialog.current.dataset.modal !== 'open') {
         dialog.current.style.setProperty('--vr-content-height', inlineHeight(data) + 'px')
       }
+      if (event === 'layoutWarning') warnLayout(data === true)
+      if (
+        event === 'zoom' &&
+        dialog.current.dataset.modal === 'open' &&
+        [data?.scale, data?.min, data?.max].every(Number.isFinite) &&
+        data.min > 0 &&
+        data.max > data.min &&
+        data.scale >= data.min &&
+        data.scale <= data.max
+      )
+        setZoom(data)
       if (event === 'quizChoice' && chat && !draft && !temporary && !readOnly) {
         const anchor = slot.current
         const node = anchor.closest('[data-chat-node-key]')
@@ -275,7 +439,13 @@ function Card({
           !anchor.closest('[data-message-bubble]') &&
           !document.hidden
         const submit = canSend
-          ? (callbacks.current.submitQuiz?.(key, lesson, data, () => notify(t('saveFailed'))) ?? null)
+          ? (callbacks.current.submitQuiz?.(
+              key,
+              lesson,
+              data,
+              () => notify(t('saveFailed')),
+              quizReference(anchor, mounted.language),
+            ) ?? null)
           : null
         Promise.resolve(submit).then((choice) => {
           if (e.source !== frame.current?.contentWindow) return
@@ -284,7 +454,7 @@ function Card({
         })
       }
       if (event === 'grade' && !draft && !temporary && !readOnly)
-        callbacks.current.grade?.(mounted, data)
+        callbacks.current.grade?.(mounted, data, key)
       if (event === 'state' && !draft && data?.state) {
         const { visible: labels, moving, ...snapshot } = data
         visible.current = typeof labels === 'string' ? labels.slice(0, 16000) : ''
@@ -386,10 +556,15 @@ function Card({
   }
   React.useLayoutEffect(syncLayout, [phase, nonce])
   useEffect(() => {
+    if (phase === 'open') return watchControl((down) => send('viewport', down))
+    setZoom(null)
+  }, [phase, nonce])
+  useEffect(() => {
     if (draft && (ready || error) && spec !== mounted) send('preview', spec.content)
   }, [draft, ready, error, spec, mounted, nonce])
   const restart = () => {
     retried.current = false
+    setDataOpen(false)
     progress.current = undefined
     writer.current?.cancel()
     if (!temporary) saveProgress(key)
@@ -440,7 +615,7 @@ function Card({
     >
       <dialog open ref={dialog} className="vr-card" data-dark={dark} aria-label={spec.title}>
         <div className="vr-head">
-          <div className="vr-heading">{spec.title}</div>
+          <CardTitle title={spec.title} />
           {history}
           {draft ? (
             <span className="vr-progress" role="status">
@@ -448,6 +623,9 @@ function Card({
             </span>
           ) : (
             <div className="vr-actions" role="group" aria-label={t('actions')}>
+              {phase === 'open' && !source && !dataOpen && !error && (
+                <ZoomControls zoom={zoom} ready={ready} send={send} setZoom={setZoom} />
+              )}
               <button
                 type="button"
                 disabled={!ready || !!error}
@@ -475,39 +653,30 @@ function Card({
               >
                 <Icon name="copy" />
               </button>
-              <button
-                type="button"
-                onClick={() => startExport('png')}
+              <ActionMenu
+                label={t('download')}
+                kind="download"
                 disabled={!ready || !!error || !!exporting}
-                aria-busy={exporting === 'png'}
+                trigger={
+                  <>
+                    <Icon name="save" />
+                    <span>{exporting ? exporting.toUpperCase() + '…' : t('download')}</span>
+                    <IconChevronDownOutlineRegular className="vr-chevron" />
+                  </>
+                }
               >
-                <Icon name="save" /> {exporting === 'png' ? 'PNG…' : 'PNG'}
-              </button>
-              <button
-                type="button"
-                onClick={() => startExport('html')}
-                disabled={!ready || !!error || !!exporting}
-                aria-busy={exporting === 'html'}
-              >
-                {exporting === 'html' ? 'HTML…' : 'HTML'}
-              </button>
-              <button
-                type="button"
-                title={t('source')}
-                aria-label={t('source')}
-                aria-pressed={source}
-                onClick={() => {
-                  send('pause')
-                  setSource(!source)
-                }}
-              >
-                <Icon name="source" />
-              </button>
-              {!readOnly && !chat && (
-                <button type="button" title={t('reset')} aria-label={t('reset')} onClick={restart}>
-                  <Icon name="reset" />
+                <button type="button" onClick={() => startExport('png')}>
+                  PNG
                 </button>
-              )}
+                <button type="button" onClick={() => startExport('html')}>
+                  HTML
+                </button>
+                {mounted.type === 'chart' && (
+                  <button type="button" onClick={downloadData}>
+                    CSV
+                  </button>
+                )}
+              </ActionMenu>
               <button
                 type="button"
                 ref={button}
@@ -517,6 +686,51 @@ function Card({
               >
                 <Icon name={modal ? 'close' : 'expand'} />
               </button>
+              <ActionMenu kind="more" label={t('more')} trigger={<IconEllipsisOutlineRegular />}>
+                {mounted.type === 'chart' && (
+                  <button
+                    type="button"
+                    aria-pressed={dataOpen}
+                    onClick={() => {
+                      setSource(false)
+                      setDataOpen(!dataOpen)
+                    }}
+                  >
+                    {t('viewData')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-pressed={source}
+                  onClick={() => {
+                    send('pause')
+                    setDataOpen(false)
+                    setSource(!source)
+                  }}
+                >
+                  <Icon name="source" />
+                  {t('source')}
+                </button>
+                {!readOnly && !chat && (
+                  <button type="button" onClick={restart}>
+                    <Icon name="reset" />
+                    {t('reset')}
+                  </button>
+                )}
+                <RepairDraft
+                  insert={insert}
+                  reference={id || JSON.stringify(spec.title.slice(0, 96))}
+                  layout={layoutWarning}
+                  plot={incomplete}
+                  feedback={(message) => {
+                    if (message === t('appended')) notify(message)
+                    else {
+                      setManual(message)
+                      notify(t('copyHint'))
+                    }
+                  }}
+                />
+              </ActionMenu>
             </div>
           )}
         </div>
@@ -555,12 +769,16 @@ function Card({
             onLoad={syncLayout}
             ref={frame}
             style={draft ? { pointerEvents: 'none' } : undefined}
-            tabIndex={source || draft ? -1 : 0}
+            inert={dataOpen || source}
+            tabIndex={dataOpen || source || draft ? -1 : 0}
           />
           {!ready && !error && (
             <div className="vr-loading" role="status">
               {t('drawing')}
             </div>
+          )}
+          {dataOpen && mounted.type === 'chart' && (
+            <ChartData spec={mounted} download={downloadData} close={() => setDataOpen(false)} />
           )}
           {source && (
             <pre className="vr-source" tabIndex="0">
@@ -595,6 +813,17 @@ function Card({
               </button>
             ))}
             <span>{t('editFirst')}</span>
+          </div>
+        )}
+        {(incomplete || layoutWarning) && ready && !error && !source && (
+          <div className="vr-alert" role="status">
+            <span>{t(incomplete ? 'missingPlot' : 'layoutWarning')}</span>
+            <RepairDraft
+              insert={insert}
+              reference={id || JSON.stringify(spec.title.slice(0, 96))}
+              plot={incomplete}
+              layout={!incomplete}
+            />
           </div>
         )}
         {!draft && error && (
@@ -667,7 +896,7 @@ function loadMessage(signal, record = false, cause) {
 }
 // A user-initiated correction leaves the surrounding answer and valid
 // figures in place. Never insert model-generated instructions or send a turn.
-function RepairDraft({ insert, reference }) {
+function RepairDraft({ insert, reference, feedback, layout, plot = false }) {
   const [result, set] = useState('')
   const anchor = useRef()
   return (
@@ -680,9 +909,13 @@ function RepairDraft({ insert, reference }) {
           const cards = node ? [...node.querySelectorAll('.vr-card,.vr-fallback,.vr-pending')] : []
           const i = cards.findIndex((n) => n.contains(anchor.current))
           const label = i >= 0 ? '#' + (i + 1) : ''
-          const text = t('repairSingle') + ' ' + [label, reference].filter(Boolean).join(' ')
-          if (insert?.(text)) set(t('appended'))
-          else set(text)
+          const text =
+            t(plot ? 'repairPlot' : layout ? 'repairLayout' : 'repairSingle') +
+            ' ' +
+            [label, reference].filter(Boolean).join(' ')
+          const message = insert?.(text) ? t('appended') : text
+          if (feedback) feedback(message)
+          else set(message)
         }}
       >
         {t('repairOne')}
@@ -731,7 +964,13 @@ function Pending({ anchor, spec }) {
     ? { aspectRatio: bounds[2] / bounds[3], maxWidth: figureWidth(spec) }
     : { minHeight: spec?.height || 260 }
   return (
-    <div ref={anchor} className="vr-slot vr-pending" style={style} aria-busy="true">
+    <div
+      ref={anchor}
+      className="vr-slot vr-pending"
+      data-vr-parsed={spec ? '' : undefined}
+      style={style}
+      aria-busy="true"
+    >
       <div className="vr-status">{spec?.title || t('loading')}</div>
     </div>
   )
@@ -765,7 +1004,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
       record.spec = savedPlot(record.spec)
       fallback = record
       const code = await (await load(record.spec.type, signal)).text()
-      let seed
+      let seed = record.fromInline ? inlineOrigin(scope, record.spec) : undefined
       const previous = record.spec.previous
       if (previous && !readProgress(progressKey(scope, record.id, record.spec))) {
         try {
@@ -801,7 +1040,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
           disabled={pending || !older || path.includes(older)}
           onClick={() => setPath([...path, older])}
         >
-          ‹
+          <IconChevronLeftOutlineRegular />
         </button>
         v{loaded.record.version}
         <button
@@ -811,7 +1050,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
           disabled={pending || path.length === 1}
           onClick={back}
         >
-          ›
+          <IconChevronRightOutlineRegular />
         </button>
         {path.length > 2 && (
           <button type="button" onClick={() => setPath([id])}>
@@ -830,9 +1069,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
           error.record
             ? figureText(
                 error.record.spec,
-                readProgress(
-                  progressKey(scope, error.record.fromInline ? null : current, error.record.spec),
-                ),
+                readProgress(progressKey(scope, current, error.record.spec)),
                 '',
                 true,
               )
@@ -897,12 +1134,7 @@ function Inline({ copyKey, spec, draft = false, scope, insert, grade, submitQuiz
   if (asset?.type !== type) return <Pending anchor={anchor} spec={spec} />
   if (asset.error)
     return (
-      <Fallback
-        scope={scope}
-        copyKey={copyKey}
-        spec={spec}
-        text={figureText(spec, readProgress(progressKey(scope, null, spec)), '', true)}
-      >
+      <Fallback scope={scope} copyKey={copyKey} spec={spec} text={figureText(spec, undefined, '', true)}>
         <div className="vr-status">
           {asset.error}
           <button
@@ -974,14 +1206,20 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
     )
   if (spec)
     return (
-      <Inline
-        copyKey={raw}
-        spec={spec}
-        scope={scope}
-        insert={insert}
-        grade={grade}
-        submitQuiz={submitQuiz}
-      />
+      <div
+        style={{ display: 'contents' }}
+        data-vr-fence={fenceFingerprint(raw)}
+        data-vr-source={progressKey(scope, null, spec)}
+      >
+        <Inline
+          copyKey={raw}
+          spec={spec}
+          scope={scope}
+          insert={insert}
+          grade={grade}
+          submitQuiz={submitQuiz}
+        />
+      </div>
     )
   if (streaming && raw.length <= maxInlineLength) return <Progress raw={raw} />
   if (!result && raw.length <= maxInlineLength) return children
@@ -1029,12 +1267,19 @@ function Tool({ block, phase, insert, scope, grade, submitQuiz }) {
   )
 }
 function Tail({ useChat, turn, insert, scope, grade, submitQuiz }) {
-  useLanguage()
+  const language = useLanguage()
+  const pair = useChat((snapshot) => repairPair(snapshot, turn.turn))
   const missing = useChat((snapshot) => missingIds(snapshot, turn.turn))
   const blocks = useChat(
     (snapshot) => snapshot.timeline?.turns?.get(turn.turn)?.data?.get('turn-tail')?.closing?.blocks,
   )
-  const keys = useChat((snapshot) => JSON.stringify(snapshot.locations.getTurn(turn.turn)))
+  const keys = useChat((snapshot) =>
+    JSON.stringify(
+      snapshot.locations
+        .getTurn(turn.turn)
+        .filter((key) => snapshot.nodes.get(key)?.kind === 'assistant-step'),
+    ),
+  )
   const marker = useRef()
   const [status, feedback] = useState('')
   const tokens = useMemo(
@@ -1048,6 +1293,10 @@ function Tail({ useChat, turn, insert, scope, grade, submitQuiz }) {
       ),
     [blocks, missing],
   )
+  useEffect(() => {
+    if (!pair || !marker.current) return
+    return foldOriginal(marker.current, turn.turn, JSON.parse(pair), tokens, t)
+  }, [turn.turn, pair, tokens, scope, language])
   useEffect(() => {
     if (!marker.current) return
     return bindAnswerCopy(
@@ -1112,13 +1361,13 @@ export const plugin = {
       const binding = ctx.sessions?.binding(scope)
       return {
         scope,
-        submitQuiz(key, lesson, choice, warn) {
-          return submitChoice(ctx.sessions, binding, scope, key, lesson, choice, warn)
+        submitQuiz(key, lesson, choice, warn, reference) {
+          return submitChoice(ctx.sessions, binding, scope, key, lesson, choice, warn, reference)
         },
-        grade(spec, data) {
+        grade(spec, data, key) {
           const session = ctx.sessions?.list?.getSnapshot()?.byId[scope]
           if (session?.projectionValues?.agentPreset === 'visual-learning')
-            recordGrade(scope, spec, data)
+            recordGrade(scope, spec, data, key)
         },
         insert(text) {
           if (!binding || ctx.sessions.binding(scope) !== binding) return false

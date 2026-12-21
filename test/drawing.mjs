@@ -102,6 +102,47 @@ export async function drawing({ page, frame, stream, naturalHeight, card }) {
     })
     assert.deepEqual(failures, [])
   }
+  await show('分组结构', {
+    kind: 'group',
+    root: {
+      label: '学生成绩册',
+      children: [
+        '日期',
+        {
+          label: '学生记录',
+          repeat: '1..n',
+          children: [
+            '学号',
+            '姓名',
+            { label: '所选课程', repeat: '0..m', children: ['课程号', '成绩'] },
+          ],
+        },
+      ],
+    },
+  })
+  assert.equal(await frame.locator('.drawing path').count(), 3)
+  const offsets = await frame.locator('.drawing svg').evaluate((svg) =>
+    [...svg.querySelectorAll('path')].map((p) => {
+      const b = p.getBoundingClientRect()
+      const parent = [...svg.querySelectorAll('g')]
+        .map((g) => g.getBoundingClientRect())
+        .filter((r) => r.right < b.left)
+        .sort((a, c) => c.right - a.right || Math.abs(a.y - b.y) - Math.abs(c.y - b.y))
+      return Math.min(
+        ...parent
+          .filter((r) => b.left - r.right < 26)
+          .map((r) => Math.abs(r.y + r.height / 2 - b.y - b.height / 2)),
+      )
+    }),
+  )
+  assert.ok(offsets.every((n) => n < 1))
+  await show('输入处理输出', {
+    kind: 'ipo',
+    input: ['数量', '单价'],
+    process: '计算乘积',
+    output: '合计',
+  })
+  assert.equal(await frame.locator('.node').count(), 3)
   await show('缓存访问流程', flow)
   await checkDecision(0)
   assert.equal(await frame.locator('.node').count(), 5)
@@ -115,6 +156,7 @@ export async function drawing({ page, frame, stream, naturalHeight, card }) {
   )
   await card.screenshot({ path: '.local/shots/drawing.png' })
   const downloading = page.waitForEvent('download')
+  await card.locator('[data-vr-menu=download]').click()
   await card.getByRole('button', { name: 'PNG', exact: true }).click()
   await (await downloading).saveAs('.local/shots/drawing-export.png')
 

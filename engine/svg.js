@@ -3,6 +3,7 @@ import { local } from '../locale/language.js'
 import { sanitize } from './sanitize.js'
 import { svgViewBox } from '../spec.js'
 import { svg as element } from './view.js'
+import { alignBraces } from './svg-braces.js'
 export { png } from './snapshot.js'
 
 function annotate(svg) {
@@ -98,5 +99,6 @@ export async function render({ root, spec, draft, colorFor }) {
   if (!draft) {
     await document.fonts.ready
     await new Promise(requestAnimationFrame)
+    alignBraces(svg)
   }
 }

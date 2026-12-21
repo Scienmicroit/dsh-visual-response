@@ -118,6 +118,8 @@ const hard = figure({
   },
 })
 const submissions = []
+const failedPrompt = '再举个堆排序的例子。'
+let failures = 0
 const finish = Promise.withResolvers()
 const requests = []
 const server = createServer(async (req, res) => {
@@ -141,7 +143,17 @@ const server = createServer(async (req, res) => {
   )
   const lastUser = messages.findLast((m) => m.role === 'user')?.content
   const input = Array.isArray(lastUser) ? lastUser.find((b) => b.type === 'text')?.text : lastUser
-  if (input === requestedGrade) {
+  if (input === '换一道同样的题。') text = hard
+  else if (input === '先暂停做题。') text = '好的，稍后再做。'
+  else if (input?.startsWith(requestedGrade + '\n> ')) {
+    submissions.push(input)
+    text = '已核对先前的题目。'
+  } else if (
+    messages.some((m) => m.role === 'user' && JSON.stringify(m.content).includes(failedPrompt))
+  ) {
+    failures++
+    text = answer(false)
+  } else if (input === requestedGrade) {
     submissions.push(input)
     text = '判定正确。3 × 2 × 2 − 1 = 11。'
   } else if (input === hardPrompt) text = hard + '\n\n偷偷提醒，算出来是十一。'
@@ -164,10 +176,18 @@ const server = createServer(async (req, res) => {
       usage: { input_tokens: 80, output_tokens: 0 },
     },
   })
-  event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
-  event('content_block_delta', { index: 0, delta: { type: 'text_delta', text } })
+  // DSH splits reasoning and answer into two DOM nodes with the same key.
+  // Cover both this case and plain assistant steps in the same session.
+  const block = index >= 0 && !practice ? 1 : 0
+  if (block) {
+    event('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '' } })
+    event('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: 'test' } })
+    event('content_block_stop', { index: 0 })
+  }
+  event('content_block_start', { index: block, content_block: { type: 'text', text: '' } })
+  event('content_block_delta', { index: block, delta: { type: 'text_delta', text } })
   if (practice) await finish.promise
-  event('content_block_stop', { index: 0 })
+  event('content_block_stop', { index: block })
   event('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 160 } })
   event('message_stop')
   res.end()
@@ -212,8 +232,21 @@ try {
   await box.press('Enter')
 
   async function verifyAnswer() {
-    // DSH can collapse the earlier step. Both figures and the prose must
-    // coexist in the same answer even when that step is no longer visible.
+    // Only the completed replacement is visible by default, including replay.
+    const toggle = page.getByRole('button', { name: '已自动修复图卡，查看原回答' })
+    await toggle.waitFor()
+    assert.equal(await page.locator('[data-chat-group-part="reasoning"]').count(), 2)
+    assert.equal(await page.locator('[data-chat-group-part="response"][data-vr-folded]').count(), 1)
+    assert.equal(await page.locator('.vr-invalid:visible').count(), 0)
+    await page.locator('.vr-heading:visible').nth(1).waitFor()
+    assert.equal(await page.locator('.vr-heading:visible').count(), 2)
+    assert.equal(await page.locator('p:visible').filter({ hasText: intro }).count(), 1)
+    await toggle.click()
+    await page.locator('.vr-invalid').first().waitFor()
+    assert.equal(await page.locator('p:visible').filter({ hasText: intro }).count(), 2)
+    await page.getByRole('button', { name: '收起原回答' }).click()
+    await toggle.waitFor()
+    assert.equal(await page.locator('.vr-invalid:visible').count(), 0)
     const node = page
       .locator('[data-chat-node-key]')
       .filter({ has: page.locator('.vr-heading').filter({ hasText: '各位置的元素' }) })
@@ -278,6 +311,61 @@ try {
     verifyCopy(writes[1])
   }
   await verifyAnswer()
+  // Exercise the real DSH sprite, not the component placeholders of the
+  // stand-alone browser harness. A missing symbol also has an empty bbox.
+  const toolbar = page.locator('.vr-card:visible .vr-actions').first()
+  const download = toolbar.locator('[data-vr-menu="download"]')
+  await download.hover()
+  const arrow = download.locator('svg.vr-chevron')
+  const more = toolbar.locator('[data-vr-menu="more"] svg')
+  for (const icon of [arrow, more]) {
+    assert((await icon.locator('use').count()) === 1)
+    assert(await icon.evaluate((el) => el.getBBox().width > 0 && el.getBBox().height > 0))
+  }
+  async function checkArrow(open) {
+    await toolbar.locator('[data-vr-menu="download"][aria-expanded="' + open + '"]').waitFor()
+    const metrics = await arrow.evaluate(async (el) => {
+      await Promise.allSettled(el.getAnimations().map((a) => a.finished))
+      const label = el.parentElement.querySelector('span').getBoundingClientRect()
+      const b = el.getBoundingClientRect()
+      const matrix = new DOMMatrix(getComputedStyle(el).transform)
+      return [b.top + b.height / 2 - label.top - label.height / 2, matrix.a]
+    })
+    assert(Math.abs(metrics[0]) < 0.6, 'download label and chevron should have the same centre')
+    assert.equal(metrics[1], open ? -1 : 1)
+  }
+  await checkArrow(false)
+  await download.click()
+  await page.getByRole('button', { name: 'PNG', exact: true }).waitFor()
+  await checkArrow(true)
+  await page.keyboard.press('Escape')
+  await checkArrow(false)
+  console.log('PASS DSH native download and more symbols, vertical centre, open and Escape')
+  const zoom = toolbar.locator('.vr-zoom')
+  assert.equal(await zoom.count(), 0)
+  await toolbar.getByRole('button', { name: '全屏', exact: true }).click()
+  const slider = zoom.getByRole('slider', { name: '图形缩放' })
+  await zoom.locator('input:enabled').waitFor()
+  const initial = await slider.inputValue()
+  await zoom.getByRole('button', { name: '放大', exact: true }).click()
+  const fullFrame = page.frameLocator('.vr-card:modal iframe')
+  const stage = fullFrame.locator('.stage.zoom-view')
+  await stage.waitFor()
+  await page.waitForFunction(
+    (v) => Number(document.querySelector('.vr-zoom input').value) > v,
+    Number(initial),
+  )
+  assert(await stage.evaluate((s) => s.scrollWidth > s.clientWidth || s.scrollHeight > s.clientHeight))
+  await slider.press('End')
+  assert.equal(await slider.inputValue(), '100')
+  await zoom.getByRole('button', { name: '完整显示' }).click()
+  await page.waitForFunction((v) => document.querySelector('.vr-zoom input').value === v, initial)
+  assert(
+    await stage.evaluate((s) => s.scrollWidth === s.clientWidth && s.scrollHeight === s.clientHeight),
+  )
+  await toolbar.getByRole('button', { name: '退出全屏' }).click()
+  await zoom.waitFor({ state: 'detached' })
+  console.log('PASS DSH fullscreen header zoom and fit, inline controls restored')
   const retry = requests[1]
   const previous = retry.findIndex((m) => m.role === 'assistant' && JSON.stringify(m).includes(intro))
   assert(previous >= 0, 'Expected the initial answer in the repair context')
@@ -327,6 +415,7 @@ try {
   await single.getByText('相加得到五。').waitFor()
   await checkHidden()
   await pick('重新作答')
+  await single.locator('.grade').waitFor({ state: 'detached' })
   await checkHidden()
   await pick('5')
   await single.locator('.grade.right').waitFor()
@@ -372,6 +461,33 @@ try {
   assert.equal(await leak.isVisible(), false)
   assert.deepEqual(submissions, [requestedGrade])
   console.log('PASS DSH chat choice, exact message, next turn, draft, click guard and no replay')
+  await box.fill(failedPrompt)
+  await box.press('Enter')
+  await copy.nth(4).waitFor()
+  await page.locator('.vr-invalid:visible').nth(1).waitFor()
+  assert.equal(failures, 2)
+  assert.equal(await page.locator('[data-chat-turn="5"][data-vr-folded]').count(), 0)
+  assert.equal(await page.locator('.vr-repair-toggle').count(), 1)
+  console.log('PASS DSH failed replacement retains the original without a second retry')
+
+  // The original is answered. An identical question on another turn must
+  // start unattempted and remain bound to its own prompt after a detour.
+  await box.fill('换一道同样的题。')
+  await box.press('Enter')
+  await page.locator('iframe[title="分步推导"]').nth(1).waitFor()
+  await choose.waitFor()
+  assert.equal(await choose.isEnabled(), true)
+  await box.fill('先暂停做题。')
+  await box.press('Enter')
+  await page.getByText('好的，稍后再做。', { exact: true }).waitFor()
+  await choose.click()
+  await page.getByText('已核对先前的题目。', { exact: true }).waitFor()
+  assert.equal(submissions.length, 2)
+  assert.deepEqual(JSON.parse(submissions[1].slice(submissions[1].indexOf('{'))), {
+    question: '把 3 倍增两次再减 1，结果为？',
+    options: ['10', '11', '12'],
+  })
+  console.log('PASS DSH identical quizzes stay independent and earlier grading quotes its own prompt')
 } finally {
   finish.resolve()
   await browser.close()

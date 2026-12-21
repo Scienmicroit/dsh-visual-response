@@ -1,6 +1,9 @@
+import { controlIcon } from './control-icon.js'
 import { inlineHeight, maxFrameWidth, maxInlineHeight } from './budget.js'
 import { local } from '../locale/language.js'
 import './language.js'
+import { viewport } from './viewport.js'
+import { auditLayout } from './svg-audit.js'
 import { fitSvgBounds } from './svg-bounds.js'
 import { namedColors } from './palette.js'
 import { layoutGuard } from './layout.js'
@@ -60,7 +63,9 @@ if (lesson?.kind === 'quiz' && lesson.grading === 'chat' && !draft && !standalon
 ctx.grade = (correct, frame = ctx.frame) => {
   if (!draft && parent !== window) send('grade', { correct, frame })
 }
-const stage = root.parentElement
+const stage = $('.stage')
+const magnifier = draft ? null : viewport(stage, root, (data) => send('zoom', data))
+ctx.viewport = magnifier
 const footer = $('body > .panel > footer')
 const detailPlot =
   !draft && spec.type === 'function' && (!spec.static || !!JSON.parse(spec.content).detail)
@@ -87,7 +92,17 @@ function fitPage() {
     measuredWidth = stage.clientWidth
     dirty = true
   }
-  if (dirty && ['svg', 'interactive', 'diagram', 'drawing'].includes(spec.type)) fitSvgBounds(root)
+  if (dirty && ['svg', 'interactive', 'diagram', 'drawing'].includes(spec.type)) {
+    fitSvgBounds(root)
+    if (!draft && !recovered && root.hasChildNodes()) {
+      // An optional audit must never invalidate a usable figure.
+      try {
+        send('layoutWarning', auditLayout(root, spec.type, dark))
+      } catch {
+        send('layoutWarning', false)
+      }
+    }
+  }
   guard(dirty)
   dirty = false
   const width = stage.clientWidth
@@ -123,41 +138,43 @@ function fitPage() {
     // Use the layout box for those renderers, including during a fast return.
     const w = Math.max(1, intrinsic ? root.scrollWidth : root.clientWidth)
     const h = Math.max(1, intrinsic ? root.scrollHeight : root.clientHeight)
-    const naturalScale = Math.min(1, (zoomWidth || width) / w)
+    const naturalScale = Math.min(1, width / w)
     const fitHeight = stage.clientHeight / h
-    // A tall flowchart can already be taller than the window in chat.
-    // Enlarge it too, with a scrollable stage and a fixed control panel.
-    const target = fitHeight > naturalScale ? fitHeight : naturalScale * 1.5
-    const scroll = zoomWidth
-      ? Math.min(stage.offsetWidth / w, target) * h > stage.clientHeight + 0.5
-      : Math.ceil(h * naturalScale) + panelHeight + errorHeight > maxInlineHeight
-    if (stage.classList.contains('scrollable') !== scroll) {
-      stage.classList.toggle('scrollable', scroll)
-      if (scroll) {
-        stage.tabIndex = 0
-        stage.setAttribute('role', 'region')
-        stage.setAttribute('aria-label', local('长图，可上下滚动', 'Long figure, scroll vertically'))
-      } else {
-        stage.removeAttribute('tabindex')
-        stage.removeAttribute('role')
-        stage.removeAttribute('aria-label')
-      }
+    // Fullscreen opens with the entire figure visible, even for very tall
+    // diagrams. Only inline and standalone views need the height budget.
+    const scroll =
+      !zoomWidth && Math.ceil(h * naturalScale) + panelHeight + errorHeight > maxInlineHeight
+    stage.classList.toggle('scrollable', scroll)
+    if (zoomWidth && magnifier) magnifier.layout(w, h)
+    else {
+      // A vertical scrollbar may have changed the available width.
+      const scale = inline || scroll ? naturalScale : Math.min(naturalScale, fitHeight)
+      contentHeight = Math.ceil(h * scale)
+      root.style.transform = fitTransform(
+        w,
+        h,
+        stage.clientWidth,
+        inline || scroll ? contentHeight : stage.clientHeight,
+        scale,
+      )
     }
-    // A vertical scrollbar may have changed the available width.
-    const space = stage.clientWidth
-    const scale = zoomWidth
-      ? Math.min(space / w, target)
-      : inline || scroll
-        ? naturalScale
-        : Math.min(naturalScale, fitHeight)
-    contentHeight = Math.ceil(h * scale)
-    root.style.transform = fitTransform(
-      w,
-      h,
-      space,
-      inline || scroll ? contentHeight : stage.clientHeight,
-      scale,
-    )
+  }
+  // Canvas figures skip intrinsic sizing when returning to the conversation.
+  const region = zoomWidth
+    ? spec.title
+    : stage.classList.contains('scrollable')
+      ? local('长图，可上下滚动', 'Long figure, scroll vertically')
+      : null
+  if (stage.getAttribute('aria-label') !== region) {
+    if (region) {
+      stage.tabIndex = 0
+      stage.setAttribute('role', 'region')
+      stage.setAttribute('aria-label', region)
+    } else {
+      stage.removeAttribute('tabindex')
+      stage.removeAttribute('role')
+      stage.removeAttribute('aria-label')
+    }
   }
   const wanted = inlineHeight(contentHeight + panelHeight + errorHeight)
   if (inline && (root.hasChildNodes() || errorHeight) && wanted !== requestedHeight) {
@@ -427,6 +444,8 @@ if (total) {
   const seek = $('#seek'),
     play = $('#play')
   if (lesson && spec.numbers) $('#counter').classList.add('sort-counter')
+  $('#prev').append(controlIcon('left'))
+  $('#next').append(controlIcon('right'))
   $('#prev').setAttribute('aria-label', local('上一步', 'Previous step'))
   $('#next').setAttribute('aria-label', local('下一步', 'Next step'))
   $('#speed').setAttribute('aria-label', local('速度', 'Speed'))
@@ -506,6 +525,7 @@ if (total) {
 }
 window.addEventListener('message', async (e) => {
   if (e.source !== parent || e.data?.token !== token) return
+  if (e.data.event === 'viewport') return magnifier?.command(e.data.data)
   if (e.data.event === 'quizReceipt' && ctx.sendChoice && ctx.sending) {
     const i = e.data.data
     ctx.sending = false
@@ -531,6 +551,7 @@ window.addEventListener('message', async (e) => {
     // Keep the original coordinate system, including the canvas plot height.
     // Scale only the drawing. The toolbar, controls and standalone exports
     // keep their normal sizing and the same renderer stays alive.
+    magnifier?.show(zoomWidth > 0)
     root.style.width = zoomWidth ? zoomWidth + 'px' : ''
     if (!intrinsic) {
       root.style.height = zoomWidth ? (spec.height || 376) + 'px' : ''

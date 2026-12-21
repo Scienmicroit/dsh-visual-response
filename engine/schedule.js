@@ -1,3 +1,4 @@
+import { controlIcon } from './control-icon.js'
 import { calendarLabel } from '../locale/format.js'
 import { local } from '../locale/language.js'
 import { calendarSelection, scheduleData } from '../schedule.js'
@@ -118,7 +119,7 @@ function calendar(ctx, rows, index) {
     }
     const hours = start ? start + (end ? ' – ' + end : '') : local('全天', 'All day')
     const entry = el(fixed ? 'div' : 'label', 'sc-event')
-    const symbol = el('span', 'sc-symbol')
+    const symbol = el('span', 'sc-symbol', controlIcon(fixed && !done.has(i) ? 'dot' : 'check'))
     const task = el('span', 'sc-text', name)
     const control = el('input', '')
     if (!fixed) {
@@ -138,7 +139,6 @@ function calendar(ctx, rows, index) {
     function paint() {
       const selected = done.has(i)
       control.checked = control.defaultChecked = selected
-      symbol.textContent = selected ? '✓' : fixed ? '•' : ''
       entry.classList.toggle('is-done', selected)
     }
     paint()

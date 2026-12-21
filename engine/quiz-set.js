@@ -1,3 +1,4 @@
+import { controlIcon } from './control-icon.js'
 import { local } from '../locale/language.js'
 import { box, el } from './view.js'
 import { nsView } from './ns.js'
@@ -105,7 +106,6 @@ export function setView(ctx) {
   nav.setAttribute('aria-label', local('按题号跳转', 'Jump to question'))
   for (const i of active) {
     const done = answers[i] !== null
-    const mark = submitted ? (correct(i) ? ' ✓' : ' ×') : ''
     const status = submitted
       ? correct(i)
         ? local('答对', 'Correct')
@@ -113,7 +113,8 @@ export function setView(ctx) {
       : done
         ? local('已答', 'Answered ')
         : local('未答', 'Unanswered')
-    const b = button(i + 1 + mark, () => visit(i))
+    const b = button(i + 1, () => visit(i))
+    if (submitted) b.append(controlIcon(correct(i) ? 'check' : 'cross'))
     b.setAttribute('aria-label', local('第 ', 'Question ') + (i + 1) + local(' 题，', ', ') + status)
     if (done) b.className = submitted && !correct(i) ? 'qset-error' : 'qset-done'
     if (current === i) b.setAttribute('aria-current', 'step')
@@ -165,17 +166,13 @@ export function setView(ctx) {
     row.append(el('span', '', letter + '. ' + text))
     if (submitted && (selected || i === q.answer)) {
       row.classList.add(i === q.answer ? 'qset-done' : 'qset-error')
-      row.append(
-        el(
-          'strong',
-          '',
-          selected
-            ? i === q.answer
-              ? local('你的选择 ✓', 'Your answer ✓')
-              : local('你的选择 ×', 'Your answer ×')
-            : local('正确答案', 'Correct answer'),
-        ),
+      const badge = el(
+        'strong',
+        '',
+        selected ? local('你的选择', 'Your answer') : local('正确答案', 'Correct answer'),
       )
+      if (selected) badge.append(controlIcon(i === q.answer ? 'check' : 'cross'))
+      row.append(badge)
     }
     options.append(row)
   }

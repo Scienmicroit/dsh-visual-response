@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { evaluate, variables } from './vm.js'
 let renderer, camera, scene, mesh, orbit
-export async function render({ root, dark, spec, state, view, changed }) {
+export async function render({ root, dark, spec, state, view, changed, viewport }) {
   const n = 64
   const heights = JSON.parse(
     await evaluate(
@@ -71,9 +71,16 @@ export async function render({ root, dark, spec, state, view, changed }) {
   mesh.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   mesh.geometry.computeVertexNormals()
   renderer.render(scene, camera)
-  document.querySelector('#note').textContent =
-    local('拖动旋转 · 滚轮缩放 · x, y ∈ [−5, 5]', 'Drag to rotate · Scroll to zoom · x, y ∈ [−5, 5]') +
-    (max > 4 ? local(' · z 轴显示比例 ×', ' · z scale × ') + (4 / max).toPrecision(3) : '')
+  const syncControls = (full) => {
+    orbit.enableZoom = orbit.enablePan = !full
+    document.querySelector('#note').textContent =
+      local('拖动旋转 · ', 'Drag to rotate · ') +
+      (full ? local('捏合缩放 · ', 'Pinch to zoom · ') : local('滚轮缩放 · ', 'Scroll to zoom · ')) +
+      'x, y ∈ [−5, 5]' +
+      (max > 4 ? local(' · z 轴显示比例 ×', ' · z scale × ') + (4 / max).toPrecision(3) : '')
+  }
+  if (viewport) viewport.onChange = syncControls
+  syncControls(!!viewport?.active)
 }
 export function png() {
   return renderer.domElement.toDataURL()

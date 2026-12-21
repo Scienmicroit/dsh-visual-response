@@ -40,7 +40,7 @@ function post(session, action, extra = {}) {
   pending = result.catch(() => {})
   return result
 }
-export function recordGrade(session, spec, data) {
+export function recordGrade(session, spec, data, key) {
   if (
     !session ||
     spec.type !== 'lesson' ||
@@ -51,7 +51,9 @@ export function recordGrade(session, spec, data) {
   const lesson = JSON.parse(spec.content)
   if (lesson.kind === 'quizSet' && (data.frame < 0 || data.frame >= lesson.questions.length)) return
   const kind = lesson.kind === 'quizSet' ? 'quiz' : lesson.kind
-  const card = progressKey(session, null, spec).split(':').at(-1)
+  const card = progressKey(key || session, null, spec)
+    .split(':')
+    .at(-1)
   post(session, 'grade', { kind, card, frame: data.frame, correct: data.correct }).catch(() => {})
 }
 

@@ -2,6 +2,7 @@ import { local } from '../locale/language.js'
 import { sanitize } from './sanitize.js'
 import { restoreTasks } from './checklist.js'
 import { evaluate } from './vm.js'
+import { alignBraces } from './svg-braces.js'
 
 render.setup = (ctx, initial) => {
   ctx.savedTasks = initial?.done
@@ -58,6 +59,9 @@ export async function render(ctx) {
   if (!clean.textContent.trim() && !elements.length)
     throw Error(local('演示没有返回可显示的内容。', 'The demo returned no displayable content.'))
   root.replaceChildren(clean)
+  for (const svg of root.querySelectorAll('svg[viewBox]')) {
+    if (!svg.ownerSVGElement) alignBraces(svg)
+  }
   ctx.lastMarkup = html
 }
 export { png } from './snapshot.js'

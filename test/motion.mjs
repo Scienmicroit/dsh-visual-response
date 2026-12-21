@@ -8,7 +8,7 @@ export async function fullscreenMotion(page, spec) {
     document.querySelector('main').style.maxWidth = '540px'
     window.stream(JSON.stringify(figure), false)
   }, spec)
-  await card.locator('button:enabled').filter({ hasText: 'PNG' }).waitFor()
+  await card.locator('[data-vr-menu="download"]:enabled').waitFor()
   const toggle = card.locator('button[aria-label$="全屏"]')
   const original = await card.boundingBox()
   const frame = await card.locator('iframe').elementHandle()
@@ -33,12 +33,14 @@ export async function fullscreenMotion(page, spec) {
             // A busy renderer may skip the short interval between the two
             // finishes. Read the actual transition as well as sampling opacity.
             if (!backdrop) {
-              const fade = document.getAnimations().find(
-                (run) =>
-                  run.effect.target === d &&
-                  run.effect.pseudoElement === '::backdrop' &&
-                  run.transitionProperty === 'opacity',
-              )
+              const fade = document
+                .getAnimations()
+                .find(
+                  (run) =>
+                    run.effect.target === d &&
+                    run.effect.pseudoElement === '::backdrop' &&
+                    run.transitionProperty === 'opacity',
+                )
               if (fade) {
                 const { duration, delay, easing } = fade.effect.getTiming()
                 backdrop = { duration, delay, easing }

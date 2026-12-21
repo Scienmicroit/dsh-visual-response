@@ -143,7 +143,7 @@ export async function labs({ page, frame, card, stream, button, naturalHeight })
   ]
   for (const [title, p] of examples) {
     await show(title, p)
-    await frame.locator('svg').waitFor()
+    await frame.locator('.math svg').waitFor()
     assert.equal(await frame.locator('[d*="NaN"],[points*="NaN"]').count(), 0)
     await shot(p.kind)
     const initial = await frame.locator('.math').innerText()

@@ -45,7 +45,8 @@ export async function textbook({ page, card, frame, stream, naturalHeight, butto
   const checkSymbols = async () => {
     const ns = frame.locator('.ns')
     assert.deepEqual(await ns.locator('.sides span').allTextContents(), ['F', 'T'])
-    assert.deepEqual(await ns.locator('.halves .stmt').allTextContents(), ['↓', '唤醒'])
+    assert.deepEqual(await ns.locator('.halves .stmt').allTextContents(), ['', '唤醒'])
+    assert(await ns.locator('.skip svg[data-glyph="down"]').isVisible())
     assert.equal(await ns.locator('.skip').getAttribute('aria-label'), '空操作，继续下一步')
     assert.equal(await ns.locator('.skip[data-block]').count(), 0)
     const call = ns.locator('.call[data-block="2"] span')

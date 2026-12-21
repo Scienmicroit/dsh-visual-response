@@ -13,6 +13,24 @@ export function progressKey(scope, id, spec) {
   if (!id && !scope) return null
   return 'dsh-visual-response:1:' + (id || digest(scope + '\n' + JSON.stringify(spec)))
 }
+// Count only identical fences. A different card can mount, fail or be
+// repaired without renumbering its neighbours. Never guess an absent owner.
+export const fenceFingerprint = (raw) => digest(raw)
+export function inlineScope(session, node, occurrence, raw) {
+  return fenceScope(session, node, occurrence, fenceFingerprint(raw))
+}
+function fenceScope(session, node, occurrence, fingerprint) {
+  return session && node && Number.isInteger(occurrence) && occurrence >= 0
+    ? JSON.stringify([session, node, occurrence, fingerprint])
+    : null
+}
+export function fenceIndex(slot) {
+  const fence = slot.closest('[data-vr-fence]')
+  const root = slot.closest('[data-chat-node-key]')
+  if (!fence || !root) return -1
+  const siblings = root.querySelectorAll('[data-vr-fence="' + fence.dataset.vrFence + '"]')
+  return Array.prototype.indexOf.call(siblings, fence)
+}
 const namespace = 'dsh-visual-response:1:'
 const object = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 function safeTree(v, depth = 0) {
@@ -156,12 +174,28 @@ export function progressWriter(key, warn) {
     },
   }
 }
+// The host assigns an ID to an inline figure only when it is revised.
+// Resolve the original by its validated definition within this session.
+// A missing or ambiguous origin must never inherit another card's answers.
+export function inlineOrigin(scope, spec, root = document) {
+  if (!scope || (spec.type === 'lesson' && ['quiz', 'quizSet'].includes(JSON.parse(spec.content).kind)))
+    return
+  const source = progressKey(scope, null, spec)
+  const matches = root.querySelectorAll('[data-vr-source="' + source + '"]')
+  if (matches.length !== 1) return
+  const fence = matches[0]
+  const owner = fence.closest('[data-chat-node-key]')?.dataset.chatNodeKey
+  const origin = fenceScope(scope, owner, fenceIndex(fence), fence.dataset.vrFence)
+  return readProgress(progressKey(origin, null, spec))
+}
 // Seed only the first visit to a revised version. Explicit new defaults win
 // over remembered input. Subsequent visits are independent of the parent.
 export function inheritProgress(parent, next, scope) {
   const before = parent.spec
   if (before.type !== next.type || next.static) return
-  const old = readProgress(progressKey(scope, parent.fromInline ? null : parent.id, before))
+  const old =
+    readProgress(progressKey(scope, parent.id, before)) ??
+    (parent.fromInline ? inlineOrigin(scope, before) : undefined)
   if (!old?.state) return
   const state = {}
   for (const c of next.controls || []) {

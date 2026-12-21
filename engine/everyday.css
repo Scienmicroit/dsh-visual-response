@@ -104,10 +104,13 @@
   border-radius: 5px;
   min-width: 17px;
   height: 17px;
-  line-height: 15px;
-  text-align: center;
+  display: grid;
+  place-items: center;
   align-self: flex-start;
   margin-top: 2px;
+}
+.ev-task[aria-pressed='false'] .ev-mark .vr-glyph {
+  visibility: hidden;
 }
 .ev-task[aria-pressed='true'] .ev-mark {
   border-color: var(--accent);

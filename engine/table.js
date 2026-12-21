@@ -1,3 +1,4 @@
+import { controlIcon } from './control-icon.js'
 import { numberLabel } from '../locale/format.js'
 import { local } from '../locale/language.js'
 import { exportRows, tableData, tableState, visibleRows } from '../table.js'
@@ -74,7 +75,13 @@ export function tableView(ctx, item, index) {
     th.scope = 'col'
     if (fixed) th.textContent = label
     else {
-      const button = el('button', 'dt-sort', el('span', '', label))
+      const button = el(
+        'button',
+        'dt-sort',
+        el('span', '', label),
+        controlIcon('sort'),
+        controlIcon('down'),
+      )
       button.setAttribute('aria-label', local('按', 'Sort by ') + label + local('排序', ''))
       button.title = local(
         '依次切换升序、降序和原序',

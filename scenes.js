@@ -20,6 +20,9 @@ const library = {
     /指标卡|关键指标|数据看板|仪表盘|对比卡|对照卡|方案.{0,8}(比较|对比|取舍)|比较.{0,8}方案|dashboard|KPI/i,
   drawing:
     /流程图|流程示意|关系图|架构图|网络图|节点图|因果图|逻辑框图|依赖图|组织结构|状态转移图|思维导图|结构示意图|\b(?:flow ?chart|(?:block|network|architecture|dependency|state transition) diagrams?|mind ?map)\b/i,
+  ipo: /\bipo\s*(?:图|表|chart|diagram)|输入[、－—\s-]*处理[、－—\s-]*输出|input[ -]+process[ -]+output/i,
+  brace:
+    /层[级次]结构图|分组结构图|分类结构图|模块层次图|\b(?:hierarchy|hierarchical|classification) diagram\b|\bwarnier\b|(?:花|大)括号(?:图|分组|示意)|用(?:花|大)括号.{0,8}(?:分组|层[次级]|结构|示意图)|\b(?:curly )?brace (?:diagram|map|group)s?\b/i,
   svg: /\bsvg\b|自由绘图|竖排文[字本]|竖写标注|标注图|几何示意图/i,
   plan: /学习计划|复习计划|项目计划|出游计划|(?<!动态|线性|整数|数学)规划|做.{0,6}计划|行程|待办|时间安排|路线图|里程碑|分阶段|\b(?:roadmap|itinerary|(?:study|revision|project|travel|action|workout) plan|milestones|to-do list)\b/i,
   decision:
@@ -33,7 +36,7 @@ const library = {
     /算法演示|状态转移|算法跟踪|动态规划|查找算法|二分查找|二分搜索|递归过程|\b(?:algorithm trace|binary search|dynamic programming|recursive calls?|recursion tree)\b/i,
   ns: /盒图|结构化程序图|N[- ]?S\s*图|Nassi[ –-]Shneiderman|\bN[ –-]?S diagrams?\b/i,
   software:
-    /软件工程|软工里|类图|用例图|数据流图|实体关系|实体联系|\b(?:dfd|uml|er|erd|(?:class|use[ -]case|data[ -]flow) diagrams?|entity[ -]relationship)\b|E-?R\s*图/i,
+    /软件工程|软工里|类图|用例图|数据流图|实体关系|实体联系|\b(?:dfd|uml|er|erd|(?:class|use[ -]case|data[ -]flow) diagrams?|entity[ -]relationship)\b|\bE-?R\s*图/i,
   banker:
     /银行家(?:算法)?|安全序列|安全性算法|避免死锁|死锁避免|banker['’]?s? algorithm|\b(?:safe sequence|deadlock avoidance)\b/i,
   system:
@@ -49,7 +52,7 @@ const library = {
   curve:
     /正弦|余弦|三角函数|振幅|角频率|函数图|函数的图|抛物线|sin\s*[（(x]|cos\s*[（(x]|y\s*[=＝]|曲线|波形|绘制函数|(?:无限|无穷|高频)[振震]荡|[振震]荡函数|渐近线|拐点|函数.{0,6}(?:草图|放大|重合|局部)|\bf\s*\(x\)|\b(?:sine|cosine|sinusoidal|amplitude|angular frequency|parabola|function (?:plot|graph)|plot the function|oscillati(?:on|ons|ng)|asymptotes?|inflection point)\b/i,
   chart:
-    /折线|柱状|直方图|条形图|数据图|趋势|分布图|饼图|占比|散点|雷达图|数据对比|数据分析|统计图|\b(?:(?:bar|line|pie|radar|doughnut|donut|scatter|column)[ -]?(?:charts?|plots?|graphs?)|histograms?|scatter diagrams?|data analysis|trend line)\b/i,
+    /折线|柱状|柱形图|直方图|条形图|条状图|数据图|趋势|分布图|饼图|占比|散点|雷达图|数据对比|数据分析|统计图|时间序列|时序数据|累计.{0,8}(?:变化|曲线|收益|流量|现金流)|(?:按|逐|各)(?:年|月|周|日|季|期).{0,12}(?:变化|对比|比较|数值|数据)|\b(?:(?:bar|line|pie|radar|doughnut|donut|scatter|column)[ -]?(?:charts?|plots?|graphs?)|histograms?|scatter diagrams?|data analysis|trends?|time series|cumulative (?:values?|totals?|change|cash flows?)|(?:changes?|values?|measurements?) over time)\b/i,
   diagram:
     /流程图|时序图|顺序图|关系图|状态图|架构图|网络图|流程示意|握手|协议交互|报文交换|请求.{0,4}响应|通信过程|收发过程|消息传递|\b(?:mermaid|flow ?chart|(?:sequence|timing|state|network|architecture) ?diagrams?|(?:tcp|three[ -]way) handshake)\b/i,
   quiz: /出.{0,12}题|再来一[道题]|考我一[道题]|再考我|给我一[道题]|练习题|小测(?!量)|测验|选择题|考考我|自测|统一判卷|统一交卷|错题重练|(?:[二两三四五六七八九十几多]|\d+)道题|\b(?:quiz(?:zes)?|(?:another|one more)(?: harder| easier)? (?:question|problem)|practice (?:questions?|problems?|exercises?)|multiple[ -]choice questions?|test me|self[ -]test)\b/i,
@@ -143,7 +146,8 @@ export function sceneFor(text, previous, image = false) {
     !/(?:出|给我|来|编|生成|设计).{0,6}(?:一道|两道|几道|练习题|小测|测验|选择题|自测)|考考我|\b(?:quiz me|test me|give me|create|write|make|generate)\b/i.test(
       q,
     )
-  const gradingReply = /^我选择[A-H]选项，请你判定我的答案$/.test(q)
+  const gradingReply =
+    /^(?:我选择[A-H]选项，请你判定我的答案|I choose option [A-H]\. Please grade my answer\.)$/.test(q)
   const noQuiz =
     gradingReply ||
     existingExercise ||
@@ -152,8 +156,8 @@ export function sceneFor(text, previous, image = false) {
     )
   if (noQuiz) keys = keys.filter((k) => k !== 'quiz')
   if (
-    keys.includes('ns') &&
-    !/类图|用例图|数据流图|实体关系|\b(?:dfd|uml|er|erd|(?:class|use[ -]case|data[ -]flow) diagrams?|entity[ -]relationship)\b/i.test(
+    (keys.includes('ns') || keys.includes('brace')) &&
+    !/类图|用例图|数据流图|实体关系|实体联系|\bE-?R\s*图|\b(?:dfd|uml|er|erd|(?:class|use[ -]case|data[ -]flow) diagrams?|entity[ -]relationship)\b/i.test(
       q,
     )
   )
@@ -307,7 +311,7 @@ function complements(scene, mode) {
   const process = has('ns', 'trace', 'system', 'sort', 'structures', 'banker') || mechanism
   if (!teach && !material && !process && !compare && !complex) return []
   const hints = []
-  if (!has('svg') && (material || has('ns', 'software') || !keys.length)) hints.push(h.svg)
+  if (!has('svg', 'brace') && (material || has('ns', 'software') || !keys.length)) hints.push(h.svg)
   if (
     !fixed &&
     (process || material) &&
@@ -346,9 +350,13 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
   const h = hintsFor(scene)
   if (!scene || scene.plain || mode === 'off') return ''
   const { keys } = scene
-  const hints = keys
+  // An attachment may be the entire question. Offer the numeric schema before
+  // the generic SVG example without guessing the subject of the next turn.
+  const topics = scene.material && !keys.length ? ['chart'] : keys
+  const hints = topics
     .filter((k) => !scene.fixed || !['quiz', 'trace', 'structures', 'system'].includes(k))
     .map((k) => h[k])
+  if (keys.includes('brace') && !keys.includes('svg')) hints.push(h.svg)
   if (keys.includes('sort')) {
     hints.push(h.sortTitle)
     if (scene.recursiveSort) hints.push(h.recursion)

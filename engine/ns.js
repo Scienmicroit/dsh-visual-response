@@ -1,3 +1,4 @@
+import { controlIcon } from './control-icon.js'
 import { narrative as local } from '../locale/language.js'
 import { el, box, svg } from './view.js'
 
@@ -69,7 +70,9 @@ export function nsView(p) {
     if (!blocks.length) {
       const empty = box(
         'stmt skip',
-        (p.empty ?? (book ? 'arrow' : 'text')) === 'arrow' ? '↓' : local('跳过', 'Skip'),
+        (p.empty ?? (book ? 'arrow' : 'text')) === 'arrow'
+          ? controlIcon('down', 17)
+          : local('跳过', 'Skip'),
       )
       empty.setAttribute(
         'aria-label',

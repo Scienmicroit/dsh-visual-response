@@ -1,7 +1,7 @@
 import { local } from '../locale/language.js'
 import { isId, storedFigures } from '../spec.js'
 import { parseInline, maxInlineLength } from './inline.js'
-import { progressKey, readProgress } from './progress.js'
+import { progressKey, readProgress, inlineScope, fenceIndex } from './progress.js'
 import { omitQuizAnswers, quizPolicy } from './quiz-answers.js'
 import { figureText } from './copy-text.js'
 
@@ -13,7 +13,9 @@ export function registerCopy(element, key, scope, read) {
 }
 const selector = '.vr-slot,.vr-fallback'
 function parts(node) {
-  return [...node.querySelectorAll(selector)].filter((n) => mounted.has(n))
+  return [...node.querySelectorAll(selector)].filter(
+    (n) => mounted.has(n) && !n.closest('[data-vr-folded]'),
+  )
 }
 function current(node) {
   return mounted.get(node)?.read() || local('（图表暂时不可用）', '(Chart temporarily unavailable)')
@@ -25,7 +27,7 @@ function selectedText(range) {
   const fragment = range.cloneContents()
   fragment
     .querySelectorAll(
-      'button,input,textarea,select,script,style,iframe,[hidden],[data-vr-quiz-hidden],[aria-hidden=true],.vr-tool,.vr-source,.vr-progress',
+      'button,input,textarea,select,script,style,iframe,[hidden],[data-vr-folded],[data-vr-quiz-hidden],[aria-hidden=true],.vr-tool,.vr-source,.vr-progress',
     )
     .forEach((n) => n.remove())
   for (const n of fragment.querySelectorAll('br,p,div,h1,h2,h3,h4,h5,h6,li,pre,tr,blockquote'))
@@ -153,27 +155,43 @@ async function offlineText(raw, scope, loadRecord) {
         policy: parts.find((p) => p.policy)?.policy,
       }
     }
-    return describe(record.spec, record.fromInline ? null : raw)
+    return describe(record.spec, raw)
   } catch {
     return { text: unavailable(raw) }
   }
 }
-export async function answerText(tokens, scope, keys, loadRecord) {
+export async function answerText(tokens, scope, keys, loadRecord, tail) {
   const visible = new Map()
   for (const slot of parts(document)) {
     const entry = mounted.get(slot)
     const owner = slot.closest('[data-chat-node-key]')?.dataset.chatNodeKey
-    if (entry.scope !== scope || !keys.includes(owner) || !entry.key) continue
+    // Tool figures omitted from the prose are mounted in the turn tail,
+    // outside the assistant step. Keep their live calculated values.
+    if (
+      entry.scope !== scope ||
+      !entry.key ||
+      (isId(entry.key)
+        ? !keys.includes(owner) && !tail?.contains(slot)
+        : !owner || owner !== keys.at(-1)) ||
+      slot.closest('[data-vr-original]')
+    )
+      continue
     if (!visible.has(entry.key)) visible.set(entry.key, [])
-    visible.get(entry.key).push({ text: current(slot), policy: slot.dataset?.vrQuiz })
+    const list = visible.get(entry.key)
+    const index = isId(entry.key) ? list.length : fenceIndex(slot)
+    if (index >= 0) list[index] = { text: current(slot), policy: slot.dataset?.vrQuiz }
   }
+  const occurrences = new Map()
   const reads = new Map()
   const result = await Promise.all(
     tokens.map((part) => {
       if (typeof part === 'string') return part
       const { raw } = part
-      const shown = visible.get(raw)?.shift()
+      const i = occurrences.get(raw) || 0
+      occurrences.set(raw, i + 1)
+      const shown = visible.get(raw)?.[i]
       if (shown) return shown
+      if (!isId(raw)) return offlineText(raw, inlineScope(scope, keys.at(-1), i, raw), loadRecord)
       if (!reads.has(raw)) reads.set(raw, offlineText(raw, scope, loadRecord))
       return reads.get(raw)
     }),
@@ -204,7 +222,7 @@ export function bindAnswerCopy(marker, turn, tokens, scope, keys, loadRecord, fe
     e.preventDefault()
     e.stopPropagation()
     clearTimeout(timer)
-    const text = await answerText(tokens, scope, keys, loadRecord)
+    const text = await answerText(tokens, scope, keys, loadRecord, tail)
     if (!marker.isConnected) return
     try {
       await navigator.clipboard.writeText(text)

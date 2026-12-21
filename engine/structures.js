@@ -1,3 +1,4 @@
+import { controlIcon } from './control-icon.js'
 import { local, narrative } from '../locale/language.js'
 import { linear, treeOrders, graphOrders, validOp } from '../lessons.js'
 import { linearSteps, treeTrace, graphTrace, structureState } from './traversal.js'
@@ -183,7 +184,7 @@ function linearView(ctx) {
       el('b', '', v),
       el('small', '', role || '[' + i + ']'),
     )
-    if (linked) row.append(box('link', cell, el('span', '', '→')))
+    if (linked) row.append(box('link', cell, controlIcon('forward', 20)))
     else row.append(cell)
   }
   if (linked) row.append(el('code', '', values.length ? 'NULL' : 'head → NULL'))

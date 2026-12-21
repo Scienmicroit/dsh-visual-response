@@ -12,7 +12,7 @@ To install from the command line, launch DSH once to initialize it, then quit th
 
 ```sh
 dsh plugin --profile desktop add dsh-visual-response
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.3.1.tgz
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.3.2.tgz
 ```
 
 ## Usage
@@ -39,7 +39,9 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 - **Answer detail** (回答详尽度) controls how much explanation you get, independently of reasoning effort. Use the DSH model menu to adjust reasoning effort.
 - In Visual Chat and Visual Learning, use **Conversation tools** (本会话工具) to adjust web access and read-only file access. DSH permissions still apply.
 - Depending on the card, you can play a demo, adjust parameters, copy text, view the card in full screen, or export a PNG or an offline HTML file. **Follow up** (追问) adds details about the current view to your draft so you can review it before sending. Offline HTML preserves the interface language and supported card state at export. Check any inputs and quiz responses before sharing.
-- **Quizzes.** A simple question shows the answer and explanation in the card after you choose. A complex question tells you before you select that your choice will send a grading request to the current chat. The model explains the result in a new turn, which uses model tokens. Offline HTML sends nothing. Quiz sets show solutions after submission.
+- **Reading a figure**. Full screen opens with the entire figure in view at its original aspect ratio. Use the minus and plus buttons, the slider between them, or a trackpad pinch to zoom. Use the wheel to scroll vertically or swipe with two fingers to scroll in any direction. Choose **Fit width** for tall figures. Double-click the figure or choose **Fit all** to see it all again. You can still drag to rotate 3D surfaces.
+- **Checking data**. On built-in charts use **More actions → View data** to copy original values, or **Download → CSV** to save all series, including hidden ones. Freehand SVGs have no source table. Layout and missing-data warnings are advisory.
+- **Quizzes.** A simple question shows the answer and explanation in the card after you choose. A complex question tells you before you select that your choice will send a grading request to the current chat. For older questions, the request quotes the question and its options. The model explains the result in a new turn, which uses model tokens. Offline HTML sends nothing. Quiz sets show solutions after submission.
 
 ## Known limitations
 
@@ -57,7 +59,7 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 
 ## Data and history
 
-- Interaction progress stays on the current client. Identical inline visuals in the same conversation may share progress. Clearing local storage erases progress, and devices do not sync it automatically.
+- Interaction progress stays on the current client. Inline progress is scoped to the conversation, message and occurrence. Ambiguous older progress is not restored. Clearing local storage erases progress, and devices do not sync it automatically.
 - In Visual Learning, you can turn off adaptive explanations or clear the learning history. The plugin temporarily keeps up to eight recent answers per conversation. They expire after 30 minutes of inactivity or when the plugin restarts. DSH keeps its message history separately.
 - Cards created by the tool and their revision history are stored in `$DSH_HOME/dsh-visual-response/`, which defaults to `~/.dsh/dsh-visual-response/`. Deleting a conversation or uninstalling the plugin leaves these records in place. Back up the directory or export the cards as HTML before migrating. Deleting the records can prevent older cards from reloading.
 
@@ -101,7 +103,7 @@ The following projects informed the design. You can use the plugin without insta
 - [yunyv/dsh-intelligent-ui](https://github.com/yunyv/dsh-intelligent-ui) — Updating parts of a card and keeping earlier versions available.
 - [omdsh-dev/dsh-genui](https://github.com/omdsh-dev/dsh-genui) — Returning validation errors to the model within the same turn and keeping working components visible when another fails.
 - [solstice621/dsh-better-answer-view](https://github.com/solstice621/dsh-better-answer-view) — Copying prose and card text in reading order and correcting layout problems after rendering.
-- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — Expanding cards to full screen and returning them to their place in the conversation.
+- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — Full-screen transitions, zoom slider interaction, and digit-by-digit percentage changes.
 
 ## License
 

@@ -43,6 +43,19 @@ const bundle = await build({
       }
       window.boxes=()=>chart().getZr().storage.getDisplayList().filter(n=>n.type==='tspan'&&!n.ignore&&!n.invisible)
         .map(n=>{const box=n.getBoundingRect().clone();box.applyTransform(n.getComputedTransform());return [n.style.text,...[box.x,box.y,box.width,box.height].map(Math.round)]})
+      window.barEnds=()=>{
+        const model=chart().getModel()
+        return {horizontal:model.getComponent('yAxis').axis.type==='category',
+          bars:model.getSeries().flatMap(series=>{
+            const data=series.getData()
+            return Array.from({length:data.count()},(_,i)=>{
+              const rect=data.getItemGraphicEl(i), label=rect.getTextContent()
+              const box=label.getBoundingRect().clone()
+              box.applyTransform(label.getComputedTransform())
+              return {value:data.getRawDataItem(i),shape:rect.shape,box,angle:label.rotation}
+            })
+          })}
+      }
       window.save=png
     `,
     resolveDir: process.cwd(),
@@ -187,6 +200,26 @@ try {
         assert(x + w <= a || a + c <= x || y + h <= b || b + d <= y, 'Collision ' + text + ' / ' + other)
     }
   }
+  // Check the actual ECharts text transform and the endpoint it belongs to.
+  // A value may also occur on an axis, or on several bars.
+  const checkEnds = async (direction) => {
+    const { horizontal, bars } = await page.evaluate(() => window.barEnds())
+    if (direction) assert.equal(horizontal, direction === 'horizontal')
+    assert(bars.length)
+    for (const { value, shape, box, angle } of bars) {
+      assert.equal(angle, 0, 'Rotated ' + value)
+      const { x, y, width, height } = shape
+      if (horizontal) {
+        assert(Math.abs(y + height / 2 - box.y - box.height / 2) < 1)
+        const end = x + width
+        assert(value < 0 ? box.x + box.width < end : box.x > end, 'Wrong horizontal end ' + value)
+      } else {
+        assert(Math.abs(x + width / 2 - box.x - box.width / 2) < 1)
+        const end = y + height
+        assert(value < 0 ? box.y > end : box.y + box.height < end, 'Wrong vertical end ' + value)
+      }
+    }
+  }
   for (const [width, height] of [
     [1100, 376],
     [822, 376],
@@ -195,16 +228,46 @@ try {
   ]) {
     const boxes = await layout(width, height)
     assertLabels(boxes, width, height, bars)
-    if (height > 220) {
-      const zero = boxes.find((b) => b[0] === '0')[2]
-      for (const n of bars.series.flatMap((s) => s.data)) {
-        const [, x, y, w, h] = boxes.find((b) => b[0] === format(n))
-        assert(n < 0 ? y > zero : y + h < zero + 6, 'Label on wrong side ' + n)
-        // Group separators and system font metrics can change the rotation threshold.
-        if (width === 320) assert(w < h)
-        if (width === 1100) assert(w > h)
-      }
-    }
+    await checkEnds(width === 320 ? 'horizontal' : width === 1100 ? 'vertical' : null)
+  }
+  const dense = {
+    kind: 'bar',
+    labels: Array.from({ length: 22 }, (_, i) => 'C' + i),
+    series: [{ name: 'Data', data: Array.from({ length: 22 }, (_, i) => 101 + i) }],
+  }
+  await layout(1300, 450, dense)
+  await checkEnds('vertical')
+  await layout(370, 690, { ...dense, orientation: 'horizontal' })
+  await checkEnds('horizontal')
+  const pair = {
+    kind: 'bar',
+    unit: '元',
+    labels: ['目标金额', '实测金额'],
+    series: [{ name: '金额', data: [11548.74, 25000] }],
+  }
+  await layout(527, 376, pair)
+  const resize = async (width) =>
+    page.evaluate(async (width) => {
+      document.getElementById('root').style.width = width + 'px'
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+    }, width)
+  // Reuse the same chart, without any new spec or remount.
+  for (const width of [145, 527, 0, 527]) {
+    await resize(width)
+    if (width) await checkEnds(width === 527 ? 'vertical' : 'horizontal')
+  }
+  for (const orientation of ['horizontal', 'vertical']) {
+    await layout(527, 376, { ...pair, orientation })
+    await checkEnds(orientation)
+    await layout(527, 376, {
+      ...pair,
+      orientation,
+      labels: ['一', '二', '三'],
+      series: [{ name: '变化', data: [-111.75, 0, 39.75] }],
+    })
+    await checkEnds(orientation)
   }
   const single = { ...bars, series: [{ name: '实际金额', data: [-2.5, 5.25, 1.25, 6.75, 4.5] }] }
   assertLabels(await layout(320, 376, single), 320, 376, single)
@@ -215,7 +278,22 @@ try {
   })
   assertLabels(resized, 822, 376, single)
   assert((await page.evaluate(() => window.save())).startsWith('data:image/png;base64,'))
-  console.log('PASS static bar labels, signed values, 320 × 220 and 320 × 376, resize and PNG')
+  console.log(
+    'PASS horizontal endpoint labels on signed bars and columns, narrow, hidden, restored and PNG',
+  )
+  await freshCard()
+  const horizontal = { ...bars, orientation: 'horizontal' }
+  await page.evaluate((p) => window.graph('chart', p, {}, false), horizontal)
+  await checkEnds('horizontal')
+  const [allBars, someBars] = await page.evaluate(
+    (p) => window.inspectData(p, [{ type: 'dataZoom', start: 50, end: 100 }]),
+    horizontal,
+  )
+  assert.doesNotMatch(allBars.text, /类别显示范围/)
+  assert.match(someBars.text, /类别显示范围 50% 至 100%/)
+  assert.match(someBars.prompt, /类别显示范围 50% 至 100%/)
+  assert.doesNotMatch(someBars.text, /周一/)
+  assert.match(someBars.text, /周五/)
 
   await freshCard()
   const [empty, fixed, toggled, zoomed] = await page.evaluate(() => {

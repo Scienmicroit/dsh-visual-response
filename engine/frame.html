@@ -8,7 +8,12 @@
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:clip}
 .stage{min-height:0;flex:1;overflow:clip}
 .stage.scrollable{overflow:hidden auto}
-.stage.scrollable:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.sheet{display:contents}
+.stage.zoom-view{display:flex;overflow:auto;overscroll-behavior:contain;overflow-anchor:none}
+.stage.zoom-view>.sheet{display:block;overflow:clip;flex:none;margin:auto}
+svg.vr-glyph{display:inline-block;vertical-align:middle;flex:none;margin:0;pointer-events:none}
+#prev,#next{display:inline-flex;align-items:center;justify-content:center;min-height:29px;padding-inline:6px}
+.stage:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .panel{flex:none;overflow:clip}
 main,footer{transform-origin:0 0}
 main{position:relative;height:100%}
@@ -67,9 +72,9 @@ main .math-details svg{width:100%;max-width:none;height:clamp(128px,23cqw,195px)
 .detail-only .detail-key + .detail-pane:last-child svg{height:clamp(128px,31cqw,260px)}
 @media(max-width:420px){#timeline:not([hidden]){flex-wrap:wrap;gap:6px}#seek{order:-1;flex-basis:100%}#counter{margin-left:auto}}
 main .math-details svg.spatial, main .math svg.spatial{height:auto;width:100%;max-width:520px;margin:auto}
-</style></head><body><div class="stage"><main id="root"></main></div><div id="error" role="alert"></div><div class="panel"><footer>
+</style></head><body><div class="stage"><div class="sheet"><main id="root"></main></div></div><div id="error" role="alert"></div><div class="panel"><footer>
 <div id="note"></div><div id="controls"></div>
-<div id="timeline" hidden><button id="prev">‹</button><button id="play"></button><button id="next">›</button>
+<div id="timeline" hidden><button id="prev"></button><button id="play"></button><button id="next"></button>
 <input type="range" id="seek" min="0" value="0"><span id="counter"></span>
 <select id="speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
 </footer></div><script type="application/json" id="payload">__DATA__</script><script nonce="__TOKEN__">__RUNTIME__</script></body></html>

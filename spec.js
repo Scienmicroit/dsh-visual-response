@@ -362,6 +362,9 @@ export function validate(v) {
   if (v.type === 'drawing') checkDrawing(JSON.parse(v.content))
   if (v.type === 'lesson') {
     const p = lesson
+    // Only normalize the outer lesson. Keep quiz payloads, nested diagrams
+    // and each individual step subject to their original exact schemas.
+    if (stripLessonDisplay(p, v.title)) v = { ...v, content: JSON.stringify(p) }
     // Do not package a local key in a question intended for the next turn.
     if (p.kind === 'quiz' && p.grading === 'chat') {
       delete p.answer
@@ -511,6 +514,29 @@ export function validate(v) {
     )
   }
   return v
+}
+
+// Lessons own their palette and legend. Do not forward model-supplied
+// styling to the renderer, infer variable names or discard arbitrary keys.
+// p is parsed from the string in validate, never the caller's object.
+function stripLessonDisplay(p, title) {
+  if (!lessonKinds.includes(p?.kind) || p.kind === 'quiz' || p.kind === 'quizSet') return false
+  const list = (value, valid) => Array.isArray(value) && value.length <= 50 && value.every(valid)
+  let changed = false
+  for (const [key, value] of Object.entries(p)) {
+    if (
+      (key === 'title' && value === title) ||
+      (['showLegend', 'showLabels', 'showGrid'].includes(key) && typeof value === 'boolean') ||
+      (key === 'legend' &&
+        (typeof value === 'boolean' || list(value, (s) => string(s, 80) && !/[<>\x00-\x1f]/.test(s)))) ||
+      (['colors', 'palette'].includes(key) &&
+        list(value, (s) => typeof s === 'string' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(s)))
+    ) {
+      delete p[key]
+      changed = true
+    }
+  }
+  return changed
 }
 
 function lessonSpec(spec, p = JSON.parse(spec.content)) {

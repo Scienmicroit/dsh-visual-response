@@ -79,3 +79,44 @@ test('CSV includes UTF-8 BOM, escapes quotes and contains formula-like cells as 
     assert.equal(exportRows(['a'], [[v]]), '\ufeff"a"\r\n"\'' + v + '"\r\n')
   }
 })
+
+test('raw chart table includes every series, points and safe spreadsheet text', async () => {
+  const { chartTable, clipboardRows, exportRows } = await import('../table.js')
+  const p = {
+    labels: ['=1+1', 'b'],
+    series: [
+      { name: 'x', data: [0, 1.123456789] },
+      { name: 'y', data: [5, -8] },
+    ],
+  }
+  for (const kind of ['line', 'pie', 'bar', 'radar']) {
+    const { columns, rows } = chartTable({ ...p, kind })
+    assert.deepEqual(rows, [
+      ['=1+1', 0, 5],
+      ['b', 1.123456789, -8],
+    ])
+    assert.match(exportRows(columns, rows), /"'=1\+1"/)
+    assert.match(clipboardRows(columns, rows), /'=1\+1\t0\t5\nb\t1.123456789\t-8/)
+  }
+  const points = chartTable(
+    {
+      kind: 'scatter',
+      series: [
+        {
+          name: 'A',
+          data: [
+            [0, 3],
+            [1, 1],
+          ],
+        },
+        { name: 'B', data: [[2, 4]] },
+      ],
+    },
+    true,
+  )
+  assert.deepEqual(points.rows, [
+    ['A', 0, 3],
+    ['A', 1, 1],
+    ['B', 2, 4],
+  ])
+})

@@ -24,6 +24,8 @@ import { coaching } from './coaching.mjs'
 import { textbook } from './textbook.mjs'
 import { nsLayout } from './ns-layout.mjs'
 import { figureWidths } from './figure-width.mjs'
+import { cardTitle } from './card-title.mjs'
+import { svgBraces } from './svg-braces.mjs'
 import { freeSvg } from './free-svg.mjs'
 import { software } from './software.mjs'
 import { systemLessons } from './systems.mjs'
@@ -68,7 +70,15 @@ const app=createRoot(document.querySelector('main'))
 let active = 'zh', messages
 const listeners = new Set()
 window.switchLocale = lang => { active = lang; for (const notify of listeners) notify() }
-window.__ModuleLoader__={load(o){o.factory(()=>React).apply({
+// This isolated renderer has no DSH sprite. The real components and their
+// painted bounds are checked in the DSH host suite.
+const nativeIcons = Object.fromEntries(['ChevronLeft','ChevronRight','ChevronDown','Ellipsis'].map(name => [
+  'Icon' + name + 'OutlineRegular',
+  ({className, size = name === 'Ellipsis' ? 16 : 14}) => React.createElement('svg', {
+    className, 'data-icon': name, width:size, height:size, 'aria-hidden':true,
+  }),
+]))
+window.__ModuleLoader__={load(o){o.factory(id=>id==='react'?React:nativeIcons).apply({
   effect:fn=>fn(),
   locale:{
     getSnapshot:()=>({active}),
@@ -79,6 +89,7 @@ window.__ModuleLoader__={load(o){o.factory(()=>React).apply({
   slots:{inject:(name,fn)=>fn(),register:(options,C)=>{
     if(options.key==='dsh-vis') window.shortFigure=code=>app.render(React.createElement(C,{code,streaming:false,...options.inject('alpha')}))
     if(options.key==='dsh-visual') {
+      window.repeatQuiz=(code,owner,count)=>app.render(React.createElement('div',{'data-chat-node-key':owner,key:owner},Array.from({length:count},(_,i)=>React.createElement(C,{key:i,code,streaming:false,...options.inject('alpha')}))))
       window.stream=(code,streaming,session='alpha')=>app.render(React.createElement(C,{code,streaming,...options.inject(session)}))
       window.show=id=>app.render(React.createElement(C,{key:id,code:id}))
       window.mixed=ids=>app.render(ids.flatMap((id,i)=>[React.createElement('p',{key:'t'+id},i?'调整切点并观察切线变化。':'先看曲线和切点的相对位置。'),React.createElement(C,{key:id,code:id})]))
@@ -142,7 +153,7 @@ await page.route('**/*', async (route) => {
   if (!name)
     return route.fulfill({
       contentType: 'text/html',
-      body: '<!doctype html><meta charset="utf-8"><body style="padding:28px;font:15px system-ui"><main></main></body>',
+      body: '<!doctype html><meta charset="utf-8"><body style="padding:28px;font:15px system-ui"><main data-chat-node-key="reply"></main></body>',
     })
   if (name === 'learning') return route.fulfill({ status: 204 })
   if (name === 'record') {
@@ -157,6 +168,7 @@ try {
   await page.addScriptTag({ content: bootstrap })
   await page.addScriptTag({ path: 'client.js' })
   await fullscreenMotion(page, figure)
+  await cardTitle(page, figure)
   const card = page.locator('.vr-card')
   const frame = page.frameLocator('iframe')
   const show = async (i) => {
@@ -164,25 +176,38 @@ try {
     await page.getByText(records[i].title, { exact: true }).first().waitFor()
     await page.locator('.vr-loading').waitFor({ state: 'hidden' })
   }
-  const button = (name) => page.getByRole('button', { name, exact: true })
+  const button = (name) => {
+    const item = page.getByRole('button', { name, exact: true })
+    const kind = ['PNG', 'HTML', 'CSV'].includes(name)
+      ? 'download'
+      : ['重置', '查看源码', '查看数据'].includes(name)
+        ? 'more'
+        : null
+    if (!kind) return item
+    const opener = card.locator('[data-vr-menu="' + kind + '"]')
+    return {
+      click: async () => {
+        await opener.click()
+        await item.click()
+      },
+      focus: () => opener.focus(),
+      count: () => card.locator('.vr-popup button').filter({ hasText: name }).count(),
+      waitFor: () => opener.waitFor(),
+      isEnabled: () => opener.isEnabled(),
+      isDisabled: () => opener.isDisabled(),
+    }
+  }
   const checkHeader = async (interactive) => {
     const actions = card.locator('.vr-head .vr-actions')
     const labels = await actions
-      .locator('button')
+      .locator(':scope > button')
       .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label') || b.textContent.trim()))
-    assert.deepEqual(labels, [
-      '追问',
-      '复制图表文字',
-      'PNG',
-      'HTML',
-      '查看源码',
-      ...(interactive ? ['重置'] : []),
-      '全屏',
-    ])
+    assert.deepEqual(labels, ['追问', '复制图表文字', '下载', '全屏', '更多操作'])
+    assert.equal(await button('重置').count(), interactive ? 1 : 0)
     assert.equal(await card.locator('.vr-bottom, .vr-tag').count(), 0)
     const layout = await card.evaluate((node) => {
       const outer = node.getBoundingClientRect()
-      const inside = [...node.querySelectorAll('.vr-heading, .vr-actions button')].every((item) => {
+      const inside = [...node.querySelectorAll('.vr-heading, .vr-actions > button')].every((item) => {
         const r = item.getBoundingClientRect()
         return (
           r.left >= outer.left &&
@@ -370,6 +395,13 @@ try {
   await stream(two + ']}}')
   await button('HTML').waitFor()
   await frame.locator('canvas').waitFor()
+  await button('查看数据').click()
+  await card.locator('.vr-data tbody tr').first().waitFor()
+  const rawDownload = page.waitForEvent('download')
+  await button('导出 CSV').click()
+  const raw = await fs.readFile(await (await rawDownload).path(), 'utf8')
+  assert.ok(raw.startsWith('\ufeff') && raw.includes('类别'))
+  await button('返回图表').click()
   await stream(JSON.stringify(tangent), false)
   await page.locator('.vr-invalid').waitFor()
   assert.equal(await page.locator('iframe').count(), 0)
@@ -421,7 +453,7 @@ try {
   await frame.getByLabel('下一步').click()
   await frame.getByText('key = 3').waitFor()
   await page.evaluate(() => window.switchLocale('en'))
-  await button('View source').waitFor({ state: 'attached' })
+  await button('More actions').waitFor({ state: 'attached' })
   await frame.getByLabel('Next step').waitFor()
   assert.equal(await frame.getByLabel('Initial array').inputValue(), '9, 3, 1')
   assert.equal(await frame.getByLabel('Playback progress').inputValue(), '1')
@@ -476,6 +508,32 @@ try {
   }
   await stream(quiz, false)
   await frame.getByText(/答对了/).waitFor()
+  const repeat = (owner, count = 1) =>
+    page.evaluate((args) => window.repeatQuiz(...args), [quiz, owner, count])
+  await repeat('repeated', 2)
+  await page.locator('iframe').nth(1).waitFor()
+  const repeated = page.frameLocator('iframe')
+  await repeated.first().getByRole('button', { name: '5', exact: true }).click()
+  await repeated
+    .first()
+    .getByText(/答对了/)
+    .waitFor()
+  await repeated.nth(1).getByText('2 + 3', { exact: true }).waitFor()
+  assert.equal(
+    await repeated
+      .nth(1)
+      .getByText(/答对了/)
+      .count(),
+    0,
+  )
+  await repeat('new-turn')
+  await frame.getByText('2 + 3', { exact: true }).waitFor()
+  assert.equal(await frame.getByText(/答对了/).count(), 0)
+  await repeat('repeated')
+  await frame.getByText(/答对了/).waitFor()
+  await stream(quiz, false)
+  await frame.getByText(/答对了/).waitFor()
+  console.log('PASS distinct sibling quiz cards, new turn and remount')
   console.log('PASS lessons, step snapshot, scoped progress, pause, quiz and reset')
   console.log('PASS inline engines, streaming series, invalid fence isolation, continuity and reset')
   await systemLessons({ page, frame, card, stream, button, naturalHeight })
@@ -493,6 +551,7 @@ try {
   await quizSet({ page, frame, stream, naturalHeight, card })
   await drawing({ page, frame, stream, naturalHeight, card })
   await wrapping({ page, frame, stream, naturalHeight, card })
+  await svgBraces({ page, frame, show, records, naturalHeight, button })
   await freeSvg({ page, frame, card, stream, button, naturalHeight })
   await labs({ page, frame, card, stream, button, naturalHeight })
   await mathDetail({ page, frame, card, stream, button, naturalHeight })

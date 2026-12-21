@@ -61,3 +61,40 @@ test('inline revisions use visible assistant definitions and retain v1', async (
   assert.deepEqual(inlineParent(session, spec.title).numbers, [1, 3])
   assert.throws(() => inlineParent(session, 'other'))
 })
+
+test('only a unique inline source can seed revised parameters, never quiz answers', async (t) => {
+  const { inlineOrigin, inlineScope, progressKey, fenceFingerprint } = await import('../ui/progress.js')
+  const spec = { title: 'Plot', type: 'function', content: '{"curves":[{"expr":"x"}]}' }
+  const raw = JSON.stringify(spec)
+  const expected = progressKey(inlineScope('session', 'step', 0, raw), null, spec)
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem(key) {
+        assert.equal(key, expected)
+        return '{"state":{"a":1.1}}'
+      },
+    },
+  })
+  t.after(() => {
+    if (prior) Object.defineProperty(globalThis, 'localStorage', prior)
+    else delete globalThis.localStorage
+  })
+  const step = { dataset: { chatNodeKey: 'step' }, querySelectorAll: () => [fence] }
+  const fence = {
+    dataset: { vrFence: fenceFingerprint(raw) },
+    closest: (selector) => (selector === '[data-vr-fence]' ? fence : step),
+  }
+  const source = { querySelectorAll: () => [fence] }
+  assert.deepEqual(inlineOrigin('session', spec, source), { state: { a: 1.1 } })
+  for (const matches of [[], [fence, fence]]) {
+    assert.equal(inlineOrigin('session', spec, { querySelectorAll: () => matches }), undefined)
+  }
+  for (const kind of ['quiz', 'quizSet']) {
+    assert.equal(
+      inlineOrigin('session', { type: 'lesson', content: JSON.stringify({ kind }) }, source),
+      undefined,
+    )
+  }
+})

@@ -234,7 +234,7 @@ export async function renderExamples({
         await checkFit()
       }
       await setInset('68px')
-      for (const action of await card.locator('.vr-actions button').all()) {
+      for (const action of await card.locator('.vr-actions > button').all()) {
         assert((await action.boundingBox()).y >= 68)
         await action.click({ trial: true })
       }

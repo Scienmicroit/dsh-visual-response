@@ -2,6 +2,7 @@ import { local } from '../locale/language.js'
 import { sizeGraph, waitForText, textWrapper } from './measure.js'
 import { Graph } from 'dagre-d3-es/src/graphlib/graph.js'
 import { layout } from 'dagre-d3-es/src/dagre/layout.js'
+import { drawGroups } from './groups.js'
 import { normalizeDrawing } from '../drawing.js'
 import { svg, box } from './view.js'
 import { colorsFor } from './palette.js'
@@ -212,7 +213,8 @@ export async function render(ctx) {
   await waitForText()
   const { root, spec, dark } = ctx
   const raw = JSON.parse(spec.content)
-  const graph = normalizeDrawing(raw)
+  const graph = normalizeDrawing(raw, spec.language)
+  if (graph.root) return drawGroups(ctx, graph)
   const { nodes, edges, issues } = graph
   const lookup = new Map(nodes.map((n) => [n.id, n]))
   const palette = colorsFor(dark)

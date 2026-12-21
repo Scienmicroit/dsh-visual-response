@@ -288,8 +288,8 @@
   position: relative;
   isolation: isolate;
 }
-.condition svg,
-.ns .select svg {
+.condition > svg,
+.ns .select > svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -403,7 +403,7 @@
   font-variant-numeric: tabular-nums;
 }
 .unit small,
-.link span,
+.link > .vr-glyph,
 .visit {
   color: var(--accent);
 }
@@ -420,14 +420,12 @@
   flex-wrap: nowrap;
   max-width: 100%;
 }
-.link span {
-  font-size: 20px;
-}
+
 .muted {
   font-size: 13px;
   color: var(--muted);
 }
-.sequence svg {
+.sequence svg:not(.vr-glyph) {
   width: 100%;
 }
 .visit {

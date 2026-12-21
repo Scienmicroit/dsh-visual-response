@@ -157,15 +157,73 @@
 }
 .vr-card .vr-heading {
   transform-origin: -16px -7px;
-  white-space: pre-line;
-  text-wrap: balance;
-  flex: 1 1 130px;
+  white-space: nowrap;
+  overflow: clip;
+  flex: 1 1 100px;
   min-width: 0;
-  overflow-wrap: anywhere;
   color: var(--vr-fg);
   font-size: 13px;
   font-weight: 550;
   line-height: 1.5;
+}
+.vr-card .vr-heading > span {
+  display: block;
+  width: max-content;
+}
+/* Keep the first two characters clear at rest, and the last two clear
+   when the title reaches the far end. The mask stays on the clipping box. */
+.vr-card .vr-heading[tabindex] {
+  mask-image: linear-gradient(to right, transparent, #000 2em, #000 calc(100% - 2em), transparent);
+  mask-size: calc(100% + 2em) 100%;
+  mask-position: right;
+  mask-repeat: no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vr-card .vr-heading[tabindex]:is(:hover, :focus-visible) {
+    --vr-title-easing: linear(0 0% var(--vr-title-hold), 1 calc(100% - var(--vr-title-hold)) 100%);
+    animation: vr-title-fade var(--vr-title-time) var(--vr-title-easing) infinite alternate;
+  }
+  .vr-card .vr-heading[tabindex]:is(:hover, :focus-visible) > span {
+    animation: vr-title-read var(--vr-title-time) var(--vr-title-easing) infinite alternate;
+  }
+}
+@keyframes vr-title-read {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(var(--vr-title-shift));
+  }
+}
+@keyframes vr-title-fade {
+  from {
+    mask-position: right;
+  }
+  to {
+    mask-position: left;
+  }
+}
+.vr-card .vr-title-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(380px, 100vw - 16px);
+  box-sizing: border-box;
+  border: 1px solid var(--vr-outline);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--vr-bg);
+  color: var(--vr-fg);
+  box-shadow:
+    0 4px 20px #0001,
+    0 1px 5px #0001;
+  font: inherit;
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  user-select: none;
 }
 .vr-card .vr-actions {
   transform-origin: calc(100% + 10px) -7px;
@@ -174,14 +232,169 @@
   margin-left: auto;
   max-width: 100%;
 }
+/* The dialog measures its return destination before React commits the
+   closing phase. Exclude the fullscreen tools from that first measurement. */
+.vr-card:not([data-modal='open']) .vr-zoom {
+  display: none;
+}
+.vr-card .vr-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.vr-card .vr-zoom::after {
+  content: '';
+  height: 14px;
+  margin-inline: 6px;
+  border-right: 1px solid var(--vr-line);
+}
+.vr-card .vr-scale {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.vr-card .vr-rail {
+  position: relative;
+  width: clamp(82px, 12vw, 148px);
+  height: 28px;
+  margin: 0 4px;
+  border-radius: 6px;
+}
+.vr-card .vr-rail input[type='range'] {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.vr-card .vr-rail input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+}
+.vr-card .vr-rail input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+}
+.vr-card .vr-rail:has(input:focus-visible) {
+  outline: 2px solid var(--vr-g);
+}
+.vr-card .vr-track {
+  position: absolute;
+  inset: 12px 6px;
+  border-radius: 2px;
+  background: var(--vr-line);
+  pointer-events: none;
+}
+.vr-card .vr-track > span {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--vr-g);
+}
+.vr-card .vr-track > span::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vr-card .vr-track > span::after {
+    transition: transform 220ms cubic-bezier(0.2, 1.6, 0.4, 1);
+  }
+  .vr-card .vr-rail input:active + .vr-track > span::after {
+    transform: scale(1.2);
+    transition: transform 100ms ease-out;
+  }
+}
+@media (forced-colors: active) {
+  .vr-card .vr-rail input[type='range'] {
+    appearance: auto;
+    opacity: 1;
+  }
+  .vr-card .vr-track {
+    display: none;
+  }
+}
+.vr-card .vr-percentage {
+  visibility: hidden;
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 3px 8px 3px 6px;
+  border: 1px solid var(--vr-line);
+  border-radius: 7px;
+  background: var(--vr-bg);
+  color: var(--vr-fg);
+  box-shadow: 0 2px 6px #0001;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+.vr-card .vr-scale:has(input:enabled:is(:hover, :active, :focus-visible)) .vr-percentage,
+.vr-card .vr-percentage[data-active] {
+  visibility: visible;
+}
+.vr-card .vr-percentage > span {
+  display: inline-block;
+  position: relative;
+  width: 6ch;
+  height: 1.5em;
+  vertical-align: top;
+}
+.vr-card .vr-percentage > span > span {
+  position: absolute;
+  width: 1ch;
+  text-align: center;
+}
+@media (max-width: 630px) {
+  /* Anchor below both rows, clear of the wrapped action buttons. */
+  .vr-card .vr-head {
+    position: relative;
+    z-index: 2;
+  }
+  .vr-card .vr-scale {
+    position: static;
+  }
+  .vr-card .vr-zoom {
+    flex-basis: 100%;
+  }
+  .vr-card .vr-zoom::after {
+    display: none;
+  }
+}
 .vr-card .vr-actions button {
   font-size: 12px;
   padding: 5px 6px;
   min-height: 29px;
 }
-.vr-card .vr-actions button svg {
+.vr-card button > svg {
+  display: block;
+  flex: none;
+}
+.vr-card .vr-actions button svg:not([data-icon]) {
   width: 15px;
   height: 15px;
+}
+.vr-card [data-vr-menu='download'] {
+  white-space: nowrap;
 }
 @media (hover: hover) and (pointer: fine) {
   /* Leave the controls visible when a narrow header needs another row. */
@@ -364,9 +577,7 @@
   font-variant-numeric: tabular-nums;
 }
 .vr-card .vr-history button[aria-label] {
-  font-size: 19px;
-  line-height: 1;
-  padding: 6px 9px;
+  padding: 8px 7px;
 }
 .vr-card button:disabled {
   opacity: 0.42;
@@ -496,11 +707,13 @@
 .vr-mode .vr-chevron {
   color: var(--dsw-alias-label-caption);
 }
-.vr-mode[aria-expanded='true'] .vr-chevron {
+.vr-mode[aria-expanded='true'] .vr-chevron,
+.vr-card [data-vr-menu='download'][aria-expanded='true'] .vr-chevron {
   transform: rotate(180deg);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .vr-mode .vr-chevron {
+  .vr-mode .vr-chevron,
+  .vr-card [data-vr-menu='download'] .vr-chevron {
     transition: transform 120ms ease;
   }
 }
@@ -700,4 +913,127 @@ strong[data-vr-step]::after {
 }
 .vr-repair button:hover {
   text-decoration: underline;
+}
+
+[data-vr-folded] > [data-slot='conversation.chat.node'] {
+  display: none !important;
+}
+.vr-repair-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, inherit);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.vr-repair-toggle:hover {
+  color: inherit;
+}
+.vr-repair-toggle::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 1px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(-45deg);
+}
+.vr-repair-toggle[aria-expanded='true']::before {
+  transform: rotate(45deg) translateY(-2px);
+}
+.vr-card .vr-data {
+  position: absolute;
+  inset: 0;
+  background: var(--vr-bg);
+  color: var(--vr-fg);
+  display: flex;
+  flex-direction: column;
+  padding: 4px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.vr-data > div:not(.vr-grid) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 12px;
+  color: var(--vr-sub);
+}
+.vr-data [role='status'],
+.vr-data > div:first-child button:first-child {
+  margin-right: auto;
+}
+.vr-data .vr-grid {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.vr-data .vr-grid table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.vr-data .vr-grid :is(th, td) {
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--vr-line);
+  white-space: pre;
+  text-align: right;
+}
+.vr-data .vr-grid :is(th, td):first-child {
+  text-align: left;
+}
+.vr-data .vr-grid th {
+  position: sticky;
+  top: 0;
+  background: var(--vr-soft);
+  font-weight: 550;
+}
+.vr-card .vr-actions .vr-popup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  min-width: 130px;
+  max-width: calc(100vw - 16px);
+  max-height: min(280px, 60vh);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--vr-outline);
+  border-radius: 12px;
+  color: var(--vr-fg);
+  background: var(--vr-bg);
+  box-shadow:
+    0 4px 20px #0001,
+    0 1px 5px #0001;
+  -webkit-app-region: no-drag;
+}
+.vr-card .vr-popup:popover-open {
+  display: grid;
+  gap: 2px;
+}
+.vr-card .vr-actions .vr-popup button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.vr-card .vr-popup .vr-repair {
+  display: contents;
+}
+.vr-card:has(.vr-popup:popover-open) .vr-actions {
+  opacity: 1;
+}
+.vr-body:has(.vr-data) {
+  min-height: 210px;
 }

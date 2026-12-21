@@ -6,6 +6,7 @@ import { ExpressionError } from './math.js'
 import { isId } from './spec.js'
 import { sortConflict, stepConflict } from './sorting.js'
 import { runConflict } from './run-counts.js'
+import { missingPlot } from './engine/plot-check.js'
 
 // Ignore examples inside other Markdown fences, quoted transcripts and reasoning.
 function answerParts(text) {
@@ -87,6 +88,14 @@ export async function problems(text, signal, english = false, scene, lookup, dia
   const errors = [],
     diagrams = [],
     indices = []
+  const reportPlot = (index) =>
+    errors.push(
+      index +
+        say(
+          ' 数值图疑似只有文字或辅助线，缺少数据。按原题补全数据系列，按序变化优先用 chart 的 line，标签与读数一一对应。数据不足时移除空图并说明缺项，勿编造',
+          ' This plot appears to contain only labels or guides. Plot the actual data, preferably a line chart with one value per label for ordered observations. If inputs are missing, omit the empty plot and identify the missing inputs. Do not guess',
+        ),
+    )
   const { blocks, prose, stepText } = answerParts(text)
   const lessons = [],
     drawings = []
@@ -117,6 +126,7 @@ export async function problems(text, signal, english = false, scene, lookup, dia
             }),
           ])
           seen.set(raw, !!found)
+          if (missingPlot(found?.spec, { automatic: true })) reportPlot(index)
         } catch (e) {
           if (e.code === 'ENOENT') seen.set(raw, false)
           else {
@@ -162,6 +172,7 @@ export async function problems(text, signal, english = false, scene, lookup, dia
         !/<(?:path|rect|circle|ellipse|line|polyline|polygon|text)\b/i.test(spec.content)
       )
         errors.push(index + say(' SVG 缺少图元', ' SVG is missing graphic elements'))
+      else if (missingPlot(spec, { automatic: true })) reportPlot(index)
     } catch (e) {
       // No interpolated source, exception snippets or tool arguments in notices.
       const hint = /Mermaid/.test(e.message)
@@ -304,8 +315,8 @@ export function registerRepair(ctx, active, current, lookup, diagnostic) {
         const english = current(agent).english
         const errors = await problems(text, signal, english, current(agent), lookup, diagnostic)
         if (!errors.length || !eligible() || lastAnswer(session, turn) !== text) return
-        // DSH presents only the final step. Never ask the model for a
-        // replacement fragment in that step: it would hide the intact answer.
+        // Some hosts show both steps, others only the closing one. Always
+        // request a complete answer so the client can fold the first step.
         if (text.length > 16000 || visualBlocks(text).length > 6 || errors.length > 3) {
           diagnostic?.('repair-local')
           return

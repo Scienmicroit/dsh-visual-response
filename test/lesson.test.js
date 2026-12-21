@@ -74,3 +74,69 @@ test('N-S accepts the explicit empty alternative and still checks all nonempty n
   assert.throws(() => parse([]))
   assert.throws(() => parse([{ if: '测试', then: [], else: [] }]))
 })
+
+import { validate } from '../spec.js'
+import { problems } from '../repair.js'
+
+test('lesson display defaults tolerate bounded decoration without changing step data or triggering repair', async () => {
+  const trace = {
+    kind: 'trace',
+    names: ['年末余额 B_i（元）'],
+    steps: [50000, 45521, 39203, 30293, 17725, 0].map((v, i) => ({
+      values: [v],
+      focus: 0,
+      note: '第' + i + '年',
+      code: 'B_' + i + '=' + v,
+    })),
+  }
+  for (const lesson of [trace, { kind: 'matrix', rows: [[1, 2]] }, { kind: 'ns', blocks: ['input'] }]) {
+    const title = '演示'
+    const content = {
+      ...lesson,
+      title,
+      legend: ['年末余额'],
+      showLegend: true,
+      showGrid: false,
+      showLabels: true,
+      colors: ['#abc', '#ABCDEF'],
+      palette: ['#def'],
+    }
+    const spec = { type: 'lesson', title, content }
+    const raw = JSON.stringify(spec)
+    const tool = { ...spec, content: JSON.stringify(content) }
+    for (const output of [inlineSpec(spec), validate(tool)])
+      assert.deepEqual(JSON.parse(output.content), lesson)
+    assert.equal(JSON.stringify(spec), raw)
+    assert.equal(tool.content, JSON.stringify(content))
+    assert.deepEqual(await problems('```dsh-visual\n' + raw + '\n```'), [])
+  }
+})
+
+test('lesson display compatibility never accepts malformed settings, unknown data or invalid steps', async () => {
+  const base = { kind: 'trace', names: ['v'], steps: [{ note: 'start', values: [7] }], legend: ['v'] }
+  const parse = (content) => inlineSpec({ type: 'lesson', title: 'A', content })
+  for (const extra of [
+    { legend: { show: true } },
+    { legend: ['<script>'] },
+    { legend: Array(51).fill('v') },
+    { colors: ['url(x)'] },
+    { showGrid: 1 },
+    { title: 'different' },
+    { script: 'x' },
+    { onclick: 'x' },
+    { constructor: 'x' },
+    { ['__proto__']: {} },
+    { labels: ['x'] },
+    { names: ['x', 'y'] },
+    { steps: [{ ...base.steps[0], focus: 1 }] },
+    { steps: [{ ...base.steps[0], legend: ['v'] }] },
+    { steps: [] },
+    { kind: 'unknown' },
+  ])
+    assert.throws(() => parse({ ...base, ...extra }))
+  assert.throws(() =>
+    parse({ kind: 'quiz', question: '?', options: ['a', 'b'], answer: 0, why: 'a', legend: ['a'] }),
+  )
+  const bad = { type: 'lesson', title: 'A', content: { ...base, steps: [] } }
+  assert.equal((await problems('```dsh-visual\n' + JSON.stringify(bad) + '\n```')).length, 1)
+})

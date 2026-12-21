@@ -27,6 +27,13 @@
 .qset-head b {
   color: var(--accent);
 }
+.qset-numbers button,
+.qset-option strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
 .qset-numbers button {
   min-width: 34px;
   font-size: 13px;

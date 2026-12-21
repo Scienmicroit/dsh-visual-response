@@ -39,7 +39,7 @@ export async function replay({ browser, base, bootstrap }) {
   }
   const frame = page.frameLocator('iframe')
   const timeout = page.locator('.vr-alert').filter({ hasText: '超时' })
-  const ready = page.locator('.vr-card button:enabled').filter({ hasText: 'PNG' })
+  const ready = page.locator('[data-vr-menu="download"]:enabled')
   try {
     await page.goto(base)
     await page.addScriptTag({ content: bootstrap })

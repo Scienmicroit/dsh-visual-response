@@ -1,3 +1,4 @@
+import { controlIcon } from './control-icon.js'
 import { numberLabel } from '../locale/format.js'
 import { narrative as local, local as ui } from '../locale/language.js'
 import { amount, budgetBalance, weightedScores } from '../everyday.js'
@@ -44,11 +45,10 @@ function plan(ctx) {
       const mark = el('span', 'ev-mark')
       mark.setAttribute('aria-hidden', 'true')
       const item = el(fixed ? 'div' : 'button', 'ev-task', mark, el('span', '', task))
-      if (fixed) mark.textContent = '•'
-      else {
+      mark.append(controlIcon(fixed ? 'dot' : 'check'))
+      if (!fixed) {
         const paint = () => {
           item.setAttribute('aria-pressed', done[j])
-          mark.textContent = done[j] ? '✓' : ''
         }
         paint()
         item.onclick = () => {

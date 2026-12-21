@@ -7,6 +7,60 @@ import { sceneFor, sceneText, illustration, ordinary, turnScenes } from '../scen
 import { accessSettings, optionalDenied } from '../access.js'
 import { detailGuidance, guidanceForPreference, inlineGuidance } from '../guidance.js'
 import { parseInline } from '../ui/inline.js'
+test('image-only and numeric questions get a usable chart schema without changing the topic', () => {
+  for (const [q, image] of [
+    ['', true],
+    ['帮我分析这道题', true],
+    ['Explain this screenshot', true],
+    ['按月比较各地降雨量'],
+    ['请画横向条状图'],
+    ['Draw a horizontal bar chart'],
+    ['累计流量变化曲线'],
+    ['Compare the measurements over time'],
+    ['Show a time series of weekly attendance'],
+  ]) {
+    const scene = sceneFor(q, undefined, image)
+    for (const mode of ['simple', 'auto', 'rich']) {
+      const text = sceneText(scene, true, true, mode)
+      const sample = text.split('\n').find((line) => line.includes('"type":"chart"'))
+      assert.ok(sample, q)
+      const spec = parseInline(sample.slice(sample.indexOf('{'), sample.lastIndexOf('}') + 1))
+      assert.equal(spec.type, 'chart')
+      const data = JSON.parse(spec.content)
+      assert.equal(data.kind, 'line')
+      assert.deepEqual(data.series[0].data, [-2, 0, 3])
+      if (text.includes('"type":"svg"')) assert(text.indexOf(sample) < text.indexOf('"type":"svg"'))
+    }
+    assert.equal(sceneText(scene, true, true, 'off'), '')
+  }
+  assert.deepEqual(sceneFor('', undefined, true).keys, [])
+  for (const q of ['只用文字分析这张图', '画一个 SVG 标志', '解释正弦函数', '画流程图'])
+    assert.doesNotMatch(sceneText(sceneFor(q, undefined, true), true, true), /"type":"chart"/)
+})
+
+test('grouping braces get specific layout guidance without changing ordinary SVG hints', () => {
+  for (const prompt of ['画一幅 Warnier 图', '用花括号表示层次结构', 'Draw a brace map']) {
+    const scene = sceneFor(prompt)
+    const hints = sceneText(scene, true, true)
+    assert.match(hints, /"type":"svg"/)
+    assert.match(hints, /尖端对准父项|tip with the centre/)
+  }
+  assert.doesNotMatch(sceneText(sceneFor('画一个 SVG 标志'), true, true), /尖端对准父项/)
+  for (const prompt of ['什么是 Warnier图和IPO图', 'Explain a Warnier and IPO diagram']) {
+    const hints = sceneText(sceneFor(prompt), true, true)
+    assert.match(hints, /"kind":"group"/)
+    assert.match(hints, /"kind":"ipo"/)
+  }
+  const warnier = sceneFor('根据附件讲解软件工程中的 Warnier 图', undefined, true)
+  assert(!warnier.keys.includes('software'))
+  assert.equal(sceneText(warnier, true, true).match(/"type":"svg"/g).length, 1)
+  assert(!sceneFor('用大括号初始化数组').keys.includes('brace'))
+  assert(!sceneFor('画一张其他类型的 scatter 图').keys.includes('software'))
+  for (const prompt of ['绘制ER图', '请分别画 Warnier 图和 E-R 图']) {
+    assert(sceneFor(prompt).keys.includes('software'))
+  }
+})
+
 test('sorting guidance separates passes from playback positions, even on fixed cards', () => {
   for (const prompt of [
     '为什么插入排序要后移？',

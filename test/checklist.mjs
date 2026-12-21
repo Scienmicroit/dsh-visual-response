@@ -16,7 +16,10 @@ export async function checklist({ frame, records, show }) {
   assert.equal(await frame.locator('#root input,#root form,#root label,#root style').count(), 0)
   assert.equal(await items.last().getAttribute('aria-pressed'), 'true')
   assert.match(await frame.locator('.ev-live').innerText(), /50%/)
+  const mark = items.first().locator('svg[data-glyph="check"]')
+  assert(await mark.isHidden())
   await items.first().click()
+  assert(await mark.isVisible())
   assert.match(await frame.locator('.ev-live').innerText(), /100%/)
   for (const [i, content] of [
     '<label><input type=checkbox disabled>no</label>',

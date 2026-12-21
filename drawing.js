@@ -14,7 +14,82 @@ const key = (id) => (Number.isSafeInteger(id) || (label(id, 48) && !/\s/u.test(i
 
 // Keep diagnostics deterministic and free of model-supplied text. Only the
 // normalized subset crosses into the layout code, even on partial failure.
-export function normalizeDrawing(p) {
+function structure(p, language) {
+  const invalid = () => {
+    throw Error(
+      local(
+        '分组图请使用有效的 label 和 children，最多 48 项、6 层。IPO 需要输入、处理和输出。',
+        'Provide labels and children, up to 48 items and 6 levels. IPO needs input, process and output.',
+      ),
+    )
+  }
+  const en = language === 'en' || (!language && local(false, true))
+  if (p.kind === 'ipo') {
+    const keys = ['input', 'process', 'output']
+    if (!known(p, ['kind', ...keys])) invalid()
+    const nodes = keys.map((id, i) => {
+      const rows = Array.isArray(p[id]) ? p[id] : [p[id]]
+      if (
+        !rows.length ||
+        rows.length > 16 ||
+        !rows.every((v) => label(v, 180)) ||
+        rows.join('\n').length > 220
+      )
+        invalid()
+      return {
+        id,
+        label:
+          (en ? ['Input', 'Process', 'Output'] : ['输入', '处理', '输出'])[i] + '\n' + rows.join('\n'),
+        shape: i === 1 ? 'box' : 'data',
+        color: ['teal', 'blue', 'purple'][i],
+      }
+    })
+    return normalizeDrawing({
+      nodes,
+      edges: [
+        ['input', 'process'],
+        ['process', 'output'],
+      ],
+      direction: 'LR',
+    })
+  }
+  if (!known(p, ['kind', 'root'])) invalid()
+  const nodes = [],
+    edges = []
+  function collect(item, depth) {
+    if (typeof item === 'string') item = { label: item }
+    if (
+      !object(item) ||
+      !known(item, ['label', 'children', 'repeat', 'choice']) ||
+      !label(item.label, 160) ||
+      nodes.length >= 48 ||
+      depth >= 6 ||
+      (item.repeat !== undefined && !label(item.repeat, 32)) ||
+      (item.choice !== undefined && typeof item.choice !== 'boolean') ||
+      (item.children !== undefined && (!Array.isArray(item.children) || !item.children.length)) ||
+      (item.choice && !(item.children?.length >= 2))
+    )
+      invalid()
+    const suffix = [item.repeat, item.choice && (en ? 'choose one' : '择一')].filter(Boolean)
+    const node = {
+      id: String(nodes.length),
+      label: item.label + (suffix.length ? ' (' + suffix.join(', ') + ')' : ''),
+      depth,
+    }
+    nodes.push(node)
+    node.children = (item.children || []).map((child) => {
+      const next = collect(child, depth + 1)
+      edges.push({ from: node.id, to: next.id, arrow: false })
+      return next
+    })
+    return node
+  }
+  const root = collect(p.root, 0)
+  if (!root.children.length) invalid()
+  return { root, nodes, edges, issues: [] }
+}
+export function normalizeDrawing(p, language) {
+  if (p?.kind === 'group' || p?.kind === 'ipo') return structure(p, language)
   if (
     !object(p) ||
     !known(p, ['direction', 'nodes', 'edges']) ||

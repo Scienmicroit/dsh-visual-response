@@ -12,6 +12,25 @@ export async function svgBounds({ page, records, show: showRecord }) {
   const chart = frame.locator('main svg').first()
   await show(
     'svg',
+    '标签碰撞',
+    '<svg viewBox="0 0 300 100"><text x="15" y="32">Alpha</text><text x="16" y="33">Beta</text></svg>',
+  )
+  await page.getByText(/部分标注可能/).waitFor()
+  await show(
+    'svg',
+    '穿过文字',
+    '<svg viewBox="0 0 300 100"><line data-arrow="end" x1="20" y1="44" x2="280" y2="44" stroke="black"/><text x="100" y="50">文字不能被遮挡</text></svg>',
+  )
+  await page.getByText(/部分标注可能/).waitFor()
+  await show(
+    'svg',
+    '单行文字微调',
+    '<svg viewBox="0 0 160 80"><rect x="44" y="25" width="72" height="30" fill="none" stroke="black"/><text text-anchor="middle" font-size="15" x="80" y="45">五个中文字</text></svg>',
+  )
+  await chart.locator('text[textLength]').waitFor()
+  assert.equal(await page.locator('.vr-alert').count(), 0)
+  await show(
+    'svg',
     '裁切区外的横竖标注',
     `<svg viewBox="-20 0 300 140" font-size="16">
     <defs><clipPath id="plot"><rect width="200" height="100"/></clipPath></defs>

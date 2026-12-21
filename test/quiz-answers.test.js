@@ -105,7 +105,7 @@ test('only valid letters reach the bound session, once per choice, with retry on
 test('copy from an unmounted quiz respects saved progress and stops at the next card', async (t) => {
   const { answerParts, answerText } = await import('../ui/copy.js')
   const { parseInline } = await import('../ui/inline.js')
-  const { progressKey } = await import('../ui/progress.js')
+  const { progressKey, inlineScope } = await import('../ui/progress.js')
   const quiz = JSON.stringify({
     type: 'lesson',
     title: '练习',
@@ -126,7 +126,7 @@ test('copy from an unmounted quiz respects saved progress and stops at the next 
   const tokens = answerParts(
     ['开场', fence(quiz), '正确答案是 B。', fence(matrix), '答案是单位矩阵的两倍。'].join('\n\n'),
   )
-  const key = progressKey('example', null, parseInline(quiz))
+  const key = progressKey(inlineScope('example', 'reply', 0, quiz), null, parseInline(quiz))
   let state = {}
   function mock(name, value) {
     const prior = Object.getOwnPropertyDescriptor(globalThis, name)
@@ -138,11 +138,31 @@ test('copy from an unmounted quiz respects saved progress and stops at the next 
   }
   mock('document', { querySelectorAll: () => [] })
   mock('localStorage', { getItem: (id) => (id === key ? JSON.stringify({ state }) : null) })
-  const copy = () => answerText(tokens, 'example', [], () => assert.fail('unexpected record request'))
+  const copy = () =>
+    answerText(tokens, 'example', ['reply'], () => assert.fail('unexpected record request'))
   const before = await copy()
   assert.match(before, /开场.*练习.*例题.*答案是单位矩阵的两倍/s)
   assert.doesNotMatch(before, /标准解析|正确答案是/)
   state = { choice: 1 }
   assert.match(await copy(), /标准解析/)
+  const twice = answerParts(fence(quiz) + '\n' + fence(quiz))
+  const text = await answerText(twice, 'example', ['reply'])
+  assert.equal(text.match(/标准解析/g)?.length, 1)
+  for (const nodes of [[], ['reply', 'new-reply']])
+    assert.doesNotMatch(await answerText(twice, 'example', nodes), /标准解析/)
   assert.doesNotMatch(await copy(), /正确答案是 B/)
+})
+
+test('historical grading quotes only the validated question and options, in card language', async () => {
+  const { gradeRequest } = await import('../ui/quiz-submit.js')
+  const q = { question: 'Which value?\nNext line', options: ['7', '9'], answer: 1, why: 'secret' }
+  const message = gradeRequest(q, 1, { quote: true, language: 'en' })
+  assert.match(message, /I choose option B.*grade my answer/)
+  assert.deepEqual(JSON.parse(message.slice(message.indexOf('{'))), {
+    question: q.question,
+    options: q.options,
+  })
+  assert.ok(sceneFor(message).gradingReply)
+  assert.ok(sceneFor(gradeRequest(q, 0, { quote: true, language: 'zh' })).gradingReply)
+  assert.doesNotMatch(gradeRequest(q, 0, { quote: false, language: 'en' }), /Which value/)
 })

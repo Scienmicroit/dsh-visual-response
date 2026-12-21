@@ -29,33 +29,44 @@ ec.use([
   LabelLayout,
 ])
 let chart, fitBars, syncView
-// Keep the scale intact. Reserve space outside the grid at the signed end
-// of every bar. Narrow columns can use their full height for rotated text.
-function barLayout(option, fg) {
+// Keep labels horizontal at the signed end of each bar. Derive both axes
+// from the original options on every resize, including after a hidden frame.
+function barLayout(option, fg, orientation, fixed, apply) {
   const pen = document.createElement('canvas').getContext('2d')
   pen.font = '12px system-ui'
   const width = (text) => Math.ceil(pen.measureText(String(text)).width)
-  const numbers = option.series.flatMap((s) => s.data)
-  const widest = Math.max(...numbers.map((n) => width(numberLabel(n))))
+  const { xAxis: categories, yAxis: values, series } = option
+  const numbers = series.flatMap((s) => s.data)
+  const widest = numbers.reduce((max, n) => Math.max(max, width(numberLabel(n))), 0)
+  const glyph = pen.measureText('09')
+  const pitch = Math.max(
+    13,
+    Math.ceil(glyph.actualBoundingBoxAscent + glyph.actualBoundingBoxDescent) + 4,
+  )
   const negative = numbers.some((n) => n < 0)
   const positive = numbers.some((n) => n >= 0)
-  const name = option.yAxis.name
+  const name = values.name
+  const categoryWidth = Math.max(...categories.data.map(width)) + 2
+  const verticalZoom = option.dataZoom.map((z) => ({
+    ...z,
+    yAxisIndex: 0,
+    orient: 'vertical',
+    ...(z.type === 'slider'
+      ? { right: 6, width: 16, height: '72%', top: 'middle', bottom: undefined }
+      : {}),
+  }))
+  const originalZoom = option.dataZoom
   let size
   return () => {
     const w = chart.getWidth()
     const h = chart.getHeight()
-    if (size === w + ',' + h) return
+    if (!w || !h || size === w + ',' + h) return
     size = w + ',' + h
-    const slot = (w - option.grid.left - option.grid.right) / numbers.length
-    const rotate = widest + 5 > slot * 0.8
-    const gap = (rotate ? widest : 14) + 10
-    const above = positive ? gap : 0
-    const below = negative ? gap : 0
     const legend = option.legend.show !== false
     let rows = legend ? 1 : 0,
       x = 0
-    if (legend)
-      for (const s of option.series) {
+    if (legend && fixed)
+      for (const s of series) {
         const span = width(s.name) + 40
         if (x && x + span > w - 12) {
           rows++
@@ -63,41 +74,80 @@ function barLayout(option, fg) {
         }
         x += span
       }
-    option.grid.top = Math.max(55, rows * 25 + (name ? 26 : 12) + above)
-    option.grid.bottom = Math.max(36, below + 24)
-    // If both signed extremes consume most of a short viewport, align all
-    // values in a single strip below the categories, centered on their bars.
-    const cramped = rotate && h - option.grid.top - option.grid.bottom < 75
-    if (cramped) {
-      option.grid.top = Math.max(45, rows * 25 + (name ? 34 : 12))
-      option.grid.bottom = Math.max(36, widest + 30)
+
+    // When columns are too close, use rows instead of rotating the values.
+    // An explicit direction takes priority over the automatic layout.
+    const slot = (w - 76) / numbers.length
+    const rowCount = Math.floor((h - rows * 25 - (name ? 56 : 40)) / pitch)
+    const columnCount = Math.floor(((w - 76) * 0.8) / (widest + 5))
+    const horizontal =
+      orientation === 'horizontal' ||
+      (orientation !== 'vertical' && widest + 5 > slot * 0.8 && rowCount > columnCount)
+    const capacity = horizontal ? rowCount : columnCount
+    const labels =
+      capacity > 0 &&
+      (!horizontal ||
+        w > Math.min(categoryWidth, w * 0.32) + widest * (Number(negative) + Number(positive)) + 30)
+    const grid = option.grid
+    if (horizontal) {
+      const category = Math.min(categoryWidth, Math.floor(w * 0.32))
+      const margin = 8 + (labels && negative ? widest + 6 : 0)
+      grid.left = category + 6 + margin
+      grid.right = Math.max(24, labels && positive ? widest + 10 : 0) + (fixed ? 0 : 28)
+      grid.top = rows * 25 + 10
+      grid.bottom = name ? 46 : 30
+      option.xAxis = {
+        ...values,
+        nameLocation: 'middle',
+        nameGap: 30,
+        nameTextStyle: { align: 'center', color: fg },
+        axisLabel: { ...values.axisLabel, showMinLabel: true, showMaxLabel: true },
+      }
+      option.yAxis = {
+        ...categories,
+        inverse: true,
+        axisLine: { ...categories.axisLine, onZero: false },
+        axisLabel: { ...categories.axisLabel, width: category, margin, overflow: 'truncate' },
+      }
+    } else {
+      const above = labels && positive ? 24 : 0
+      const below = labels && negative ? 24 : 0
+      grid.left = 52
+      grid.right = 24
+      grid.top = Math.max(55, rows * 25 + (name ? 26 : 12) + above)
+      grid.bottom = Math.max(36, below + 24) + (fixed ? 0 : 24)
+      option.xAxis = {
+        ...categories,
+        axisLabel: { ...categories.axisLabel, margin: Math.max(8, below) },
+      }
+      option.yAxis = {
+        ...values,
+        nameGap: Math.max(15, above),
+        nameTextStyle: { align: 'left', color: fg },
+      }
     }
-    option.xAxis.axisLabel = { ...option.xAxis.axisLabel, margin: cramped ? 8 : Math.max(8, below) }
-    if (name) {
-      option.yAxis.nameGap = cramped ? 15 : Math.max(15, above)
-      option.yAxis.nameTextStyle = { align: 'left', color: fg }
-    }
-    for (const s of option.series) {
-      s.barCategoryGap = rotate ? '8%' : undefined
+    for (const s of series) {
+      s.barCategoryGap =
+        horizontal && labels && (h - grid.top - grid.bottom) / numbers.length < 19 ? '8%' : undefined
+      s.itemStyle.borderRadius = horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]
+      // Let the renderer cull actual collisions, not entire data sets.
+      s.labelLayout = numbers.length > capacity ? { hideOverlap: true } : undefined
       s.label = {
-        show: true,
+        show: labels,
         position: 'outside',
+        rotate: 0,
         color: fg,
         formatter: ({ value }) => numberLabel(value),
       }
-      s.labelLayout = rotate
-        ? ({ dataIndex, rect }) => ({
-            rotate: 90,
-            align: cramped || s.data[dataIndex] < 0 ? 'right' : 'left',
-            verticalAlign: 'middle',
-            ...(cramped ? { x: rect.x + rect.width / 2, y: h - widest - 4 } : {}),
-          })
-        : undefined
     }
-    chart.setOption(option, { notMerge: true })
+    option.dataZoom = horizontal ? verticalZoom : originalZoom
+    apply()
   }
 }
-export function plot({ root, dark, spec, view, changed, resized, colorFor = () => undefined }, p) {
+export function plot(
+  { root, dark, spec, view, changed, resized, viewport, colorFor = () => undefined },
+  p,
+) {
   const fixed = spec.static === true
   if (!chart) {
     chart = ec.init(root, null, {
@@ -252,14 +302,23 @@ export function plot({ root, dark, spec, view, changed, resized, colorFor = () =
       series.emphasis = { disabled: true }
     }
   }
-  if (!fixed) {
-    if (view.zoom) for (const z of option.dataZoom || []) [z.start, z.end] = view.zoom
-    if (view.hidden) option.legend.selected = Object.fromEntries(view.hidden.map((k) => [k, false]))
+  const apply = () => {
+    if (!fixed) {
+      for (const z of option.dataZoom || []) {
+        if (z.type === 'inside') z.disabled = !!viewport?.active
+        if (view.zoom) [z.start, z.end] = view.zoom
+      }
+      if (view.hidden) option.legend.selected = Object.fromEntries(view.hidden.map((k) => [k, false]))
+    }
+    chart.setOption(option, { notMerge: true })
   }
-  fitBars =
-    fixed && p.kind === 'bar' && p.labels.length * p.series.length <= 15 ? barLayout(option, fg) : null
+  fitBars = p.kind === 'bar' ? barLayout(option, fg, p.orientation, fixed, apply) : null
   if (fitBars) fitBars()
-  else chart.setOption(option, { notMerge: true })
+  else apply()
+  // In fullscreen the outer viewport owns pan and zoom. Keep the explicit
+  // data-range slider and legend, and restore inline gestures on exit.
+  if (viewport && !fixed && !polar)
+    viewport.onChange = (disabled) => chart.setOption({ dataZoom: [{ disabled }] })
   syncView = () => {
     // The value axis may include zero, round its end points, or rescale
     // after a series is hidden. Raw sample bounds cannot reconstruct it.

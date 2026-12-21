@@ -12,8 +12,8 @@ function names(spec) {
   if (spec.type === 'svg')
     return Array.from(spec.content.matchAll(/\sdata-key\s*=\s*["']([^"']{1,80})["']/gi), (m) => m[1])
   if (spec.type === 'drawing')
-    return JSON.parse(spec.content)
-      .nodes.map((n) => n?.label)
+    return (JSON.parse(spec.content).nodes || [])
+      .map((n) => n?.label)
       .filter((k) => typeof k === 'string' && k.length <= 80)
   if (!['chart', 'function', 'lesson'].includes(spec.type)) return []
   const p = JSON.parse(spec.content)

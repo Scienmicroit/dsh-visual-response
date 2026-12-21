@@ -28,7 +28,7 @@ export function coordinates(value, remaining) {
 
 // Cheap linear scan before creating a DOM. This is a budget estimate, never
 // the sanitizer. Count the actual parsed nodes and path data again in the frame.
-export function preflight(source, staticSvg = false) {
+export function preflight(source, staticSvg = false, visit) {
   if (source.length > 220000) tooComplex()
   let count = 0,
     remaining = maxCoordinates
@@ -75,6 +75,7 @@ export function preflight(source, staticSvg = false) {
     )
       throw Error(local('请仅使用静态 SVG 图形与文字。', 'Use static SVG shapes and labels only.'))
     if (['path', 'polyline', 'polygon'].includes(name)) remaining = coordinates(attrs, remaining)
+    visit?.(name, attrs, stack.length, source.slice(pos, pos + 120).split('<', 1)[0])
     if (!empty.has(name) && !attrs.trimEnd().endsWith('/')) stack.push(name)
   }
 }

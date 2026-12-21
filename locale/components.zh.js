@@ -1,4 +1,7 @@
 export const hints = {
+  ipo: '输入处理输出图可用 drawing，content 如 {"kind":"ipo","input":["数量","单价"],"process":["计算乘积"],"output":["金额"]}，无需坐标。',
+  brace:
+    '层级、分类、模块或 Warnier 图优先用 drawing，content 如 {"kind":"group","root":{"label":"订单","children":["日期",{"label":"明细","repeat":"1..n","children":["单价","数量"]}]}}。子项可递归，择一组加 choice:true，最多 48 项、6 层。特殊排版可用 SVG，分组花括号各用一条独立的无填充 SVG 曲线路径。先排子项，再从内向外画花括号，两端包住整组及嵌套子项，尖端对准父项文字中心。',
   svg: `局部图可写 {"title":"符号","type":"svg","content":"<svg viewBox='0 0 300 90'><rect x='5' y='5' width='290' height='80' fill='none' stroke='currentColor'/><text x='150' y='50' text-anchor='middle' fill='currentColor'>A</text></svg>"}。线或路径可用 data-arrow="end" 或 "both"，普通 text 在断点用 <br/>，横排向下换行，竖排用 writing-mode="vertical-rl" 向左换列或 "vertical-lr" 向右换列。多行多列要给边框留足空间。用短标签、留边和对比色，核对方向，勿用脚本和外链。`,
   map: '地图用 board，content 如 {"items":[{"kind":"map","route":true,"points":[{"name":"巴黎","lat":48.86,"lon":2.35,"note":"起点"},{"name":"伦敦","lat":51.51,"lon":-0.13}]}]}。1–24 个已知坐标，lat 纬度、lon 经度。route 只按顺序示意连线，默认关闭。无可靠坐标改用日程或路线说明。不要推断私人地址。',
   gantt:
@@ -22,7 +25,7 @@ export const hints = {
   structures:
     '数据结构用 lesson。二叉树 {"kind":"tree","nodes":["A","B","C",null,"D"],"order":"inorder"} 按层，preorder/inorder/postorder/level。图遍历 {"kind":"graph","nodes":["A","B"],"edges":[[0,1]],"start":0,"order":"bfs"} 或 dfs。{"kind":"stack","items":[1],"ops":[["push",3],["pop"]]}、queue 用 enqueue/dequeue、linked 用 ["insert",1,3]/["remove",0]/["find",3]。索引从 0 开始。',
   trace:
-    '通用步骤回放用 lesson，省略 static，content 形如 {"kind":"trace","steps":[{"values":[1,2],"focus":0,"note":"开始","code":"i=0"},{"values":[1,3],"focus":1,"note":"更新"}]}。focus 是从 0 起的下标，每步注明变量值。可加 names 数组逐一命名各步的 values。',
+    '通用步骤回放用 lesson，省略 static，content 形如 {"kind":"trace","steps":[{"values":[1,2],"focus":0,"note":"开始","code":"i=0"},{"values":[1,3],"focus":1,"note":"更新"}]}。focus 是从 0 起的下标，每步注明变量值。用 names 数组逐一命名各步的 values，省略 legend、colors 等图表显示选项。',
   ns: '软件工程绘图形如 {"title":"示例","type":"lesson","content":{"kind":"ns","blocks":["读入",{"if":"P","then":["A"],"else":["B"]},{"while":"Q","body":["C"]}]}}。循环可写 until、for，多路用 {"switch":"x","cases":[["A",["步骤"]],["其他",["跳过"]]]}，椭圆调用用 {"call":"A"}。还原课件时 content 可加 "notation":"textbook"（左F右T、空支↓、while上左、until下右）。按原图调整 trueSide 为 left/right、labels 为真和假标签数组、empty 为 arrow/text，循环的 side 指包围线位置、label 指原文。',
   software:
     '软件工程绘图用 lesson，端点精确对应，含换行的名称也要原样引用。{"kind":"uml","classes":[{"name":"A","fields":["id"],"methods":["run()"]},{"name":"B"}],"relations":[["A","B","composition"]]} 子类→父类 inheritance，整体→部分 aggregation/composition。{"kind":"usecase","system":"商店","actors":["用户"],"cases":["买","付"],"relations":[["用户","买"],["买","付","include"]]}，extend 从扩展指向基础。{"kind":"er","notation":"chen","entities":[{"name":"甲"},{"name":"乙"}],"relations":[["甲","乙","拥有","1","N"]]} 基数按端点顺序，表结构用 table。{"kind":"dfd","external":["用户"],"processes":["处理"],"stores":["库"],"flows":[["用户","处理","表单"],["处理","库","记录"]]}。',
@@ -41,7 +44,7 @@ export const hints = {
   curve:
     '曲线用 function，expr 用 Math.sin(x)、x**2 等，显式乘号。每条曲线写 name 和 expr。x 是显示区间，y 可省略，固定比较用静态图并保留基准。核对显示区间内的周期数、端点与参数为零时的特例。无需生成采样点。',
   chart:
-    '数据用 chart，固定读数优先静态，需查点或切换系列时可交互。content 如 {"kind":"bar","labels":["甲","乙"],"series":[{"name":"数量","data":[1,2]}]}。也支持 line、pie、radar，scatter 用 [x,y] 点对，省略 labels。只画有依据的数值。',
+    '若要画已知或可算出的数值，优先用 chart。按时间或顺序变化用 line，类别对比用 bar，占比用 pie，也支持 radar。横向条形图用 bar 并在 content 中设 "orientation":"horizontal"，竖向用 "vertical"，省略时自适应。例 {"title":"测量值变化","type":"chart","static":true,"content":{"kind":"line","labels":["0 s","1 s","2 s"],"series":[{"name":"位移","data":[-2,0,3]}],"unit":"m"}}。替换为题中数据，每组读数与标签一一对应，保留起点、负数和零。scatter 用 [x,y] 点对，省略 labels。需查点或切换系列时可交互。按表达式作图用 function。SVG 适合特殊示意，必须画全主体，不能只画标题、坐标轴和参考线或用正文代替数据。数据不足时说明缺项，不编造。',
   decisionTree:
     '判定树优先用 diagram，标题含“决策树”或“判定树”。Mermaid 可竖排 flowchart TD 或横排 flowchart LR。条件用圆角矩形，分支标取值，短结果用圆形，如 A("天气") -->|晴| B(("出行"))。每个叶子单独用一个 ID，相同结果也不合并。程序流程图仍用菱形判断。',
   diagram:

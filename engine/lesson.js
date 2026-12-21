@@ -1,3 +1,4 @@
+import { controlIcon } from './control-icon.js'
 import { narrative as local } from '../locale/language.js'
 import { setupSet, setView } from './quiz-set.js'
 import { everydayKinds, everydayState } from '../everyday.js'
@@ -194,7 +195,7 @@ function linkedTrace(ctx, i) {
     if (ctx.colorFor(name)) cell.firstChild.style.color = ctx.colorFor(name)
     if (steps[i - 1] && steps[i - 1].values[n] !== value && n < steps[i - 1].values.length) {
       cell.classList.add('changed')
-      cell.append(el('span', '', steps[i - 1].values[n] + ' → '))
+      cell.append(el('span', '', steps[i - 1].values[n], controlIcon('forward')))
     }
     if (n === focus) cell.classList.add('focused')
     cell.append(el('b', '', value))

@@ -67,3 +67,33 @@ test('drawing preserves valid nodes and links while quarantining invalid data an
   assert.deepEqual(checkDrawing(graph), issues)
   assert.doesNotMatch(JSON.stringify(issues), /example\.invalid|duplicate|exit/)
 })
+
+test('bounded structure grammar preserves hierarchy, choices and repeated groups', () => {
+  const root = {
+    label: 'Order',
+    children: [
+      'Date',
+      { label: 'Lines', repeat: '1..n', choice: true, children: ['Product', 'Service'] },
+    ],
+  }
+  const graph = normalizeDrawing({ kind: 'group', root }, 'en')
+  assert.equal(graph.nodes[2].label, 'Lines (1..n, choose one)')
+  assert.deepEqual(
+    graph.nodes.map((n) => n.depth),
+    [0, 1, 1, 2, 2],
+  )
+  for (const value of [
+    null,
+    {},
+    { label: '!', children: ['A'], choice: true },
+    { label: 'A', children: Array(48).fill('1') },
+    { label: 'A', children: [{ label: 'B', onclick: 'x' }] },
+  ])
+    assert.throws(() => normalizeDrawing({ kind: 'group', root: value }))
+  assert.equal(
+    normalizeDrawing({ kind: 'ipo', input: 'Count', process: 'Multiply', output: ['Total'] }, 'en').edges
+      .length,
+    2,
+  )
+  assert.throws(() => normalizeDrawing({ kind: 'ipo', input: 'Count', output: 'Amount' }))
+})

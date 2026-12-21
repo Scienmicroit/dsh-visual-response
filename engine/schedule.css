@@ -155,6 +155,9 @@ label.sc-event .sc-symbol {
   border: 1px solid var(--muted);
   border-radius: 5px;
 }
+label.sc-event:not(.is-done) .sc-symbol .vr-glyph {
+  visibility: hidden;
+}
 label.sc-event:hover .sc-symbol {
   border-color: var(--accent);
 }

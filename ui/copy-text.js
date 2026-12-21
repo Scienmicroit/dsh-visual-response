@@ -80,8 +80,9 @@ function panel(item, index, state) {
   )
 }
 
-function drawing(p) {
-  const { nodes, edges } = normalizeDrawing(p)
+function drawing(p, language) {
+  const { nodes, edges, root } = normalizeDrawing(p, language)
+  if (root) return nodes.map((n) => '  '.repeat(n.depth) + n.label).join('\n')
   const labels = new Map(nodes.map((n) => [n.id, n.label]))
   const isolated = new Map(labels)
   const links = edges.map(({ from, to, label, arrow }) => {
@@ -122,7 +123,9 @@ function plot(type, p, { hidden = [], zoom, visibleX }, values) {
     zoom = undefined
   const window =
     zoom &&
-    local('横轴显示范围 ', 'Visible x range ') +
+    (p.kind === 'bar'
+      ? local('类别显示范围 ', 'Visible category range ')
+      : local('横轴显示范围 ', 'Visible x range ')) +
       zoom.map((n) => Number(n.toFixed(2)) + '%').join(local(' 至 ', ' to '))
   if (type === 'function')
     return lines(
@@ -465,7 +468,7 @@ export function figureText(spec, snapshot = {}, visible = '', fallback = false) 
           .filter((e) => e.item)
           .map(({ item, index }) => panel(item, index, spec.static ? {} : state))
           .join('\n\n')
-      else if (spec.type === 'drawing') text = drawing(p)
+      else if (spec.type === 'drawing') text = drawing(p, spec.language)
       else if (spec.type === 'lesson') {
         sliders = lessonControls(p)
         text = lesson(spec, p, state, frame, fallback)

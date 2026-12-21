@@ -1,3 +1,4 @@
+import { controlIcon } from './control-icon.js'
 import { local, narrative } from '../locale/language.js'
 import { pvOp, schedulers, replacement } from '../systems.js'
 import { shownFrame } from '../timeline.js'
@@ -158,7 +159,7 @@ function pvView(p, s, seq, i, ctx) {
       hint(narrative('信号量 S', 'Semaphore S')),
       box(
         'delta',
-        ...(i ? [el('span', 'muted', x.before), ' → '] : []),
+        ...(i ? [el('span', 'muted', x.before), controlIcon('forward', 16)] : []),
         el('b', x.value < 0 ? 'warn' : '', x.value),
       ),
     ),
@@ -380,7 +381,11 @@ function pageView(p, s, seq, i, ctx) {
     out.push(
       row(
         narrative('访问位', 'Reference bits'),
-        ...x.bits.map((b, j) => chip((j === x.hand ? '↓ ' : '') + b, j === x.hand ? 'now' : '')),
+        ...x.bits.map((b, j) => {
+          const bit = chip(String(b), j === x.hand ? 'now' : '')
+          if (j === x.hand) bit.prepend(controlIcon('down'))
+          return bit
+        }),
         hint(narrative('指针指向框 ', 'Pointer at frame ') + (x.hand + 1)),
       ),
     )

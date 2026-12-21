@@ -92,6 +92,35 @@ function escapeCSV(value) {
   if (typeof value === 'string' && /^[\s\p{Cf}]*[=+@-]/u.test(s.normalize('NFKC'))) s = "'" + s
   return '"' + s.replaceAll('"', '""') + '"'
 }
+// Preserve source precision and order. A scatter series can have its own
+// sample count. Neither visibility nor chart zoom changes the original rows.
+export function chartTable(p, en = false) {
+  const unit = p.unit ? ' (' + p.unit + ')' : ''
+  if (p.kind === 'scatter')
+    return {
+      columns: [en ? 'Series' : '系列', 'X', 'Y' + unit],
+      rows: p.series.flatMap((s) => s.data.map(([x, y]) => [s.name, x, y])),
+    }
+  return {
+    columns: [en ? 'Category' : '类别', ...p.series.map((s) => s.name + unit)],
+    rows: p.labels.map((label, i) => [label, ...p.series.map((s) => s.data[i])]),
+  }
+}
+export function clipboardRows(columns, rows) {
+  return [columns, ...rows]
+    .map((row) =>
+      row
+        .map((value) => {
+          if (typeof value === 'number') return String(value)
+          return escapeCSV(value)
+            .slice(1, -1)
+            .replaceAll('""', '"')
+            .replace(/[\t\r\n]/g, ' ')
+        })
+        .join('\t'),
+    )
+    .join('\n')
+}
 export function exportRows(columns, rows) {
   return '\ufeff' + [columns, ...rows].map((row) => row.map(escapeCSV).join(',')).join('\r\n') + '\r\n'
 }

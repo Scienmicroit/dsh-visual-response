@@ -7,7 +7,7 @@ import { pieNotice } from '../engine/range.js'
 export function question({ id, spec, version }, snapshot, summary) {
   const { state = {}, frame, total, view = {} } = snapshot || {}
   const lines = [spec.title + ' · v' + version + (id ? ' · ID ' + id : '')]
-  const p = spec.type === 'lesson' && JSON.parse(spec.content)
+  const p = (spec.type === 'lesson' || spec.type === 'chart') && JSON.parse(spec.content)
   if (total)
     lines.push(
       progress(p?.kind, frame, total) ||
@@ -28,18 +28,17 @@ export function question({ id, spec, version }, snapshot, summary) {
           (state.w ?? p.w ?? 1),
       )
   }
-  if (spec.type === 'chart') {
-    const chart = JSON.parse(spec.content)
-    if (chart.kind === 'pie') {
-      const notice = pieNotice(chart, view.hidden)
-      if (notice) lines.push(notice)
-    }
+  if (spec.type === 'chart' && p.kind === 'pie') {
+    const notice = pieNotice(p, view.hidden)
+    if (notice) lines.push(notice)
   }
   if (view.visibleX?.length === 2 && view.visibleX.every(Number.isFinite))
     lines.push(local('当前横轴 x ∈ [', 'Visible x ∈ [') + view.visibleX.join(', ') + ']')
   else if (view.zoom)
     lines.push(
-      local('横轴显示范围 ', 'Visible x range ') +
+      (p.kind === 'bar'
+        ? local('类别显示范围 ', 'Visible category range ')
+        : local('横轴显示范围 ', 'Visible x range ')) +
         view.zoom.map((x) => Number(x.toFixed(2)) + '%').join(local(' 至 ', ' to ')),
     )
   if (view.hidden?.length)

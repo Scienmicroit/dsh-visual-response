@@ -68,6 +68,25 @@ export async function freeSvg({ page, card, frame, stream, naturalHeight, button
     await frame.locator('main > svg').waitFor()
     await naturalHeight()
   }
+  const guides = '<path d="M5 40H305 M5 80H305" stroke="gray" stroke-dasharray="3 3"/>'
+  await display('实验读数变化曲线', '<svg viewBox="0 0 310 100">' + guides + '</svg>')
+  await card.getByText(/可能缺少数据点/).waitFor()
+  assert.equal(await frame.locator('main > svg path').count(), 1)
+  await button('仅修复此图').click()
+  await card.getByText(/请只重绘这张图卡/).waitFor()
+  await page.evaluate(() => window.switchLocale('en'))
+  await card.getByText(/Data points or curves may be missing/).waitFor()
+  await page.evaluate(() => window.switchLocale('zh'))
+  await display(
+    '实验读数变化曲线（完整）',
+    '<svg viewBox="0 0 310 100">' +
+      guides +
+      '<polyline points="5,90 120,40 300,18" fill="none" stroke="blue"/></svg>',
+  )
+  assert.equal(await card.locator('.vr-alert').count(), 0)
+  console.log(
+    'PASS incomplete plot warning, original paths, manual repair, language and complete series',
+  )
   await display('光纤链路与校时信号', opticalLink)
   await checkLink(frame)
   const path = '.local/shots/free-svg'

@@ -91,10 +91,12 @@
   min-width: 0;
   white-space: pre-line;
 }
-.dt-table .dt-sort::after {
-  content: '↕';
-  font-size: 13px;
+.dt-table .dt-sort [data-glyph='sort'] {
   color: var(--muted);
+}
+.dt-table [aria-sort] [data-glyph='sort'],
+.dt-table th:not([aria-sort]) [data-glyph='down'] {
+  display: none;
 }
 .dt-table .dt-number .dt-sort {
   justify-content: flex-end;
@@ -102,13 +104,8 @@
 .dt-table [aria-sort] .dt-sort {
   color: var(--accent);
 }
-.dt-table [aria-sort='ascending'] .dt-sort::after {
-  content: '↑';
-  color: inherit;
-}
-.dt-table [aria-sort='descending'] .dt-sort::after {
-  content: '↓';
-  color: inherit;
+.dt-table [aria-sort='ascending'] [data-glyph='down'] {
+  transform: rotate(180deg);
 }
 .dt-table :is(.dt-missing, .dt-empty) {
   color: var(--muted);
