@@ -1,4 +1,5 @@
-import { readRecord, writeRecord, storageRoute } from './records.js'
+import { protectRecord, recoverRecord, readRecord, writeRecord, storageRoute } from './records.js'
+import { diagnosis } from './ui/diagnostics.js'
 import { registerRepair } from './repair.js'
 import { registerAccess } from './access.js'
 import { visualGuidance } from './guidance.js'
@@ -14,7 +15,25 @@ import { validate, isId, kinds } from './spec.js'
 export const name = 'dsh-visual-response'
 export const inject = ['tools', 'systemPrompt']
 export function createStore(root, ctx) {
-  const get = (id) => readRecord(root, id)
+  // DSH requires a lossless JSON tool result. Hand off the snapshot separately
+  // to presentationMeta, even when the host has cloned the result.
+  const snapshots = new Map()
+  async function get(id, session) {
+    try {
+      return await readRecord(root, id)
+    } catch (e) {
+      if (
+        session &&
+        isId(id) &&
+        ['ENOENT', 'size', 'metadata', 'json', 'schema', 'checksum', 'archive'].includes(e.code)
+      ) {
+        try {
+          return await recoverRecord(root, id, ctx, session)
+        } catch {}
+      }
+      throw e
+    }
+  }
   async function save(args, session, signal, context, fromInline = false) {
     const editing = Object.hasOwn(args, 'patch')
     let spec, parent
@@ -28,29 +47,43 @@ export function createStore(root, ctx) {
         spec = patchSpec(original, args.patch)
         parent = await save(original, session, signal, undefined, true)
       } else {
-        parent = await get(args.previous)
+        parent = await get(args.previous, session)
         if (session !== parent.session) throw Error('Previous visual unavailable in this conversation')
         spec = patchSpec(parent.spec, args.patch)
       }
       spec.previous = parent.id
     } else {
       spec = validate(args)
-      parent = spec.previous ? await get(spec.previous) : null
+      parent = spec.previous ? await get(spec.previous, session) : null
     }
     if (!editing && parent && (!session || session !== parent.session))
       throw Error('Previous visual unavailable in this conversation')
     const id = randomBytes(16).toString('hex')
     const version = (parent?.version ?? 0) + 1
-    await writeRecord(
-      root,
-      { id, version, session, spec, ...(fromInline ? { fromInline: true } : {}) },
-      signal,
-    )
-    return { id, version }
+    const record = { id, version, session, spec, ...(fromInline ? { fromInline: true } : {}) }
+    const raw = await writeRecord(root, record, signal)
+    const result = { id, version }
+    if (session) {
+      try {
+        const snapshot = await protectRecord(root, record, raw)
+        if (snapshot) {
+          snapshots.set(id, snapshot)
+          if (snapshots.size > 32) snapshots.delete(snapshots.keys().next().value)
+        }
+      } catch {
+        ctx?.logger?.warn?.('DSH Visual Response: recovery copy unavailable')
+      }
+    }
+    return result
   }
-  return { get, save, storage: storageRoute(root, ctx) }
+  function takeSnapshot(id) {
+    const snapshot = snapshots.get(id)
+    snapshots.delete(id)
+    return snapshot ? { snapshot } : {}
+  }
+  return { get, save, takeSnapshot, storage: storageRoute(root, ctx) }
 }
-export function createTool(store) {
+export function createTool(store, prefs) {
   return {
     name: 'visualize',
     host: 'independent',
@@ -64,7 +97,16 @@ export function createTool(store) {
     description:
       'Use when explicitly requested, for custom programs or revisions. Otherwise embed built-ins (including sliders and playback) in a dsh-visual JSON fence without calling this tool. Arguments: title, type, optional controls, content (JSON string for structured types). Never invent data. Embed the returned id once in a dsh-visual fence.',
     async execute(args, exec) {
-      return store.save(args, exec.agent?.session?.id, exec.signal, exec.agent?.session)
+      try {
+        if (prefs && !args.previous && args.patch === undefined && args.appearance === undefined) {
+          const { appearance } = prefs.get()
+          if (appearance !== 'default') args = { ...args, appearance }
+        }
+        return await store.save(args, exec.agent?.session?.id, exec.signal, exec.agent?.session)
+      } catch (error) {
+        if (error.code || exec.signal?.aborted || args.patch !== undefined || args.previous) throw error
+        throw Error(diagnosis(error, args.language === 'en', true))
+      }
     },
     output: {
       schema: {
@@ -90,7 +132,12 @@ export function createTool(store) {
                 '\n```',
         },
       ],
-      presentationMeta: (args, v) => (isId(args?.previous) ? { ...v, previous: args.previous } : v),
+      presentationMeta: (args, v) => ({
+        id: v.id,
+        version: v.version,
+        ...(isId(args?.previous) ? { previous: args.previous } : {}),
+        ...store.takeSnapshot?.(v.id),
+      }),
     },
     presentCall: (args) => ({
       card: 'generic',
@@ -104,7 +151,7 @@ export function apply(ctx) {
   const prefs = preferences(root, (id) => learning.clear(id))
   const learning = createAdaptive(prefs, Date.now, (id) => isLearningSession(ctx, id))
   const store = createStore(root, ctx)
-  const tool = createTool(store)
+  const tool = createTool(store, prefs)
   const reported = new Map()
   // Only fixed diagnostics. No user prompts, record identifiers or contents.
   function diagnostic(code) {
@@ -223,11 +270,12 @@ function mountRoutes(ctx, store, prefs, learning, access, capabilities, diagnost
       route('preferences', prefs.request, ['GET', 'POST']),
       route('record', async (req) => {
         try {
-          const { id, version, spec, fromInline } = await store.get(
+          const { id, version, spec, fromInline, recovered } = await store.get(
             new URL(req.url).searchParams.get('id'),
+            req.headers.get('x-dsh-visual-session'),
           )
           return Response.json(
-            { id, version, spec, fromInline },
+            { id, version, spec, fromInline, recovered },
             { headers: { 'cache-control': 'no-store' } },
           )
         } catch (e) {

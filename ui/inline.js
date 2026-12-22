@@ -101,8 +101,14 @@ function normalizePlot(spec) {
   } else {
     const plot = JSON.parse(content)
     let changed = false
-    for (const curve of plot.curves) {
-      const expr = normalizeMath(curve.expr, names)
+    for (const [i, curve] of plot.curves.entries()) {
+      let expr
+      try {
+        expr = normalizeMath(curve.expr, names)
+      } catch (e) {
+        e.visualPath = 'content.curves[' + i + '].expr'
+        throw e
+      }
       if (expr !== curve.expr) {
         curve.expr = expr
         changed = true
@@ -309,6 +315,7 @@ export function parseInline(raw) {
     })
     if (!kept.length || !omitted.length) throw error
     const note =
+      'VR-201 · ' +
       local('部分图形未显示。第 ', 'Some data was omitted. Series ') +
       omitted.join('、') +
       local(' 组数据或表达式无效。', ' has invalid data or an invalid expression.')

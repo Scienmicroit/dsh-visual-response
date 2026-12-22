@@ -135,6 +135,8 @@ test('progress is bounded, validates old data, coalesces playback and warns on f
   }
   w.write({ frame: 1, state: {} }, false)
   assert.equal(warning, 1)
+  assert.equal(rows.size, 257)
+  assert.equal(readProgress(key).frame, 1)
   assert.equal(rows.get('unrelated'), 'safe')
   db.key = () => {
     throw Error('Access denied')

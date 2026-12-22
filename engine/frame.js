@@ -18,6 +18,13 @@ const root = $('#root'),
   controls = $('#controls')
 document.documentElement.classList.toggle('dark', dark)
 document.body.dataset.kind = spec.type
+const autoStyle = ['function', 'formula', 'table'].includes(spec.type)
+  ? 'academic'
+  : ['board', 'chart'].includes(spec.type)
+    ? 'infographic'
+    : 'textbook'
+document.documentElement.dataset.appearance =
+  spec.appearance === 'auto' ? autoStyle : spec.appearance || 'default'
 // Only chart content can differ from the language of the player.
 if (spec.language) root.lang = spec.language
 const lesson = spec.type === 'lesson' ? JSON.parse(spec.content) : null

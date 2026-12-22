@@ -65,22 +65,37 @@ function parse(raw) {
     } catch {}
   }
 }
+// Keep at most 40 validated snapshots (under 1 MiB) until storage is writable.
+// A failed reset leaves a tombstone so stale progress cannot reappear on remount.
+const pendingWrites = new Map()
 export function readProgress(key) {
-  if (!key) return
+  if (!key?.startsWith(namespace)) return
+  let raw = pendingWrites.get(key)
   try {
-    const value = parse(localStorage.getItem(key))
-    if (value) {
-      delete value.savedAt
-      return value
+    const db = localStorage
+    if (raw === undefined) raw = db.getItem(key)
+    else {
+      const disk = parse(db.getItem(key))
+      if (raw !== null && disk?.savedAt > parse(raw).savedAt) {
+        pendingWrites.delete(key)
+        raw = JSON.stringify(disk)
+      } else saveProgress(key, raw === null ? undefined : parse(raw))
     }
   } catch {}
+  const value = parse(raw)
+  if (value) {
+    delete value.savedAt
+    return value
+  }
 }
-// Keep only metadata in memory. Other profiles, preferences and saved cards
-// are never eligible. A storage event invalidates an index from another tab.
 let index, storage
 if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => {
-    if (!e.key || e.key.startsWith(namespace)) index = undefined
+    if (!e.key || e.key.startsWith(namespace)) {
+      index = undefined
+      if (!e.key) pendingWrites.clear()
+      else pendingWrites.delete(e.key)
+    }
   })
 function usage(db, refresh = false) {
   if (!refresh && index && db === storage) return index
@@ -116,7 +131,18 @@ export function progressUsage() {
 }
 export function saveProgress(key, value) {
   if (!key) return true
-  if (!key.startsWith(namespace)) return false
+  if (!key.startsWith(namespace) || key.length > 256) return false
+  const time = Date.now()
+  let raw = null
+  if (value !== undefined) {
+    try {
+      raw = JSON.stringify({ ...value, savedAt: time })
+    } catch {
+      return false
+    }
+    if (!parse(raw)) return false
+  }
+  pendingWrites.delete(key)
   try {
     const db = localStorage
     if (value === undefined) {
@@ -124,29 +150,10 @@ export function saveProgress(key, value) {
       index?.delete(key)
       return true
     }
-    const time = Date.now()
-    const raw = JSON.stringify({ ...value, savedAt: time })
-    if (raw.length > 12000 || !parse(raw)) return false
     const rows = usage(db)
     const oldest = () => [...rows].filter(([k]) => k !== key).sort((a, b) => a[1].time - b[1].time)
-    try {
-      db.setItem(key, raw)
-    } catch (e) {
-      if (e.name !== 'QuotaExceededError') throw e
-      // Never wipe the namespace on an origin-wide quota error.
-      const candidate = oldest().find(([, v]) => v.length >= raw.length + key.length)
-      if (!candidate) throw e
-      const [k] = candidate,
-        prior = db.getItem(k)
-      db.removeItem(k)
-      try {
-        db.setItem(key, raw)
-      } catch (retry) {
-        if (prior) db.setItem(k, prior)
-        throw retry
-      }
-      rows.delete(k)
-    }
+    // Origin-wide quota failures use memory. Never evict other cards to try a failed write.
+    db.setItem(key, raw)
     rows.set(key, { length: key.length + raw.length, time })
     let used = 0
     for (const v of rows.values()) used += v.length
@@ -160,6 +167,8 @@ export function saveProgress(key, value) {
     return true
   } catch {
     index = undefined
+    pendingWrites.set(key, raw)
+    if (pendingWrites.size > 40) pendingWrites.delete(pendingWrites.keys().next().value)
     return false
   }
 }
@@ -175,8 +184,10 @@ export function progressWriter(key, warn) {
     pending = undefined
     const raw = JSON.stringify(value)
     if (last === raw) return
-    if (saveProgress(key, value) === false) warn?.()
-    else last = raw
+    if (saveProgress(key, value) === false) {
+      last = undefined
+      warn?.(pendingWrites.has(key))
+    } else last = raw
   }
   return {
     write(value, moving) {

@@ -230,6 +230,15 @@ export function sceneFor(text, previous, image = false) {
         ? sortGuide(text, language.english)
         : '',
     plain,
+    // Store intent flags only. Never feed arbitrary user text into a repair notice.
+    sourceRequest:
+      /源码|源代码|代码块|代码示例|(?:给|写|生成|输出|提供|返回|保存|导出).{0,12}(?:代码|文件|脚本)|\b(?:code|source|markup|snippet|script|file|save as|export to)\b/i.test(
+        q,
+      ),
+    requestedFigure:
+      /(?:绘制|画出|画个|画一|画张|可视化|做个|做一|生成|展示|给出).{0,30}(?:图|表格|演示|动画|卡片)|(?:请|帮我|给我)画|^(?:画|绘制)|\b(?:draw|plot|visuali[sz]e|graph|chart)\b/i.test(
+        q,
+      ),
     ...language,
     // Choose the example format only. Never infer permission to call a tool.
     toolExample:

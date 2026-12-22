@@ -446,6 +446,43 @@
   display: block;
   min-height: 0;
 }
+.vr-card:not([data-modal='open']) .vr-body[data-thumbnail] {
+  height: 400px;
+  overflow: clip;
+}
+.vr-card:not([data-modal='open']) .vr-body[data-thumbnail] iframe {
+  height: var(--vr-content-height);
+  transform-origin: top center;
+  transform: scale(var(--vr-scale));
+}
+.vr-card .vr-body .vr-thumbnail {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  width: 100%;
+  padding: 0 8px 8px;
+  background: transparent;
+  border: 0;
+  cursor: zoom-in;
+  font: inherit;
+  color: var(--vr-sub);
+}
+.vr-thumbnail span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--vr-soft);
+  border-radius: 9px;
+}
+.vr-card[data-modal='open'] .vr-body .vr-thumbnail {
+  display: none;
+}
+.vr-card .vr-thumbnail:is(:hover, :focus-visible) span {
+  color: var(--vr-g);
+}
 .vr-card:not([data-modal='open']) .vr-body:has(.vr-source) {
   min-height: 240px;
 }
@@ -485,6 +522,13 @@
   place-content: center;
   color: var(--vr-sub);
   font: inherit;
+}
+.vr-card .vr-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 8px;
 }
 .vr-card .vr-caption {
   padding: 2px 16px 10px;

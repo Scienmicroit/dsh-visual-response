@@ -6,6 +6,13 @@
 .dark{--fg:#e0e8ef;--bg:#161b22;--rule:#303843;--muted:#acb8c3;--accent:#64d5c1;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:clip}
+[data-appearance=academic]{--accent:#244c72}
+[data-appearance=academic] body{font-family:Georgia,"Songti SC",serif}
+[data-appearance=textbook]{--bg:#fffcf4;--accent:#2759a3;--rule:#dedacf}
+[data-appearance=infographic]{--bg:#faf9ff;--accent:#6d37c9;--rule:#dedaf3}
+.dark[data-appearance=academic]{--accent:#a5ccef}
+.dark[data-appearance=textbook]{--bg:#202022;--accent:#9bc6ff;--rule:#484542}
+.dark[data-appearance=infographic]{--bg:#191729;--accent:#c6a4ff;--rule:#413e56}
 .stage{min-height:0;flex:1;overflow:clip}
 .stage.scrollable{overflow:hidden auto}
 .sheet{display:contents}

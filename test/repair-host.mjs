@@ -98,6 +98,8 @@ const quizReply = [
   '请先作答。',
   quiz,
   '正确答案是 **5**。如果选 4，少加了一次。',
+  '## 再试一次',
+  quiz,
   '## 换一组',
   set,
   '### Answer key',
@@ -380,7 +382,9 @@ try {
   await box.press('Enter')
   const spoiler = page.locator('p').filter({ hasText: '正确答案是 5。' })
   const key = page.getByRole('heading', { name: 'Answer key', includeHidden: true })
-  const single = page.frameLocator('iframe[title="加法小测"]').last()
+  const singles = page.frameLocator('iframe[title="加法小测"]')
+  const single = singles.first()
+  const sibling = singles.nth(1)
   const group = page.frameLocator('iframe[title="联合练习"]').last()
   const pick = (name) => single.getByRole('button', { name, exact: true }).click()
   async function checkHidden() {
@@ -420,7 +424,18 @@ try {
   await pick('5')
   await single.locator('.grade.right').waitFor()
   await checkHidden()
+  const wrong = sibling.getByRole('button', { name: '4', exact: true })
+  await wrong.waitFor()
+  assert.equal(await sibling.locator('.grade').count(), 0)
+  await wrong.click()
+  await sibling.locator('.grade.wrong').waitFor()
+  await page.reload()
+  await single.locator('.grade.right').waitFor()
+  await sibling.locator('.grade.wrong').waitFor()
   await pick('再做一次')
+  await single.locator('.grade').waitFor({ state: 'detached' })
+  assert(await sibling.locator('.grade.wrong').isVisible())
+  console.log('PASS DSH identical sibling quizzes keep independent answers across reload and reset')
   await checkHidden()
   await group.getByRole('radio').nth(1).check()
   await group.getByText('下一题', { exact: true }).click()
@@ -464,9 +479,13 @@ try {
   await box.fill(failedPrompt)
   await box.press('Enter')
   await copy.nth(4).waitFor()
-  await page.locator('.vr-invalid:visible').nth(1).waitFor()
+  await page.locator('[data-chat-turn="5"] .vr-invalid:visible').nth(1).waitFor()
   assert.equal(failures, 2)
   assert.equal(await page.locator('[data-chat-turn="5"][data-vr-folded]').count(), 0)
+  // On long replays the first turn stays deferred until it approaches the viewport.
+  const original = page.locator('[data-chat-turn="1"]')
+  await original.locator('.vr-slot').last().scrollIntoViewIfNeeded()
+  await original.locator('.vr-repair-toggle').waitFor()
   assert.equal(await page.locator('.vr-repair-toggle').count(), 1)
   console.log('PASS DSH failed replacement retains the original without a second retry')
 

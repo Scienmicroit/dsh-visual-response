@@ -76,9 +76,21 @@ export async function replay({ browser, base, bootstrap }) {
     await page.locator('.vr-pending').waitFor({ state: 'attached' })
     await page.waitForTimeout(120)
     assert.equal(records, 0)
+    // Simulate a host that restores a conversation in a hidden window.
+    // Scrolling it into range must wait for visibility, then resume by itself.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
     await position(0)
+    assert.equal(records, 0)
+    await page.evaluate(() => {
+      delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
     await ready.waitFor()
     assert.equal(records, 1)
+    console.log('PASS saved figure loads once when the host window becomes visible')
     console.log('PASS distant inline and saved figures defer network and iframe creation')
 
     // A real first-paint timeout may retry once on return, never in a loop.

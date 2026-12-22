@@ -191,7 +191,9 @@ function usePreferences(session, global) {
     if (writing.current) return
     writing.current = !!change
     const serial = ++seq.current
-    wait(true)
+    // Focus refreshes can overlap an open menu. Only writes block another
+    // choice. Its newer serial also rejects the stale GET response.
+    wait(!!change)
     fail('')
     try {
       const res = await fetch(
@@ -533,6 +535,26 @@ export function GlobalPreferences({ sessions }) {
           value={data?.globalDetail}
           busy={busy}
           onChange={(detail) => sync({ detail })}
+        />
+        <SettingsSelect
+          title={t('appearance')}
+          labels={{
+            default: t('standardStyle'),
+            academic: t('academic'),
+            textbook: t('textbook'),
+            infographic: t('infographic'),
+            auto: t('autoStyle'),
+          }}
+          hints={{
+            default: t('standardStyleTip'),
+            academic: t('academicTip'),
+            textbook: t('textbookTip'),
+            infographic: t('infographicTip'),
+            auto: t('autoStyleTip'),
+          }}
+          value={data?.appearance}
+          busy={busy}
+          onChange={(appearance) => sync({ appearance })}
         />
       </div>
       <div className="vr-defaults-note">{t('globalHint')}</div>

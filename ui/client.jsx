@@ -8,6 +8,8 @@ import { ActionMenu } from './action-menu.jsx'
 import { CardTitle } from './card-title.jsx'
 import { ChartData } from './chart-data.jsx'
 import { chartTable, exportRows } from '../table.js'
+import { insertDraft } from './draft.js'
+import { diagnosis } from './diagnostics.js'
 import { pngBlob } from './export.js'
 import { inlineHeight, maxFrameWidth } from '../engine/budget.js'
 import { slide, slideStart, watchControl } from '../engine/viewport.js'
@@ -277,9 +279,11 @@ function Card({
   const incomplete = useMemo(() => !draft && missingPlot(spec), [draft, spec])
   const lesson = useMemo(() => (spec.type === 'lesson' ? JSON.parse(spec.content) : null), [spec])
   const maxWidth = useMemo(() => (draft ? undefined : figureWidth(spec, lesson)), [draft, spec, lesson])
+  const [naturalHeight, setNaturalHeight] = useState(0)
   const [layoutWarning, warnLayout] = useState(false)
   const [copyFallback, setCopyFallback] = useState(false)
   const [manual, setManual] = useState('')
+  const [confirmDraft, askDraft] = useState('')
   const asked = useRef(false)
   const [dataOpen, setDataOpen] = useState(false)
   const [zoom, setZoom] = useState(null)
@@ -388,6 +392,8 @@ function Card({
     asked.current = false
     setCopyFallback(false)
     setManual('')
+    askDraft('')
+    setNaturalHeight(0)
     dialog.current.style.removeProperty('--vr-content-height')
     slot.current.style.removeProperty('--vr-measured-width')
     fail('')
@@ -400,7 +406,9 @@ function Card({
       resume: () => send('resume'),
       onTimeout: () => fail(renderTimeout),
     })
-    const persistence = progressWriter(key, () => notify(t('saveFailed')))
+    const persistence = progressWriter(key, (cached) =>
+      notify(t(cached ? 'temporaryProgress' : 'saveFailed')),
+    )
     writer.current = persistence
     window.addEventListener('pagehide', persistence.flush)
     let steps
@@ -417,6 +425,7 @@ function Card({
         slot.current.style.setProperty('--vr-measured-width', Math.max(380, data) + 'px')
       }
       if (event === 'size' && inlineHeight(data) && dialog.current.dataset.modal !== 'open') {
+        setNaturalHeight(inlineHeight(data))
         dialog.current.style.setProperty('--vr-content-height', inlineHeight(data) + 'px')
       }
       if (event === 'layoutWarning') warnLayout(data === true)
@@ -483,7 +492,10 @@ function Card({
             ? question(record, progress.current, data)
             : actionPrompt(action, record, progress.current, data)
         if (dialog.current.hasAttribute('data-modal')) motion.current?.close()
-        if (callbacks.current.insert?.(text)) notify(t('appended'))
+        const outcome = callbacks.current.insert?.(text, key || slot.current)
+        askDraft(outcome === 'confirm' ? text : '')
+        if (outcome === 'confirm') return
+        if (outcome) notify(t('appended'))
         else {
           setManual(text)
           notify(t('copyHint'))
@@ -603,7 +615,22 @@ function Card({
     ['drawing', 'svg', 'diagram', 'formula'].includes(spec.type)
   const actions = draft ? [] : actionsFor(mounted)
   const compact = !!readOnly && !draft && !history && version <= 1
+  const thumbnail =
+    naturalHeight > 1280 &&
+    readOnly &&
+    !policy &&
+    !draft &&
+    !source &&
+    !dataOpen &&
+    !error &&
+    !spec.controls?.length &&
+    !spec.frames &&
+    !spec.actions?.length
   const modal = phase !== 'inline'
+  const excerpt =
+    thumbnail && ready && !modal && !spec.description && !notice
+      ? text().split('\n').slice(1).join(' · ').slice(0, 200)
+      : ''
   const full = modal ? t('exitFull') : t('full')
   return (
     <div
@@ -722,7 +749,8 @@ function Card({
                   reference={id || JSON.stringify(spec.title.slice(0, 96))}
                   layout={layoutWarning}
                   plot={incomplete}
-                  feedback={(message) => {
+                  feedback={(message, confirm) => {
+                    if (confirm) return askDraft(message)
                     if (message === t('appended')) notify(message)
                     else {
                       setManual(message)
@@ -749,9 +777,11 @@ function Card({
           </div>
         )}
         <div
+          data-thumbnail={thumbnail || undefined}
           className="vr-body"
           hidden={!!error && !source && !draft}
           style={{
+            '--vr-scale': thumbnail ? 352 / naturalHeight : undefined,
             '--vr-height':
               (spec.height ||
                 (spec.type === 'formula' ? 230 : 376) +
@@ -769,9 +799,16 @@ function Card({
             onLoad={syncLayout}
             ref={frame}
             style={draft ? { pointerEvents: 'none' } : undefined}
-            inert={dataOpen || source}
-            tabIndex={dataOpen || source || draft ? -1 : 0}
+            inert={dataOpen || source || (thumbnail && phase !== 'open')}
+            tabIndex={dataOpen || source || draft || (thumbnail && phase !== 'open') ? -1 : 0}
           />
+          {thumbnail && (
+            <button type="button" className="vr-thumbnail" onClick={() => motion.current.toggle()}>
+              <span>
+                {t('longFigure')} · {t('openFigure')} <Icon name="expand" />
+              </span>
+            </button>
+          )}
           {!ready && !error && (
             <div className="vr-loading" role="status">
               {t('drawing')}
@@ -817,7 +854,10 @@ function Card({
         )}
         {(incomplete || layoutWarning) && ready && !error && !source && (
           <div className="vr-alert" role="status">
-            <span>{t(incomplete ? 'missingPlot' : 'layoutWarning')}</span>
+            <span>
+              {incomplete ? 'VR-202 · ' : 'VR-301 · '}
+              {t(incomplete ? 'missingPlot' : 'layoutWarning')}
+            </span>
             <RepairDraft
               insert={insert}
               reference={id || JSON.stringify(spec.title.slice(0, 96))}
@@ -834,9 +874,27 @@ function Card({
             <button onClick={repair}>{t('copyRepair')}</button>
           </div>
         )}
+        {excerpt && <div className="vr-caption vr-excerpt">{excerpt}</div>}
+        {!draft && record.recovered && (
+          <div className="vr-caption" role="status">
+            {t('recovered')}
+          </div>
+        )}
         {!draft && (notice || (!error && spec.description)) && (
           <div className="vr-caption" aria-live="polite">
             {notice || spec.description}
+          </div>
+        )}
+        {confirmDraft && (
+          <div className="vr-alert" role="status">
+            <DraftConfirm
+              insert={insert}
+              text={confirmDraft}
+              finish={(message) => {
+                askDraft('')
+                notify(message)
+              }}
+            />
           </div>
         )}
         {manual && (
@@ -877,8 +935,11 @@ function Card({
     </div>
   )
 }
-async function load(path, signal) {
-  const res = await fetch(api + path, { signal })
+async function load(path, signal, session) {
+  const res = await fetch(api + path, {
+    signal,
+    ...(session && { headers: { 'x-dsh-visual-session': session } }),
+  })
   if (!res.ok) {
     const reason = res.headers.get('x-visual-error')
     const code = ['missing', 'damaged', 'storage', 'bundle'].includes(reason) ? reason : null
@@ -896,6 +957,22 @@ function loadMessage(signal, record = false, cause) {
 }
 // A user-initiated correction leaves the surrounding answer and valid
 // figures in place. Never insert model-generated instructions or send a turn.
+function DraftConfirm({ insert, text, finish }) {
+  return (
+    <>
+      <span>{t('keepDraft')}</span>
+      <button
+        type="button"
+        onClick={() => finish(insert?.(text, null, true) === true ? t('appended') : t('copyHint'))}
+      >
+        {t('appendDraft')}
+      </button>
+      <button type="button" onClick={() => finish('')}>
+        {t('cancelDraft')}
+      </button>
+    </>
+  )
+}
 function RepairDraft({ insert, reference, feedback, layout, plot = false }) {
   const [result, set] = useState('')
   const anchor = useRef()
@@ -913,14 +990,19 @@ function RepairDraft({ insert, reference, feedback, layout, plot = false }) {
             t(plot ? 'repairPlot' : layout ? 'repairLayout' : 'repairSingle') +
             ' ' +
             [label, reference].filter(Boolean).join(' ')
-          const message = insert?.(text) ? t('appended') : text
-          if (feedback) feedback(message)
-          else set(message)
+          const outcome = insert?.(text, anchor.current)
+          const message = outcome === true ? t('appended') : text
+          if (feedback) feedback(message, outcome === 'confirm')
+          else set(outcome === 'confirm' ? { text } : message)
         }}
       >
         {t('repairOne')}
       </button>
-      {result && <span role="status">{result}</span>}
+      {result && (
+        <span role="status">
+          {result.text ? <DraftConfirm text={result.text} insert={insert} finish={set} /> : result}
+        </span>
+      )}
     </span>
   )
 }
@@ -991,7 +1073,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
     wait(true)
     let fallback
     ;(async () => {
-      const record = await (await load('record?id=' + current, signal)).json()
+      const record = await (await load('record?id=' + current, signal, scope)).json()
       if (record.id !== current) throw Error(t('idMismatch'))
       const figures = storedFigures(record.spec)
       if (figures) {
@@ -1009,7 +1091,11 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
       if (previous && !readProgress(progressKey(scope, record.id, record.spec))) {
         try {
           const parent = await (
-            await load('record?id=' + previous, AbortSignal.any([signal, AbortSignal.timeout(1500)]))
+            await load(
+              'record?id=' + previous,
+              AbortSignal.any([signal, AbortSignal.timeout(1500)]),
+              scope,
+            )
           ).json()
           if (parent.id === previous) seed = inheritProgress(parent, record.spec, scope)
         } catch {
@@ -1196,7 +1282,7 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
     try {
       return { spec: parseInline(raw) }
     } catch (e) {
-      return { error: e.message, expression: e instanceof ExpressionError }
+      return { error: diagnosis(e, language === 'en'), expression: e instanceof ExpressionError }
     }
   }, [raw, streaming, language])
   const spec = result?.spec
@@ -1231,7 +1317,8 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
       />
       <details className="vr-invalid">
         <summary>
-          {result?.expression ? t('expression') : t('parse')} · {result?.error || t('oversize')}
+          {result?.expression ? t('expression') : t('parse')} ·{' '}
+          {result?.error || 'VR-110 · ' + t('oversize')}
           {t('openSource')}
         </summary>
         <pre>{raw.slice(0, maxInlineLength)}</pre>
@@ -1305,7 +1392,7 @@ function Tail({ useChat, turn, insert, scope, grade, submitQuiz }) {
       tokens,
       scope,
       JSON.parse(keys),
-      async (id) => (await load('record?id=' + id, AbortSignal.timeout(3000))).json(),
+      async (id) => (await load('record?id=' + id, AbortSignal.timeout(3000), scope)).json(),
       feedback,
     )
   }, [turn.turn, tokens, scope, keys])
@@ -1369,19 +1456,10 @@ export const plugin = {
           if (session?.projectionValues?.agentPreset === 'visual-learning')
             recordGrade(scope, spec, data, key)
         },
-        insert(text) {
+        insert(text, owner, append) {
           if (!binding || ctx.sessions.binding(scope) !== binding) return false
           try {
-            const input = ctx.conversation.input
-            if (
-              input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'append' }) !==
-              'applied'
-            )
-              return false
-            try {
-              input.for(binding.ctx).focus()
-            } catch {}
-            return true
+            return insertDraft(ctx.conversation.input, binding, text, owner, append)
           } catch {
             return false
           }

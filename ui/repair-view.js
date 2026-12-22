@@ -18,7 +18,7 @@ export function foldOriginal(marker, turn, [first, last], tokens, t) {
   const fence = '[data-plugin="dsh-visual-response"][data-slot="conversation.chat.markdown.fence"]'
   const count = original.querySelectorAll(fence).length
   const expected = tokens.filter((p) => typeof p !== 'string').length
-  if (!count || expected < count) return
+  if (!expected || expected < count) return
   if (
     original.querySelector('[data-text-interaction-source] > p') &&
     !tokens.some((p) => typeof p === 'string' && p.trim())

@@ -37,8 +37,15 @@ export const kinds = [
 export const isId = (v) => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v)
 const number = (v) => Number.isFinite(v) && Math.abs(v) <= 1e12
 const string = (v, limit = 160) => typeof v === 'string' && v.trim() && v.length <= limit
-function check(ok, why) {
-  if (!ok) throw new Error(why)
+function check(ok, why, visualPath, visualCode) {
+  if (!ok) throw Object.assign(Error(why), { visualPath, visualCode })
+}
+function fieldsOnly(obj, keys, prefix, msg) {
+  const extra = Object.keys(obj).find((k) => !keys.includes(k))
+  if (extra !== undefined) {
+    const key = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(extra) ? extra : '?'
+    throw Object.assign(Error(msg), { visualCode: 102, visualPath: prefix + key, unknownField: true })
+  }
 }
 
 // Some model replies put zoom options next to detail. Only move known
@@ -152,11 +159,13 @@ function checkDetail(detail, domain, count = 1) {
   }
 }
 
+export const appearances = ['default', 'academic', 'textbook', 'infographic', 'auto']
 export const parameters = {
   type: 'object',
   required: ['title', 'type', 'content'],
   additionalProperties: false,
   properties: {
+    appearance: { type: 'string', enum: appearances },
     title: { type: 'string', description: 'Concise title in the language of the user.' },
     language: {
       type: 'string',
@@ -271,17 +280,13 @@ export function svgViewBox(content) {
   return [0, 0, length('width'), length('height')]
 }
 export function validate(v) {
-  check(
-    v &&
-      !Array.isArray(v) &&
-      typeof v === 'object' &&
-      Object.keys(v).every((k) => Object.hasOwn(parameters.properties, k)),
-    'Unexpected fields',
-  )
+  check(v && !Array.isArray(v) && typeof v === 'object', 'Unexpected fields')
+  fieldsOnly(v, Object.keys(parameters.properties), '', 'Unexpected fields')
   check(
     kinds.includes(v.type) && string(v.title) && string(v.content, 64000),
     'Require type, title and nonempty content (max 64000 chars)',
   )
+  check(v.appearance === undefined || appearances.includes(v.appearance), 'Invalid appearance')
   // Inline answers sometimes use a locale tag. Keep the stored and rendered
   // value canonical without treating arbitrary text as a default language.
   if (v.language !== undefined && v.language !== 'zh' && v.language !== 'en') {
@@ -420,10 +425,11 @@ export function validate(v) {
     'arguments',
     ...(v.type === 'interactive' ? [] : ['x', 'y']),
   ])
-  for (const c of controls) {
+  for (const [i, c] of controls.entries()) {
     check(
       c && string(c.label, 60) && string(c.key, 32) && /^[a-zA-Z]\w*$/.test(c.key) && !used.has(c.key),
       'Invalid or duplicate control key',
+      'controls[' + i + '].key',
     )
     used.add(c.key)
     check(
@@ -435,6 +441,7 @@ export function validate(v) {
         c.step <= c.max - c.min &&
         (c.max - c.min) / c.step <= 1e6,
       'Invalid slider range',
+      'controls[' + i + ']',
     )
     check(
       Object.keys(c).every((k) => Object.hasOwn(parameters.properties.controls.items.properties, k)),
@@ -462,9 +469,9 @@ export function validate(v) {
         p.kind !== 'radar' || (p.labels.length >= 3 && p.labels.length <= 30),
         'Radar needs 3–30 axes',
       )
-      for (const line of p.series) {
+      for (const [i, line] of p.series.entries()) {
         check(
-          string(line.name, 80) &&
+          string(line?.name, 80) &&
             Array.isArray(line.data) &&
             line.data.length > 0 &&
             line.data.length <= 3000 &&
@@ -475,6 +482,8 @@ export function validate(v) {
                 : number(d) && (!['pie', 'radar'].includes(p.kind) || d >= 0),
             ),
           'Check chart data and label count',
+          'content.series[' + i + '].' + (string(line?.name, 80) ? 'data' : 'name'),
+          xy ? 113 : 103,
         )
       }
     } else {
@@ -554,7 +563,7 @@ function lessonSpec(spec, p = JSON.parse(spec.content)) {
       ['matrix', 'ns', 'sine', ...softwareKinds, ...mathKinds, ...everydayKinds].includes(p.kind),
     'This lesson needs interaction',
   )
-  const only = (...keys) => check(fields(p, ['kind', ...keys]), 'Unexpected lesson fields')
+  const only = (...keys) => fieldsOnly(p, ['kind', ...keys], 'content.', 'Unexpected lesson fields')
   if (everydayKinds.includes(p.kind)) return checkEveryday(p, only, check)
   if (softwareKinds.includes(p.kind)) return checkSoftware(p, only, check)
   if (systems.includes(p.kind)) return checkSystem(p, only, check)

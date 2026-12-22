@@ -1,4 +1,5 @@
 import { turnScenes, ordinary, sceneText, illustration } from './scenes.js'
+import { appearances } from './spec.js'
 import { currentPreset } from './adaptive.js'
 import { instructions, turnLanguage } from './guidance.js'
 import { createHash } from 'node:crypto'
@@ -36,6 +37,7 @@ export function preferences(root, onDisable) {
       global,
       override,
       mode: override ?? global,
+      appearance: read(defaults + '.appearance', appearances) ?? 'default',
       globalDetail,
       overrideDetail,
       detail: overrideDetail ?? globalDetail,
@@ -82,6 +84,10 @@ export function preferences(root, onDisable) {
       if (!Object.hasOwn(data, 'session') || Object.keys(data).length !== 2)
         throw Error('Expected session and a single preference')
       const headers = { 'cache-control': 'no-store' }
+      if (data.session === null && Object.hasOwn(data, 'appearance')) {
+        await write(null, '.appearance', appearances, data.appearance)
+        return Response.json(get(), { headers })
+      }
       if (Object.hasOwn(data, 'detail'))
         return Response.json(await setDetail(data.session, data.detail), { headers })
       if (Object.hasOwn(data, 'mode'))
@@ -165,7 +171,7 @@ export function registerVisual(ctx, tool, prefs) {
   function components(scope, preset) {
     const scene = current(scope)
     if (!scene) return ''
-    const { mode } = setting(scope)
+    const { mode, appearance } = setting(scope)
     if (mode === 'off') return ''
     const path = route(scope)
     if (!path) return ''
@@ -175,6 +181,15 @@ export function registerVisual(ctx, tool, prefs) {
       sceneText(scene, path === 'inline', learning, mode, compact),
       illustration(scene, mode, learning),
       turnLanguage(scene, mode),
+      appearance &&
+        appearance !== 'default' &&
+        (appearance === 'auto'
+          ? scene.english
+            ? 'For each new figure choose top-level appearance: academic for analysis, textbook for teaching, infographic for comparisons.'
+            : '新图卡顶层填写 appearance，按场景选择 academic（分析）、textbook（教学）或 infographic（对比）。'
+          : scene.english
+            ? 'On every new figure set top-level appearance to "' + appearance + '".'
+            : '每张新图卡顶层填写 "appearance":"' + appearance + '"。'),
     ]
       .filter(Boolean)
       .join('\n')

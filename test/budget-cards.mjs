@@ -25,6 +25,41 @@ export async function budgetCards({ page, frame, records, show }) {
     }),
   )
   await add({
+    type: 'svg',
+    appearance: 'academic',
+    title: '长图预览测试',
+    content:
+      '<svg viewBox="0 0 120 1400"><rect width="120" height="1400" fill="#eee"/><text y="1390">End</text></svg>',
+  })
+  const open = page.locator('.vr-thumbnail')
+  await open.waitFor()
+  assert.equal(await page.locator('.vr-body').evaluate((e) => e.clientHeight), 400)
+  assert.equal(await frame.locator('html').getAttribute('data-appearance'), 'academic')
+  await page.locator('.vr-excerpt').filter({ hasText: 'End' }).waitFor()
+  await open.click()
+  await page.locator('.vr-card[data-modal=open]').waitFor()
+  assert(await open.isHidden())
+  assert(await frame.getByText('End').isVisible())
+  await page.getByRole('button', { name: '退出全屏' }).click()
+  await open.waitFor()
+  console.log('PASS tall figure thumbnail, theme and fullscreen round trip')
+  await add({
+    title: '分组条形图',
+    type: 'chart',
+    static: true,
+    appearance: 'textbook',
+    content: JSON.stringify({
+      kind: 'bar',
+      labels: ['A', 'B'],
+      series: [
+        { name: '一', data: [21, 18] },
+        { name: '二', data: [14, 20] },
+      ],
+    }),
+  })
+  await frame.locator('canvas').first().waitFor()
+  assert.equal(await frame.locator('html').getAttribute('data-appearance'), 'textbook')
+  await add({
     title: '有限尺寸',
     content:
       '<div style="height:99999px;font-size:600px;display:grid;grid-template-columns:repeat(256, 1fr)">Text</div>',

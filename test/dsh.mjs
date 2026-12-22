@@ -178,8 +178,25 @@ try {
     assert.equal(await second.getByRole('slider', { name: '系数' }).inputValue(), '1.1')
     const copied = await copiedAnswer()
     assert.match(copied, /两个图元[\s\S]*参数曲线[\s\S]*系数 = 1[.]1/)
+    const ask = page.locator('.vr-card').nth(1).getByRole('button', { name: '追问' })
+    await ask.click()
+    await page.waitForFunction(() =>
+      document.querySelector('[data-composer-input]').innerText.includes('1.1'),
+    )
+    await second.getByRole('slider', { name: '系数' }).press('ArrowRight')
+    await ask.click()
+    await page.waitForFunction(() =>
+      document.querySelector('[data-composer-input]').innerText.includes('1.2'),
+    )
+    assert.doesNotMatch(await box.innerText(), /1\.1/)
+    await second.getByRole('slider', { name: '系数' }).press('ArrowLeft')
+    console.log('PASS DSH replaces only untouched same-card follow-ups')
     await box.fill('保留原草稿')
     await page.locator('.vr-card').nth(1).getByRole('button', { name: '追问' }).click()
+    const append = page.getByRole('button', { name: '追加到草稿' })
+    await append.waitFor()
+    assert.equal((await box.innerText()).trim(), '保留原草稿')
+    await append.click()
     await page.waitForFunction(() =>
       document.querySelector('[data-composer-input]').innerText.includes('1.1'),
     )
@@ -214,6 +231,23 @@ try {
     await page.reload()
     await frame.locator('circle').waitFor()
     await frame.getByText('斜率 = 2.2').waitFor()
+    if (!process.env.TEST_FALLBACK) {
+      // Only move this test fixture in the throwaway host profile.
+      assert(process.env.DSH_HOME?.startsWith(process.cwd() + '/.local/test-home.'))
+      assert.match(previous, /^[0-9a-f]{32}$/)
+      const path = process.env.DSH_HOME + '/dsh-visual-response/' + previous + '.json'
+      fs.renameSync(path, path + '.held')
+      try {
+        await page.reload()
+        await frame.locator('circle').waitFor()
+        await page.getByText(/原记录缺失或损坏/).waitFor({ timeout: 5000 })
+        await frame.getByText('斜率 = 2.2').waitFor()
+        assert(!fs.existsSync(path))
+      } finally {
+        fs.renameSync(path + '.held', path)
+      }
+      console.log('PASS DSH tool metadata restores a missing figure and keeps progress')
+    }
     const originalCopy = await copiedAnswer()
     assert.match(originalCopy, /抛物线与切线/)
     assert.match(originalCopy, /斜率 = 2[.]2/)

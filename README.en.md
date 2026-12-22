@@ -6,62 +6,68 @@ DSH Visual Response adds static diagrams, interactive demos, and equations to re
 
 ## Installation
 
-Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.4.0) from npm. Enable the plugin, reload DSH, and start a new conversation. Installation adds **Visual Chat** and **Visual Learning** while keeping your current default mode.
+Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.5.0) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
 
-To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.4.0. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
+To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.5.0. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
+
+```sh
+dsh plugin --profile desktop add dsh-visual-response@1.5.0
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
+```
+
+## Possible issues in 1.5.0
+
+- **Missing figures** — If the model promises a figure but omits it, the plugin may request one more reply. This consumes additional model usage. The check may trigger unnecessarily or miss an omission. If a figure is still missing, ask for it separately and specify the data to plot.
+- **Themes and tall figures** — Changing the theme leaves existing figures unchanged. Inline cards may use the default style if the model omits the theme. Click a tall static figure’s thumbnail to read it full screen.
+- **Recovery** — Copies take extra space. Older cards and cards without a valid copy may be unrecoverable. If a card opens from a copy, export it while you can. The original file remains unchanged.
+- **Progress** — If a notice says that progress is held in the current window, check local storage and reopen the card to retry saving before closing the window. Unsaved progress can be lost when the window closes.
+
+### Switching back to 1.4.0
+
+**If you cannot resolve the issue, we recommend switching to [1.4.0](https://github.com/Scienmicroit/dsh-visual-response/releases/tag/v1.4.0).** That version lacks figure themes, missing-figure detection and recovery from copies.
+
+1. In 1.5.0, export important cards as offline HTML and back up `$DSH_HOME/dsh-visual-response/` (normally `~/.dsh/dsh-visual-response/`). **Version 1.4.0 cannot read cards with an `appearance` field**, including inline figures and saved records. You can still open the HTML exports or reinstall 1.5.0 and return to the original chat.
+2. If any records are compressed, go to **Settings → Visual preferences → Figure storage and usage**, check usage and select **Restore JSON**. This leaves theme fields in place.
+3. Quit the DSH desktop app, run the following command and reopen DSH.
 
 ```sh
 dsh plugin --profile desktop add dsh-visual-response@1.4.0
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.4.0.tgz
 ```
-
-## Before upgrading from 1.4.0 to 1.5.0
-
-Version 1.4.0 can count inline figures in the current chat or scan all local chats on demand. It reports saved records and interaction progress separately. Version 1.5.0 adds the following features.
-
-- **Reading figures** — Choose a theme for new cards. Preview tall static figures and open them full screen. Distinguish line series by their patterns and markers.
-- **Follow-ups and repairs** — Confirm before appending to a draft you edited. Some errors include a code and the affected field. If the model promises a figure but omits it, the plugin can request a follow-up.
-- **Recovery** — New tool-generated cards can load from verified copies. If progress cannot be saved, the current window can hold it temporarily.
-
-### Possible issues after upgrading
-
-The missing-figure check can miss an omission or trigger unnecessarily. A follow-up consumes additional model usage. Themes apply to new cards, and inline figures can still use the default style if the model omits the theme. Recovery copies take extra space and may be unavailable for older cards. Closing the window can lose unsaved progress.
-
-**To stay on 1.4.0, use the pinned command above.** Before switching back, use 1.5.0 to export important cards as offline HTML, back up the figure directory and restore compressed records to JSON. Version 1.4.0 cannot read cards with an `appearance` field. Restoring JSON leaves that field in place. Open the exported HTML or return to 1.5.0 to view those cards in the original chat.
 
 ## Usage
 
-Choose a mode before sending your first message, then ask your question as usual.
+Choose an agent preset, then type and send your first message.
 
-| Mode | When to use it | Example |
+| Agent preset | When to use it | Example |
 | --- | --- | --- |
-| Standard and other existing modes | Keep your usual tools and permissions. The model can add visuals when the mode allows them. | What trends do you see in these experimental results? |
+| Built-in presets | Keep your usual tools and permissions. The model can add visuals when the preset allows them. | What trends do you see in these experimental results? |
 | Visual Chat (可视化对话) | Everyday questions, planning, decisions, and data comparisons | Which of these three options fits my budget and keeps my commute short? |
-| Visual Learning (可视化学习) | Step-by-step explanations, worked examples, predictions, and practice | How can a page fault occur without evicting a page? |
+| Visual Learning (可视化学习) | Step-by-step explanations, worked examples, predictions, and practice | Can you explain how the banker's algorithm works? |
 
 Menus, controls and the default names and descriptions of **Visual Chat** and **Visual Learning** follow the DSH interface. Other interface languages fall back to English. Custom names stay intact. Older DSH versions may show the original names.
 
-Replies and charts normally follow the question. You can request different languages, for example “Explain insertion sort in English with Chinese labels.” Switching the interface preserves previous replies and chart text. Built-in explanations use the language saved on each card, or the interface language for untagged cards.
+By default, replies and charts use the language of your question. You can specify each language separately. For example, “Explain insertion sort in Chinese and label the chart in English.” Switching the interface preserves previous replies and chart text. Built-in explanations use the language saved on each card, or the interface language for untagged cards.
 
 Click the line chart icon in the message composer to change settings for the **current conversation** (当前会话) or set **global defaults** (全局默认). Changes take effect on your next request.
 
-The button hides when the selected mode's tool permissions or prompt configuration prevent visual responses. Existing cards and saved preferences stay intact. Choosing Off keeps the button available so you can turn visuals back on. Global defaults are also available under **Settings → Visual preferences**. If support for a custom mode is uncertain, the menu shows a notice.
+The button hides when the selected preset's tool permissions or prompt configuration prevent visual responses. Existing cards and saved preferences stay intact. Choosing Off keeps the button available so you can turn visuals back on. Global defaults are also available under **Settings** → **Visual preferences**. If support for a custom preset is uncertain, the menu shows a notice.
 
 Both PTC and Minimal support visual preferences and answer detail. The model can embed built-in charts directly. When a tool call is needed, PTC calls `tools.visualize` through `run_code`, while Minimal calls `visualize` directly. Preferences leave DSH tool permissions unchanged.
 
 - **Visual preference** (配图偏好) offers Auto, Rich, Minimal, and Off. Depending on the question, the model can use static diagrams, interactive demos, or both, and split them across multiple cards.
+- **Figure theme** under **Settings** → **Visual preferences** offers Default, Academic, Textbook, Infographic and Auto. Auto asks the model to choose. Each new card keeps its theme when you change settings. Inline cards that omit the theme use Default. Explicit colors in custom figures are preserved.
 - **Answer detail** (回答详尽度) controls how much explanation you get, independently of reasoning effort. Use the DSH model menu to adjust reasoning effort.
 - In Visual Chat and Visual Learning, use **Conversation tools** (本会话工具) to adjust web access and read-only file access. DSH permissions still apply.
-- Depending on the card, you can play a demo, adjust parameters, copy text, view the card in full screen, or export a PNG or an offline HTML file. **Follow up** (追问) adds details about the current view to your draft so you can review it before sending. Offline HTML preserves the interface language and supported card state at export. Check any inputs and quiz responses before sharing.
-- **Reading a figure**. Full screen opens with the entire figure in view at its original aspect ratio. Use the minus and plus buttons, the slider between them, or a trackpad pinch to zoom. Use the wheel to scroll vertically or swipe with two fingers to scroll in any direction. Choose **Fit width** for tall figures. Double-click the figure or choose **Fit all** to see it all again. You can still drag to rotate 3D surfaces.
-- **Checking data**. On built-in charts use **More actions → View data** to copy original values, or **Download → CSV** to save all series, including hidden ones. Freehand SVGs have no source table. Layout and missing-data warnings are advisory.
+- Depending on the card, you can play a demo, adjust parameters, copy text, or view the card in full screen. Open **Download** to save a PNG or an offline HTML file. Open **More actions** to view the source, reset the card, or request a repair for just that figure. **Follow up** (追问) updates an untouched draft from the same card. If you have written your own text, choose whether to append or cancel. You send the draft yourself. Offline HTML preserves the interface language and supported card state at export. Check any inputs and quiz responses before sharing.
+- **Reading a figure.** Click a tall static figure’s thumbnail to open it. Line patterns and markers distinguish multiple series. Full screen opens with the entire figure in view at its original aspect ratio. Use **Zoom out**, **Zoom in**, the slider between them, or a trackpad pinch to zoom. Use the wheel to scroll vertically or swipe with two fingers to scroll in any direction. Choose **Fit width** for tall figures. Double-click the figure or choose **Fit all** to see it all again. You can still drag to rotate 3D surfaces.
+- **Checking data.** On built-in charts, use **More actions** → **View data** to copy original values or **Download** → **CSV** to save all series, including hidden ones. Freehand SVGs have no source table. Layout and missing-data warnings are advisory.
 - **Quizzes.** A simple question shows the answer and explanation in the card after you choose. A complex question tells you before you select that your choice will send a grading request to the current chat. For older questions, the request quotes the question and its options. The model explains the result in a new turn, which uses model tokens. Offline HTML sends nothing. Quiz sets show solutions after submission.
 
 ## Known limitations
 
 - **Flowcharts.** Two-way decisions branch from the left and right corners of a diamond in vertical charts and from the top and bottom in horizontal charts. In Mermaid flowcharts, branches and joins at ordinary nodes can share a short segment. Count the original connections when calculating the number of edges. Cycles, subgraphs, complex many-to-many connections and individually styled edges keep separate routes.
 
-- **Model output and validation.** The model chooses the visuals and writes the accompanying explanation. The plugin checks some structural and numerical constraints. It can also verify certain totals when they clearly refer to a single demo. Automatic repair runs at most once per turn. Check conclusions yourself when comparing alternatives or using freeform drawings or custom code.
+- **Model output and validation.** The model chooses the visuals and writes the accompanying explanation. The plugin checks some structural and numerical constraints. It can also verify certain totals when they clearly refer to a single demo. When a card is invalid or the model promises a figure but omits it, the plugin may request one correction per turn. This can use additional tokens. Check conclusions yourself when comparing alternatives or using freeform drawings or custom code.
 - **Checklists and recursion trees.** A plan supports up to 12 stages and 60 tasks in total. Markdown checkboxes are read-only. Older custom checklists can be restored when their tasks and groups are unambiguous. Built-in recursion trees use the same run as playback. Merge sort gives the left half the extra item. Quicksort uses the last element as pivot. Only some explicit steps in free-form diagrams and prose can be checked.
 - **Playback and counts.** The first playback position shows the initial state. Completed operations, visits, and clock cycles start at zero. A failed or blocked attempt can still appear in the history. Sorting demos count passes, partitions, or merges according to the algorithm and show heap construction separately. In a generic trace, the playback index identifies a snapshot. Static excerpts do not automatically number operations.
 - **Simulation scope.** Sorting demos support up to 50 numbers, or 12 in a static overview. Static data structure and system simulations show the final state. Long tables may show only the last few rows. Use the interactive version to inspect intermediate steps.
@@ -75,14 +81,14 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 
 - Interaction progress stays on the current client. Inline progress is scoped to the conversation, message and occurrence. Ambiguous older progress is not restored. Clearing local storage erases progress, and devices do not sync it automatically.
 - In Visual Learning, you can turn off adaptive explanations or clear the learning history. The plugin temporarily keeps up to eight recent answers per conversation. They expire after 30 minutes of inactivity or when the plugin restarts. DSH keeps its message history separately.
-- Cards created by the tool and their revision history are stored in `$DSH_HOME/dsh-visual-response/`, which defaults to `~/.dsh/dsh-visual-response/`. Deleting a conversation or uninstalling the plugin leaves these records in place. Back up the directory or export the cards as HTML before migrating. Deleting the records can prevent older cards from reloading.
+- Cards created by the tool and their revision history are stored in `$DSH_HOME/dsh-visual-response/`, which defaults to `~/.dsh/dsh-visual-response/`. Deleting a conversation or uninstalling the plugin leaves these records in place. Back up the directory or export the cards as HTML before migrating. New small cards have a recovery copy in the tool result. Larger cards have a separate compressed copy. If an original is missing or damaged, the plugin tries to read a verified copy in the original chat without overwriting anything. Keep your own backups for older cards and cards without a usable copy.
 
-- In Settings → Visual preferences → Figure storage and usage, select **Check usage** or **Refresh usage**. Inline figures cover replies available on the current chat branch. Saved records include figure files and revisions across chats on this host. Progress is local to this client. Inline and progress sizes are estimates. Keep them separate from file sizes. Hover over or focus a question mark for details.
+- Under **Settings** → **Visual preferences** → **Figure storage and usage**, select **Check usage** or **Refresh usage**. Inline figures cover replies available on the current chat branch. Saved records include figure files and revisions across chats on this host. Progress is local to this client. Inline and progress sizes are estimates. Keep them separate from file sizes. Hover over or focus a question mark for details.
 - Select **Scan all chats** to count inline figures across all local chats listed by DSH, including archived chats and replies before context compaction. Replies inherited by forks count once. Independently drawn figures count separately. The estimate uses the UTF-8 size of valid figure source text. The panel reports how many chats were skipped because they were unreadable or required migration. Cancel at any time or leave the panel to stop. **Refresh usage** does not scan history. Choose **Scan again** for new totals.
-- **Storage details** lists compression and file diagnostics. Compression applies only to saved records. It is lossless and skips damaged records. Cleanup deletes only temporary figure files older than 24 hours. **If you have compressed figures, select Restore JSON before downgrading.**
-- The client retains up to 256 recent progress entries, about 1 MiB in total. Older progress may be evicted. Failed saves show a notice. Saved figures are independent of progress.
+- **Storage details** lists compressed records and files with errors. **Compress and clean** losslessly compresses only saved records, skips damaged records, and deletes only temporary figure files older than 24 hours. **If you have compressed figures, select Restore JSON before downgrading.**
+- The client retains up to 256 recent progress entries, about 1 MiB in total. Older progress may be evicted. If a write fails, a notice appears. The window can hold up to 40 valid entries and retries when you reopen a card. Unsaved progress can be lost when the window closes.
 - Tested on DSH desktop `0.3.0-rc.4`. Routes rely on the host connection's access controls. Do not expose them directly. Missing permission hooks restrict optional tools or disable their settings.
-- Mermaid allows up to 180 countable nodes and 250 edges, 360 combined. Late results are discarded after six seconds. Synchronous browser layout cannot be forcibly interrupted. Answer checks have resource limits. Replies over 16,000 characters or six figures skip automatic resends. Use “Repair this figure” to draft a targeted follow-up.
+- Mermaid allows up to 180 countable nodes and 250 edges, 360 combined. Late results are discarded after six seconds. Synchronous browser layout cannot be forcibly interrupted. Answer checks have resource limits. Replies over 16,000 characters or six figures skip automatic resends. Use **Repair this figure** to draft a targeted follow-up.
 
 ## Development and testing
 
@@ -112,8 +118,9 @@ Thank you to the maintainers and contributors of these projects.
 
 ### Design references
 
-The following projects informed the design. You can use the plugin without installing them.
+The following projects inspired parts of the plugin's interaction design. None are required to use the plugin.
 
+- [Nagi-ovo/dsh-visualize](https://github.com/Nagi-ovo/dsh-visualize) — Design ideas for detecting missing visuals, recovering cards, protecting follow-up drafts and choosing themes.
 - [Zephinel/dsh-intelligent-ui](https://github.com/Zephinel/dsh-intelligent-ui) — Embedding cards in replies and overriding global preferences per conversation.
 - [rakutek/dsh-intelligent-ui](https://github.com/rakutek/dsh-intelligent-ui) — Previewing charts as a reply streams in and asking follow-up questions about the current interactive state.
 - [yunyv/dsh-intelligent-ui](https://github.com/yunyv/dsh-intelligent-ui) — Updating parts of a card and keeping earlier versions available.

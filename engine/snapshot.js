@@ -21,6 +21,8 @@ export async function png(chartImage) {
     getComputedStyle(root).color +
     ';font:14px/1.5 system-ui;display:grid;align-content:center'
   if (document.documentElement.classList.contains('dark')) wrapper.className = 'dark'
+  wrapper.dataset.appearance = document.documentElement.dataset.appearance
+  wrapper.style.fontFamily = getComputedStyle(root).fontFamily
   const style = document.createElement('style')
   style.textContent = css
   const copy = root.cloneNode(true)

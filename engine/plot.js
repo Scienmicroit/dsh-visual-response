@@ -1,5 +1,5 @@
 import { numberLabel } from '../locale/format.js'
-import { colorsFor } from './palette.js'
+import { colorsFor, seriesMark } from './palette.js'
 import { pieNotice } from './range.js'
 import * as ec from 'echarts/core'
 import { LineChart, BarChart, ScatterChart, PieChart, RadarChart } from 'echarts/charts'
@@ -177,7 +177,14 @@ export function plot(
     }).observe(root)
   }
   const fg = dark ? '#ccd6e2' : '#465264',
-    line = dark ? '#37404b' : '#e7ebf0'
+    line =
+      document.documentElement.dataset.appearance === 'textbook'
+        ? dark
+          ? '#524f46'
+          : '#dedacf'
+        : dark
+          ? '#37404b'
+          : '#e7ebf0'
   const colors = colorsFor(dark)
   const categories =
     p.kind === 'pie' || (p.kind === 'bar' && p.series.length === 1 && p.labels.length <= colors.length)
@@ -192,7 +199,7 @@ export function plot(
   const option = {
     animation: false,
     color: shared ? keys.map((k, i) => colorFor(k) || colors[i % colors.length]) : colors,
-    textStyle: { fontFamily: 'system-ui', color: fg },
+    textStyle: { fontFamily: getComputedStyle(root).fontFamily, color: fg },
     tooltip: {
       show: !fixed,
       trigger: polar || p.kind === 'scatter' ? 'item' : 'axis',
@@ -225,7 +232,8 @@ export function plot(
                 { type: 'slider', height: 16, bottom: 6, showDetail: false, borderColor: line },
               ],
         }),
-    series: p.series.map((l) => ({
+    series: p.series.map((l, i) => ({
+      ...(p.kind !== 'bar' && seriesMark(p.kind, i, p.series.length, spec.type === 'function')),
       name: l.name,
       type: p.kind,
       data: l.data,
@@ -233,7 +241,8 @@ export function plot(
       showSymbol: l.data.length < 32,
       symbolSize: p.kind === 'scatter' ? 9 : 6,
       barMaxWidth: 60,
-      itemStyle: p.kind === 'bar' ? { borderRadius: [4, 4, 0, 0] } : {},
+      itemStyle:
+        p.kind === 'bar' ? { borderRadius: [4, 4, 0, 0], ...seriesMark('bar', i, p.series.length) } : {},
     })),
   }
   if (p.kind === 'pie') {
@@ -271,7 +280,11 @@ export function plot(
       {
         type: 'radar',
         areaStyle: { opacity: 0.12 },
-        data: p.series.map((l) => ({ name: l.name, value: l.data })),
+        data: p.series.map((l, i) => ({
+          name: l.name,
+          value: l.data,
+          ...seriesMark(p.kind, i, p.series.length),
+        })),
       },
     ]
   }

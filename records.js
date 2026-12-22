@@ -77,7 +77,7 @@ async function bytesOf(path, packed = false) {
     await file.close()
   }
 }
-function decode(bytes, id) {
+function decode(bytes, id, recovery = false) {
   let raw
   try {
     raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
@@ -86,7 +86,7 @@ function decode(bytes, id) {
   }
   if (!raw || typeof raw !== 'object') throw recordError('metadata')
   const { checksum, ...record } = raw
-  if (checksum !== undefined && checksum !== hash(record)) throw recordError('checksum')
+  if ((recovery || checksum !== undefined) && checksum !== hash(record)) throw recordError('checksum')
   validateRecord(record, id)
   return record
 }
@@ -98,6 +98,51 @@ export async function writeRecord(root, record, signal) {
   if (Buffer.byteLength(raw) > maxRecordBytes) throw recordError('size')
   await mkdir(root, { recursive: true, mode: 0o700 })
   await publish(root, join(root, record.id + '.json'), raw, signal)
+  return raw
+}
+
+// Presentation metadata survives replay without echoing the figure to the model.
+// Limit the uncompressed payload too. Inline revision ancestors have no tool event.
+const maxSnapshot = 8192
+export async function protectRecord(root, record, raw) {
+  const bytes = await compress(raw)
+  const snapshot = bytes.toString('base64')
+  if (!record.fromInline && Buffer.byteLength(raw) <= maxSnapshot && snapshot.length <= maxSnapshot)
+    return snapshot
+  if (bytes.length <= maxRecordBytes) await publish(root, join(root, record.id + '.recovery.gz'), bytes)
+}
+
+async function sessionEvents(ctx, id) {
+  if (!id || !/^[\w.:-]{1,512}$/.test(id) || id === '.' || id === '..') return []
+  const live = ctx.get('sessions')?.get(id)
+  return live
+    ? live.surface.nodes.map((seq) => live.eventAt(seq))
+    : (await ctx.get('sessionQuery').readSurface(id)).events
+}
+
+// Read through a verified copy. Never overwrite a damaged original or turn a
+// stale session reference into a new file on disk.
+export async function recoverRecord(root, id, ctx, session) {
+  if (!isId(id)) throw recordError('invalidId')
+  try {
+    return readBackup(await bytesOf(join(root, id + '.recovery.gz'), true))
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err
+  }
+  const events = await sessionEvents(ctx, session)
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]
+    if (e?.type !== 'tool/result' || e.data?.message?.isError || e.data?.meta?.id !== id) continue
+    const snapshot = e.data.meta.snapshot
+    if (typeof snapshot !== 'string' || snapshot.length > maxSnapshot) continue
+    return readBackup(await expand(Buffer.from(snapshot, 'base64'), { maxOutputLength: maxSnapshot }))
+  }
+  throw recordError('missing')
+  function readBackup(bytes) {
+    const record = decode(bytes, id, true)
+    if (!session || record.session !== session) throw recordError('metadata')
+    return { ...record, recovered: true }
+  }
 }
 async function publish(root, target, raw, signal) {
   const temp = join(root, '.visual-' + randomUUID() + '.tmp')
@@ -145,11 +190,17 @@ export async function inspectStorage(root, action = 'stats') {
   }
   for await (const { name } of dir) {
     const match = /^([a-f0-9]{32})\.json(\.gz)?$/.exec(name)
-    if (!match && !/^\.visual-[0-9a-f-]{36}\.tmp$/.test(name)) continue
+    const backup = /^[a-f0-9]{32}\.recovery\.gz$/.test(name)
+    if (!match && !backup && !/^\.visual-[0-9a-f-]{36}\.tmp$/.test(name)) continue
     const path = join(root, name)
     try {
       const info = await lstat(path)
       if (!info.isFile()) continue
+      if (backup) {
+        result.bytes += info.size
+        result.backupBytes = (result.backupBytes || 0) + info.size
+        continue
+      }
       if (!match) {
         if (Date.now() - info.mtimeMs > 86400000) {
           result.temporary++
@@ -185,10 +236,7 @@ export async function inspectStorage(root, action = 'stats') {
 // Inspect just the selected branch. A cold session can be read without activating its agent.
 async function inlineUsage(ctx, id) {
   if (!id || !/^[\w.:-]{1,512}$/.test(id) || id === '.' || id === '..') return null
-  const live = ctx.get('sessions')?.get(id)
-  const events = live
-    ? live.surface.nodes.map((seq) => live.eventAt(seq))
-    : (await ctx.get('sessionQuery').readSurface(id)).events
+  const events = await sessionEvents(ctx, id)
   return countInline(events)
 }
 

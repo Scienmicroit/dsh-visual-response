@@ -133,7 +133,39 @@ async function check(stage, enabled) {
           await tab.click({ timeout: 5000 })
           const defaults = page.locator('.vr-defaults')
           await defaults.getByRole('heading', { name: '全局默认' }).waitFor()
-          assert.equal(await defaults.getByRole('button').count(), 5)
+          assert.equal(await defaults.getByRole('button').count(), 6)
+          // Refocusing the window starts a background read while the menu is open.
+          // A late GET must neither discard the click nor undo the saved value.
+          const prefPath = '**/api/dsh-visual-response/preferences'
+          const delayRead = async (route) => {
+            if (route.request().method() !== 'GET') return route.continue()
+            const response = await route.fetch()
+            await delay(750)
+            await route.fulfill({ response })
+          }
+          await defaults.getByRole('button', { name: /^图卡主题/ }).click()
+          await page.route(prefPath, delayRead)
+          const read = page.waitForResponse(
+            (r) => r.url().endsWith('/preferences') && r.request().method() === 'GET',
+          )
+          await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+          await page.getByRole('menu').getByText('教材', { exact: true }).click()
+          await (await read).finished()
+          await page.unroute(prefPath, delayRead)
+          await defaults.getByRole('button', { name: '图卡主题 · 教材' }).waitFor({ timeout: 2000 })
+          assert.equal(
+            readFileSync(join(root, name, 'preferences/default.appearance'), 'utf8'),
+            'textbook',
+          )
+          console.log('PASS theme selection while the window refreshes settings')
+          for (const theme of ['学术', '教材', '信息图', '自动', '默认']) {
+            await defaults.getByRole('button', { name: /^图卡主题/ }).click()
+            await page.getByRole('menu').getByText(theme, { exact: true }).click()
+            await defaults
+              .getByRole('button', { name: '图卡主题 · ' + theme })
+              .waitFor({ timeout: 4000 })
+          }
+          console.log('PASS native theme selector and persistence')
           const storage = defaults.locator('.vr-storage')
           const title = defaults.getByRole('heading', { name: '图卡存储与用量', exact: true })
           assert((await title.evaluate((el) => parseFloat(getComputedStyle(el).marginTop))) >= 20)

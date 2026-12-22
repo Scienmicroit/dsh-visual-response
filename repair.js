@@ -2,7 +2,7 @@ import { setImmediate as yieldTurn } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { parseInline } from './ui/inline.js'
-import { ExpressionError } from './math.js'
+import { diagnosis } from './ui/diagnostics.js'
 import { isId } from './spec.js'
 import { sortConflict, stepConflict } from './sorting.js'
 import { runConflict } from './run-counts.js'
@@ -13,18 +13,27 @@ function answerParts(text, completeOnly = false) {
   const out = [],
     prose = [],
     stepText = []
-  let open
+  let open,
+    markup = false
   for (const line of text.split(/\r?\n/)) {
     if (open) {
       const end = line.match(/^ {0,3}(`+|~+)[ \t]*$/)?.[1]
       if (end && end[0] === open.mark[0] && end.length >= open.mark.length) {
         if (open.lines) out.push(open.lines.join('\n').trim())
+        if (open.markup && open.svg && open.closed) markup = true
         open = undefined
+      } else if (open.markup) {
+        if (/^\s*<(?:svg|html|canvas|div)\b/i.test(line)) open.svg = true
+        if (/<\/(?:svg|html|canvas|div)>\s*$/i.test(line)) open.closed = true
       } else open.lines?.push(line)
     } else {
       const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
       if (match)
-        open = { mark: match[1], lines: /^dsh-vis(?:ual)?$/.test(match[2].trim()) ? [] : undefined }
+        open = {
+          mark: match[1],
+          markup: /^(?:svg|html|xml|)$/i.test(match[2].trim()),
+          lines: /^dsh-vis(?:ual)?$/.test(match[2].trim()) ? [] : undefined,
+        }
       else if (!/^\s*(?:>|\|)|^(?: {4}|\t)/.test(line)) {
         prose.push(line.replace(/\x60[^\x60]*\x60/g, ''))
         stepText.push(
@@ -36,7 +45,13 @@ function answerParts(text, completeOnly = false) {
     }
   }
   if (!completeOnly && open?.lines) out.push(open.lines.join('\n').trim())
-  return { blocks: out, prose: prose.join('\n'), stepText: stepText.join('\n') }
+  return {
+    markup,
+    incomplete: !!open,
+    blocks: out,
+    prose: prose.join('\n'),
+    stepText: stepText.join('\n'),
+  }
 }
 
 export function visualBlocks(text, completeOnly = false) {
@@ -175,36 +190,7 @@ export async function problems(text, signal, english = false, scene, lookup, dia
       else if (missingPlot(spec, { automatic: true })) reportPlot(index)
     } catch (e) {
       // No interpolated source, exception snippets or tool arguments in notices.
-      const hint = /Mermaid/.test(e.message)
-        ? say(
-            '精简关系图并移除指令、链接和点击动作，仅使用纯文本标签',
-            'Simplify the diagram and use plain text labels without directives, links or click actions',
-          )
-        : e instanceof ExpressionError
-          ? say(
-              '核对 expr 的变量、滑块和函数名，指数函数可写 Math.exp(-x)',
-              'Check expr variables, sliders and function names, for example Math.exp(-x)',
-            )
-          : e instanceof SyntaxError || /JSON/.test(e.message)
-            ? say('检查 JSON 引号、转义与括号', 'Check JSON quoting, escapes and brackets')
-            : e.message === 'Invalid chart language'
-              ? say(
-                  'language 只能填 "zh" 或 "en"，也可以省略',
-                  'Use "zh" or "en" for language, or omit it',
-                )
-              : /chart|series|labels/.test(e.message)
-                ? say(
-                    '核对图表类型、标签与每列数据的长度和数值',
-                    'Check chart type, labels, lengths and values',
-                  )
-                : /domain|range/.test(e.message)
-                  ? say('检查范围和滑块初值', 'Check ranges and slider defaults')
-                  : /svg/i.test(e.message)
-                    ? say('使用单个带 viewBox 的纯静态 SVG', 'Use one static SVG with a viewBox')
-                    : say(
-                        '检查内置类型、必填字段、字段类型与下标',
-                        'Check built-in types, required fields, data types and indices',
-                      )
+      const hint = diagnosis(e, english, true)
       errors.push(index + ' ' + hint)
     }
   }
@@ -260,9 +246,64 @@ export async function problems(text, signal, english = false, scene, lookup, dia
 }
 
 const plugin = 'dsh-visual-response'
-function lastAnswer(session, turn) {
+function missedFigure(text, scene, calls, results) {
+  if (scene.sourceRequest || scene.gradingReply || scene.plain || text.length > 16000) return false
+  const { blocks, prose, markup, incomplete } = answerParts(text)
+  if (
+    blocks.length ||
+    incomplete ||
+    /无法|不能绘|失败|缺少|没有足够|权限|未能|不能生成|不足以|\b(?:unable|cannot|can't|failed|missing|insufficient|denied)\b/i.test(
+      prose,
+    )
+  )
+    return false
+  // Never retry a host refusal or infer failure from a folded successful call.
+  if (calls.length) {
+    if (!calls.every((c) => c.name === 'visualize' && c.id)) return false
+    return calls.every((c) => {
+      const result = results.get(c.id)
+      return (
+        result?.isError && result.content?.some((b) => b.type === 'text' && /\bVR-1\d\d\b/.test(b.text))
+      )
+    })
+  }
+  if (
+    scene.requestedFigure &&
+    (markup || /^\s*<(svg|html|canvas)\b[^>]*>[\s\S]*<\/\1>\s*$/i.test(prose))
+  )
+    return true
+  const end =
+    prose
+      .trim()
+      .split(/[\n。！？!?]/)
+      .filter((s) => s.trim())
+      .at(-1)
+      ?.trim() || ''
+  if (
+    markup ||
+    end.length > 100 ||
+    /[?？]\s*$/.test(prose) ||
+    /如果|可以|要不要|是否|需要|愿意|\b(?:if|could|would|can|want)\b/i.test(end)
+  )
+    return false
+  if (
+    scene.requestedFigure &&
+    /^(?:(?:如下图所示|见下图|图示如下|下面是.{0,32}图)|(?:here is|here's|below is) (?:the |a )?(?:diagram|graph|plot|chart))[：:…]*$/i.test(
+      end,
+    )
+  )
+    return true
+  return /^(?:下面|接下来|现在|我|让我)(?:我|来|会|先|将|再|给你|为你|帮你|直接|现在|就)*(?:画|绘制|生成|展示|做)[^，；,.]{0,44}(?:图|图表|卡片|交互演示|可视化|动画)[：:…]*$|^(?:let me|i(?:'ll|’ll| will)) (?:now )?(?:draw|plot|render|visuali[sz]e|create|show) [^.,]{0,50}\b(?:diagram|graph|plot|chart|visualization|card|simulation)[.:…]*$/i.test(
+    end,
+  )
+}
+
+function lastAnswer(session, turn, scene) {
   const nodes = session.surface?.nodes
-  let response
+  let response,
+    delivered = false
+  const calls = [],
+    results = new Map()
   for (let i = (nodes?.length || 0) - 1; i >= 0; i--) {
     const ev = session.eventAt(nodes[i])
     if (ev?.type === 'turn/start') break
@@ -272,10 +313,20 @@ function lastAnswer(session, turn) {
         return
       if (source?.kind === 'user') break
     }
+    if (ev?.type === 'tool/result' && ev.data?.turn === turn) {
+      const m = ev.data.message
+      if (m?.toolCallId) results.set(m.toolCallId, m)
+    }
     if (ev?.type !== 'assistant/message') continue
     if (ev.data.turn !== turn) break
-    if (response !== undefined) continue
     const { message, interrupted } = ev.data
+    if (response !== undefined) {
+      for (const part of message?.content || []) {
+        if (part.type === 'tool-call') calls.push(part)
+        if (part.type === 'text' && /dsh-vis/.test(part.text)) delivered = true
+      }
+      continue
+    }
     if (
       interrupted ||
       ev.data.stream?.at(-1)?.chunk?.reason?.kind === 'max-tokens' ||
@@ -288,7 +339,8 @@ function lastAnswer(session, turn) {
       .map((c) => c.text)
       .join('')
   }
-  return response
+  if (response === undefined) return
+  return { text: response, missed: !delivered && missedFigure(response, scene, calls, results) }
 }
 export function registerRepair(ctx, active, current, lookup, diagnostic) {
   const attempted = new WeakMap()
@@ -310,11 +362,26 @@ export function registerRepair(ctx, active, current, lookup, diagnostic) {
           !current(agent).plain &&
           active(agent)
         if (!eligible()) return
-        const text = lastAnswer(session, turn)
-        if (!text) return
-        const english = current(agent).english
-        const errors = await problems(text, signal, english, current(agent), lookup, diagnostic)
-        if (!errors.length || !eligible() || lastAnswer(session, turn) !== text) return
+        const scene = current(agent)
+        const answer = lastAnswer(session, turn, scene)
+        if (!answer) return
+        const { text, missed } = answer
+        const english = scene.english
+        const errors = await problems(
+          text,
+          signal,
+          english,
+          scene,
+          lookup && ((id) => lookup(id, session.id)),
+          diagnostic,
+        )
+        if (missed && !errors.length)
+          errors.push(
+            english
+              ? 'No usable figure was delivered. Include a complete built-in JSON figure in a dsh-visual fence in the reply. If data is insufficient explain the gap without guessing'
+              : '尚未交付可用图卡。请直接在正文的 dsh-visual 围栏中给出完整内置图卡 JSON。资料不足则说明缺项，禁止编造',
+          )
+        if (!errors.length || !eligible() || lastAnswer(session, turn, scene)?.text !== text) return
         // Some hosts show both steps, others only the closing one. Always
         // request a complete answer so the client can fold the first step.
         if (text.length > 16000 || visualBlocks(text).length > 6 || errors.length > 3) {

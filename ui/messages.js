@@ -32,6 +32,10 @@ export const zh = {
   storageProgressSize: '进度数据量',
   storageApprox: '约 ',
   storageDetails: '存储详情',
+  keepDraft: '输入框里已有草稿，是否保留原文并追加？',
+  appendDraft: '追加到草稿',
+  cancelDraft: '取消',
+  recovered: '原记录缺失或损坏，已从校验通过的副本加载。建议导出备份。',
   historyInline: '全部会话的正文图卡',
   historyInlineHelp:
     '读取 DSH 列出的全部本机会话，包括已归档的会话和上下文压缩前的回答。分支继承的同一条回答只计一次。只估算有效图卡源码的 UTF-8 大小，不含独立记录和交互进度。',
@@ -54,7 +58,7 @@ export const zh = {
   storageSourceHelp:
     '按正文图卡源文本的 UTF-8 字节数估算，不含普通对话文字。DSH 可能压缩会话，实际磁盘占用会有所不同。',
   storageUsedHelp:
-    '独立图卡文件的大小之和。已压缩的记录按压缩后大小计算，不含会话正文、临时文件或交互进度。',
+    '独立图卡文件及本地恢复副本的大小之和。已压缩的记录按压缩后大小计算，不含会话正文、临时文件或交互进度。',
   storageProgressSizeHelp:
     '按本客户端保存进度的键名和内容估算，每个 UTF-16 编码单元按 2 字节计算。进度合计上限约为 1 MiB。',
   packedHelp: '已无损压缩的独立记录数。图卡仍可查看和操作，降级插件前请先还原为 JSON。',
@@ -128,6 +132,17 @@ export const zh = {
   answerTitle: '　回答 · ',
   preferences: '可视化偏好',
   chatPreferences: '会话可视化偏好',
+  appearance: '图卡主题',
+  standardStyle: '默认',
+  academic: '学术',
+  textbook: '教材',
+  infographic: '信息图',
+  autoStyle: '自动',
+  standardStyleTip: '新图卡沿用默认配色和字体',
+  academicTip: '低饱和配色和衬线字体，适合数据分析',
+  textbookTip: '暖色背景和清晰的辅助线，适合分步讲解',
+  infographicTip: '鲜明的对比色，突出类别差异',
+  autoStyleTip: '让模型按新图卡的用途选择主题',
   visualPreference: '配图偏好',
   globalHint: '适用于支持可视化的模式。单独设置过的会话优先使用自己的偏好。',
   checkingPreset: '正在检查当前模式是否支持可视化…',
@@ -144,6 +159,9 @@ export const zh = {
   missingStep: '原图中找不到这一步。',
   appended: '已追加到输入框，编辑后可发送。',
   copyHint: '可复制下方追问。',
+  temporaryProgress: '进度暂存于当前窗口，重新打开图卡时会重试保存。关闭窗口后可能丢失。',
+  longFigure: '长图预览',
+  openFigure: '全屏查看',
   saveFailed: '进度未保存，请检查本地存储空间。',
   htmlFail: 'HTML 导出失败，请重试。',
   exportTimeout: '导出超时，请重试。',
@@ -248,6 +266,10 @@ export const en = {
   storageProgressSize: 'Progress data',
   storageApprox: '≈ ',
   storageDetails: 'Storage details',
+  keepDraft: 'Keep your current draft and append this request?',
+  appendDraft: 'Append to draft',
+  cancelDraft: 'Cancel',
+  recovered: 'The original is missing or damaged. Loaded a verified copy. Consider exporting a backup.',
   historyInline: 'Inline figures across all chats',
   historyInlineHelp:
     'Reads all local chats listed by DSH, including archived chats and replies before context compaction. Shared replies inherited by forks count once. The estimated UTF-8 source size excludes separate records and progress.',
@@ -271,7 +293,7 @@ export const en = {
   storageSourceHelp:
     'Estimated UTF-8 size of inline figure source text, excluding ordinary chat text. DSH may compress chats, so the size on disk can differ.',
   storageUsedHelp:
-    'Total size of saved figure files after any compression. Excludes chat text, temporary files and progress.',
+    'Size of saved figures and local recovery copies after compression. Excludes chat text, temporary files and progress.',
   storageProgressSizeHelp:
     'Estimated size of progress keys and values at two bytes per UTF-16 code unit. This client keeps up to about 1 MiB.',
   packedHelp:
@@ -355,6 +377,17 @@ export const en = {
   answerTitle: '  Answer · ',
   preferences: 'Visual preferences',
   chatPreferences: 'Chat visual preferences',
+  appearance: 'Figure theme',
+  standardStyle: 'Default',
+  academic: 'Academic',
+  textbook: 'Textbook',
+  infographic: 'Infographic',
+  autoStyle: 'Auto',
+  standardStyleTip: 'Use the default palette and font for new figures',
+  academicTip: 'Muted colors and serif type for analysis',
+  textbookTip: 'A warm background and distinct guides for lessons',
+  infographicTip: 'Contrasting colors for comparisons',
+  autoStyleTip: 'Let the model choose a theme for each new figure',
   visualPreference: 'Visuals',
   globalHint:
     'These defaults apply to modes that support visuals. Individual chat settings take precedence.',
@@ -372,6 +405,10 @@ export const en = {
   missingStep: 'Step not found in the original example.',
   appended: 'Added to your draft. Review it before sending.',
   copyHint: 'Copy the follow-up below.',
+  temporaryProgress:
+    'Progress is kept in this window. Reopening the card retries saving. Closing the window may lose progress.',
+  longFigure: 'Long figure preview',
+  openFigure: 'View full screen',
   saveFailed: 'Progress could not be saved. Check local storage.',
   htmlFail: 'HTML export failed. Please retry.',
   exportTimeout: 'Export timed out. Please retry.',
