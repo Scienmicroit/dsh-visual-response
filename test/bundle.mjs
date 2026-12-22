@@ -133,9 +133,9 @@ async function check(stage, enabled) {
           await tab.click({ timeout: 5000 })
           const defaults = page.locator('.vr-defaults')
           await defaults.getByRole('heading', { name: '全局默认' }).waitFor()
-          assert.equal(await defaults.getByRole('button').count(), 3)
+          assert.equal(await defaults.getByRole('button').count(), 5)
           const storage = defaults.locator('.vr-storage')
-          const title = defaults.getByRole('heading', { name: '本地图卡存储空间', exact: true })
+          const title = defaults.getByRole('heading', { name: '图卡存储与用量', exact: true })
           assert((await title.evaluate((el) => parseFloat(getComputedStyle(el).marginTop))) >= 20)
           assert.equal(await storage.getByRole('status').count(), 0)
           await storage.getByRole('button', { name: '查看用量' }).click()
@@ -143,14 +143,43 @@ async function check(stage, enabled) {
           await refresh.waitFor({ timeout: 6000 })
           const usage = storage.getByRole('status')
           assert.deepEqual(await usage.locator('dt').allTextContents(), [
-            '已用空间',
-            '图卡记录',
+            '正文内嵌图卡',
+            '独立存储记录',
+            '交互进度',
+            '正文图卡数据量',
+            '独立存储空间',
+            '进度数据量',
+          ])
+          assert.equal(await usage.locator('dd').nth(4).innerText(), '0 B')
+          const details = storage.locator('details')
+          assert.equal(await details.locator('dl').isVisible(), false)
+          await details.locator('summary').click()
+          assert.deepEqual(await details.locator('dt').allTextContents(), [
             '已压缩',
             '过期临时文件',
             '异常记录',
             '已跳过的文件',
           ])
-          assert.match(await usage.locator('dd').first().innerText(), /^\d+(\.\d+)? (B|KiB|MiB|GiB)$/)
+          const help = storage.locator('.vr-storage-info')
+          assert.equal(await help.locator('svg').count(), 11)
+          const bubble = page.getByRole('tooltip')
+          for (const button of await help.all()) {
+            await button.hover()
+            await bubble.waitFor({ timeout: 3000 })
+            assert((await bubble.innerText()).length > 16)
+            await page.mouse.move(0, 0)
+            await bubble.waitFor({ state: 'hidden' })
+          }
+          await details.locator('summary').click()
+          await page.mouse.move(0, 0)
+          await page.keyboard.press('Shift+Tab')
+          await bubble.filter({ hasText: 'UTF-16' }).waitFor()
+          await page.keyboard.press('Escape')
+          await bubble.waitFor({ state: 'hidden' })
+          await defaults.screenshot({ path: join(output, 'storage-' + stage + '.png') })
+          console.log(
+            'PASS storage summary, details, eleven native help icons, hover, keyboard and Escape',
+          )
           const response = page.waitForResponse(
             (r) =>
               r.url().endsWith('/api/dsh-visual-response/storage') && r.request().method() === 'GET',
@@ -159,6 +188,54 @@ async function check(stage, enabled) {
           assert((await response).ok())
           await refresh.waitFor()
           assert.equal(await storage.getByRole('button', { name: '查看用量' }).count(), 0)
+          const history = storage.locator('.vr-storage-history')
+          const scan = history.getByRole('button', { name: '统计全部会话' })
+          await scan.click()
+          await history.getByRole('button', { name: '重新统计' }).waitFor({ timeout: 6000 })
+          assert.equal(await history.locator('strong').innerText(), '0 张 · 0 B')
+          assert.equal(await history.getByRole('alert').count(), 0)
+          console.log('PASS explicit history scan with no figures')
+          if (stage === 'installed') {
+            const url = '**/api/dsh-visual-response/storage'
+            const block = Promise.withResolvers()
+            const again = history.getByRole('button', { name: '重新统计' })
+            await page.route(
+              url,
+              async (route) => {
+                await block.promise
+                await route.abort()
+              },
+              { times: 1 },
+            )
+            const pending = page.waitForRequest(url)
+            await again.click()
+            await pending
+            await history.getByRole('button', { name: '取消统计' }).click()
+            block.resolve()
+            await history.getByText(/已取消统计/).waitFor()
+            assert.equal(await history.locator('strong').count(), 0)
+            const part = { total: 3, checked: 3, skipped: 1, count: 2, bytes: 400 }
+            const respond = async (done) =>
+              page.route(
+                url,
+                (route) =>
+                  route.fulfill({
+                    contentType: 'application/x-ndjson',
+                    body: JSON.stringify({ ...part, done }) + '\n',
+                  }),
+                { times: 1 },
+              )
+            await respond(false)
+            await scan.click()
+            await history.getByText(/未能完成统计/).waitFor()
+            assert.equal(await history.locator('strong').count(), 0)
+            await respond(true)
+            await scan.click()
+            await history.getByText(/已读取会话 2 \/ 3/).waitFor()
+            assert.match(await history.getByRole('alert').innerText(), /有 1 个会话/)
+            assert.equal(await history.locator('strong').innerText(), '2 张 · 约 400 B')
+            console.log('PASS cancel, truncated response and partial history with retry')
+          }
           await storage.getByRole('button', { name: '压缩并清理' }).click()
           await storage.getByRole('button', { name: '确认压缩并清理' }).waitFor()
           await storage.getByText(/如需降级插件/).waitFor()

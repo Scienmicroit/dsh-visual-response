@@ -2,6 +2,8 @@ import { useLanguage, t } from './locale.js'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Menu,
+  Tooltip,
+  IconQuestionOutlineRegular,
   IconCheckOutlineRegular,
   IconChevronDownOutlineRegular,
   IconChevronLeftOutlineRegular,
@@ -17,6 +19,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useLearning } from './learning.jsx'
 import { useAccess } from './access.jsx'
+import { progressUsage } from './progress.js'
 
 const endpoint = '/api/dsh-visual-response/preferences'
 const changes = new EventTarget()
@@ -296,7 +299,119 @@ function storageSize(bytes) {
   return (bytes / 1024 ** unit).toFixed(1) + ' ' + ['B', 'KiB', 'MiB', 'GiB'][unit]
 }
 
-function StorageSettings() {
+function MetricLabel({ label }) {
+  return (
+    <>
+      {t(label)}
+      <Tooltip label={t(label + 'Help')} side="top" maxWidth={300} portal openOnClick>
+        <button type="button" className="vr-storage-info" aria-label={t(label)}>
+          <IconQuestionOutlineRegular aria-hidden="true" />
+        </button>
+      </Tooltip>
+    </>
+  )
+}
+
+function Metric({ label, value }) {
+  return (
+    <div>
+      <dt>
+        <MetricLabel label={label} />
+      </dt>
+      <dd>{value ?? '—'}</dd>
+    </div>
+  )
+}
+
+const storageEndpoint = '/api/dsh-visual-response/storage'
+const storageHeaders = { 'content-type': 'application/json', 'x-dsh-visual': 'storage' }
+const estimate = (group) => group && (group.bytes ? t('storageApprox') : '') + storageSize(group.bytes)
+
+function HistoryUsage({ disabled }) {
+  const language = useLanguage()
+  const scan = useRef(null)
+  const [state, set] = useState({})
+  useEffect(() => () => scan.current?.abort(), [])
+  async function start() {
+    if (scan.current) {
+      scan.current.abort()
+      scan.current = null
+      set({ cancelled: true })
+      return
+    }
+    const controller = new AbortController()
+    scan.current = controller
+    set({ running: true })
+    try {
+      const response = await fetch(storageEndpoint, {
+        method: 'POST',
+        headers: storageHeaders,
+        body: JSON.stringify({ action: 'history' }),
+        signal: controller.signal,
+      })
+      if (!response.ok) throw Error()
+      let buffer = '',
+        result
+      for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+        controller.signal.throwIfAborted()
+        const lines = (buffer + chunk).split('\n')
+        buffer = lines.pop()
+        for (const line of lines) {
+          result = JSON.parse(line)
+          if (!result.done) set({ ...result, running: true })
+        }
+      }
+      controller.signal.throwIfAborted()
+      if (!result?.done || buffer || result.checked !== result.total) throw Error()
+      set({ ...result, time: new Date() })
+    } catch {
+      if (!controller.signal.aborted) set({ error: true })
+    } finally {
+      if (scan.current === controller) scan.current = null
+    }
+  }
+  const { total, checked, skipped, running, done } = state
+  return (
+    <div className="vr-storage-history">
+      <div>
+        <div className="vr-storage-history-title">
+          <MetricLabel label="historyInline" />
+        </div>
+        <div aria-live="polite" aria-atomic="true">
+          {done && (!total || skipped < total) && (
+            <strong>
+              {state.count} {t(state.count === 1 ? 'historyFigure' : 'historyFigures')} ·{' '}
+              {estimate(state)}
+            </strong>
+          )}
+          <div className="vr-storage-help">
+            {running
+              ? t('historyScanning')
+              : done
+                ? t('historyRead')
+                : t(
+                    state.error ? 'historyError' : state.cancelled ? 'historyCancelled' : 'historyIntro',
+                  )}
+            {total != null && ` ${running ? checked : checked - skipped} / ${total}`}
+            {done && ` · ${state.time.toLocaleTimeString(language, { hour12: false })}`}
+          </div>
+          {done && skipped > 0 && <div role="alert">{t('historySkipped').replace('#', skipped)}</div>}
+        </div>
+      </div>
+      <button
+        type="button"
+        className="vr-defaults-selector"
+        onClick={start}
+        disabled={disabled && !running}
+      >
+        {t(running ? 'historyCancel' : done ? 'historyRefresh' : 'historyScan')}
+      </button>
+    </div>
+  )
+}
+
+function StorageSettings({ session }) {
+  const language = useLanguage()
   const [data, set] = useState(null),
     [busy, wait] = useState(false),
     [error, fail] = useState(false)
@@ -307,25 +422,24 @@ function StorageSettings() {
     fail(false)
     ask(false)
     try {
-      const r = await fetch('/api/dsh-visual-response/storage', {
+      const r = await fetch(storageEndpoint, {
         cache: 'no-store',
         signal: AbortSignal.timeout(60000),
-        ...(action
-          ? {
-              method: 'POST',
-              headers: { 'content-type': 'application/json', 'x-dsh-visual': 'storage' },
-              body: JSON.stringify({ action }),
-            }
-          : {}),
+        headers: {
+          ...(session && { 'x-dsh-visual-session': session }),
+          ...(action && storageHeaders),
+        },
+        ...(action && { method: 'POST', body: JSON.stringify({ action }) }),
       })
       if (!r.ok) throw Error()
-      set(await r.json())
+      set({ ...(await r.json()), progress: progressUsage() })
     } catch {
       fail(true)
     } finally {
       wait(false)
     }
   }
+  const count = (n, unit = '条') => (n == null ? null : language === 'zh' ? n + ' ' + unit : n)
   return (
     <>
       <h3 className="vr-storage-title">{t('storageTitle')}</h3>
@@ -334,26 +448,28 @@ function StorageSettings() {
           <>
             <div role="status" aria-atomic="true">
               <dl className="vr-storage-usage">
-                {[
-                  ['storageUsed', storageSize(data.bytes)],
-                  ['storageFiles', data.records],
-                  ['packed', data.packed],
-                  ['temporary', data.temporary],
-                  ['invalid', data.invalid],
-                  ['skipped', data.skipped],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{t(label)}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
+                <Metric label="storageInline" value={count(data.inline?.count, '张')} />
+                <Metric label="storageFiles" value={count(data.records)} />
+                <Metric label="storageProgress" value={count(data.progress?.count)} />
+                <Metric label="storageSource" value={estimate(data.inline)} />
+                <Metric label="storageUsed" value={storageSize(data.bytes)} />
+                <Metric label="storageProgressSize" value={estimate(data.progress)} />
               </dl>
             </div>
             <div className="vr-storage-help">
-              <div>{t('storageTip')}</div>
+              <div>{t(!session ? 'storageNoChat' : data.inline ? 'storageTip' : 'storageNoInline')}</div>
+              {!data.progress && <div>{t('storageNoProgress')}</div>}
               <div>{t('storageCleanup')}</div>
               {(confirm || data.packed > 0) && <div>{t('storageDowngrade')}</div>}
             </div>
+            <details className="vr-storage-details">
+              <summary>{t('storageDetails')}</summary>
+              <dl className="vr-storage-usage">
+                {['packed', 'temporary', 'invalid', 'skipped'].map((label) => (
+                  <Metric key={label} label={label} value={data[label]} />
+                ))}
+              </dl>
+            </details>
           </>
         ) : (
           <div>{t('storageIntro')}</div>
@@ -383,13 +499,18 @@ function StorageSettings() {
             </button>
           )}
         </div>
+        <HistoryUsage disabled={busy || confirm} />
       </div>
     </>
   )
 }
 
-export function GlobalPreferences() {
+export function GlobalPreferences({ sessions }) {
   useLanguage()
+  const session = React.useSyncExternalStore(
+    sessions.subscribe,
+    () => Object.values(sessions.getSnapshot().byId).find((row) => row.retainedBy?.mainView > 0)?.id,
+  )
   const { labels, tips, detailLabels, detailTips } = preferenceLabels()
   const { data, busy, error, sync } = usePreferences(null, true)
   return (
@@ -423,7 +544,7 @@ export function GlobalPreferences() {
           </button>
         </div>
       )}
-      <StorageSettings />
+      <StorageSettings key={session} session={session} />
     </section>
   )
 }

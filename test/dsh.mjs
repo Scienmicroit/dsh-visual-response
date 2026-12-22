@@ -244,6 +244,38 @@ try {
       console.log('PASS patch, version history, active version copy and separate state')
     }
     console.log('PASS DSH tool call, inline answer, slider, fullscreen, replay')
+    if (process.env.TEST_FALLBACK) {
+      await box.click()
+      await page.keyboard.press('ControlOrMeta+Alt+Comma')
+      await page.getByRole('button', { name: '可视化偏好', exact: true }).click()
+      const history = page.locator('.vr-storage-history')
+      const scan = async (label) => {
+        const response = page.waitForResponse(
+          (r) => r.url().endsWith('/api/dsh-visual-response/storage') && r.request().method() === 'POST',
+        )
+        await history.getByRole('button', { name: label }).click()
+        const rows = (await (await response).text())
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line))
+        const result = rows.at(-1)
+        assert(
+          result.done && result.total >= 5 && result.total === result.checked && !result.skipped,
+          JSON.stringify(result),
+        )
+        assert(result.count >= 11 && result.bytes > 0)
+        await history.getByRole('button', { name: '重新统计' }).waitFor()
+        assert.match(
+          await history.locator('strong').innerText(),
+          new RegExp('^' + result.count + ' 张 · 约 '),
+        )
+        return result
+      }
+      const stats = await scan('统计全部会话')
+      assert.deepEqual(await scan('重新统计'), stats)
+      await page.locator('.vr-storage').screenshot({ path: '.local/shots/history.png' })
+      console.log('PASS DSH multi-chat history, repeatable scan and byte totals', stats)
+    }
   }
 } finally {
   for (const gate of gates) gate.resolve()

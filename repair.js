@@ -9,7 +9,7 @@ import { runConflict } from './run-counts.js'
 import { missingPlot } from './engine/plot-check.js'
 
 // Ignore examples inside other Markdown fences, quoted transcripts and reasoning.
-function answerParts(text) {
+function answerParts(text, completeOnly = false) {
   const out = [],
     prose = [],
     stepText = []
@@ -35,12 +35,12 @@ function answerParts(text) {
       }
     }
   }
-  if (open?.lines) out.push(open.lines.join('\n').trim())
+  if (!completeOnly && open?.lines) out.push(open.lines.join('\n').trim())
   return { blocks: out, prose: prose.join('\n'), stepText: stepText.join('\n') }
 }
 
-export function visualBlocks(text) {
-  return answerParts(text).blocks
+export function visualBlocks(text, completeOnly = false) {
+  return answerParts(text, completeOnly).blocks
 }
 
 // Parse only. Never run a renderer, JS program or expression in the host.

@@ -6,14 +6,28 @@ DSH Visual Response adds static diagrams, interactive demos, and equations to re
 
 ## Installation
 
-Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response) from npm. Enable the plugin, reload DSH, and start a new conversation. Installation adds **Visual Chat** and **Visual Learning** while keeping your current default mode.
+Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.4.0) from npm. Enable the plugin, reload DSH, and start a new conversation. Installation adds **Visual Chat** and **Visual Learning** while keeping your current default mode.
 
-To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first installs the public npm release. For a local build, replace the example path in the second command with the path to your package.
+To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.4.0. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
 
 ```sh
-dsh plugin --profile desktop add dsh-visual-response
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.3.2.tgz
+dsh plugin --profile desktop add dsh-visual-response@1.4.0
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.4.0.tgz
 ```
+
+## Before upgrading from 1.4.0 to 1.5.0
+
+Version 1.4.0 can count inline figures in the current chat or scan all local chats on demand. It reports saved records and interaction progress separately. Version 1.5.0 adds the following features.
+
+- **Reading figures** — Choose a theme for new cards. Preview tall static figures and open them full screen. Distinguish line series by their patterns and markers.
+- **Follow-ups and repairs** — Confirm before appending to a draft you edited. Some errors include a code and the affected field. If the model promises a figure but omits it, the plugin can request a follow-up.
+- **Recovery** — New tool-generated cards can load from verified copies. If progress cannot be saved, the current window can hold it temporarily.
+
+### Possible issues after upgrading
+
+The missing-figure check can miss an omission or trigger unnecessarily. A follow-up consumes additional model usage. Themes apply to new cards, and inline figures can still use the default style if the model omits the theme. Recovery copies take extra space and may be unavailable for older cards. Closing the window can lose unsaved progress.
+
+**To stay on 1.4.0, use the pinned command above.** Before switching back, use 1.5.0 to export important cards as offline HTML, back up the figure directory and restore compressed records to JSON. Version 1.4.0 cannot read cards with an `appearance` field. Restoring JSON leaves that field in place. Open the exported HTML or return to 1.5.0 to view those cards in the original chat.
 
 ## Usage
 
@@ -63,7 +77,9 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 - In Visual Learning, you can turn off adaptive explanations or clear the learning history. The plugin temporarily keeps up to eight recent answers per conversation. They expire after 30 minutes of inactivity or when the plugin restarts. DSH keeps its message history separately.
 - Cards created by the tool and their revision history are stored in `$DSH_HOME/dsh-visual-response/`, which defaults to `~/.dsh/dsh-visual-response/`. Deleting a conversation or uninstalling the plugin leaves these records in place. Back up the directory or export the cards as HTML before migrating. Deleting the records can prevent older cards from reloading.
 
-- In Settings → Visual preferences → Local figure storage, select **Check usage**, then **Refresh usage** to update the storage statistics. Compression is lossless. Cleanup removes only temporary figure files older than 24 hours. Invalid files are skipped. **If you have compressed figures, select Restore JSON before downgrading.**
+- In Settings → Visual preferences → Figure storage and usage, select **Check usage** or **Refresh usage**. Inline figures cover replies available on the current chat branch. Saved records include figure files and revisions across chats on this host. Progress is local to this client. Inline and progress sizes are estimates. Keep them separate from file sizes. Hover over or focus a question mark for details.
+- Select **Scan all chats** to count inline figures across all local chats listed by DSH, including archived chats and replies before context compaction. Replies inherited by forks count once. Independently drawn figures count separately. The estimate uses the UTF-8 size of valid figure source text. The panel reports how many chats were skipped because they were unreadable or required migration. Cancel at any time or leave the panel to stop. **Refresh usage** does not scan history. Choose **Scan again** for new totals.
+- **Storage details** lists compression and file diagnostics. Compression applies only to saved records. It is lossless and skips damaged records. Cleanup deletes only temporary figure files older than 24 hours. **If you have compressed figures, select Restore JSON before downgrading.**
 - The client retains up to 256 recent progress entries, about 1 MiB in total. Older progress may be evicted. Failed saves show a notice. Saved figures are independent of progress.
 - Tested on DSH desktop `0.3.0-rc.4`. Routes rely on the host connection's access controls. Do not expose them directly. Missing permission hooks restrict optional tools or disable their settings.
 - Mermaid allows up to 180 countable nodes and 250 edges, 360 combined. Late results are discarded after six seconds. Synchronous browser layout cannot be forcibly interrupted. Answer checks have resource limits. Replies over 16,000 characters or six figures skip automatic resends. Use “Repair this figure” to draft a targeted follow-up.

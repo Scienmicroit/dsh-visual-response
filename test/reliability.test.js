@@ -7,7 +7,7 @@ import { apply, createStore } from '../index.js'
 import { writeRecord, maxRecordBytes } from '../records.js'
 import { diagramBudget } from '../ui/mermaid.js'
 import { pngBlob } from '../ui/export.js'
-import { progressWriter, saveProgress, readProgress } from '../ui/progress.js'
+import { progressUsage, progressWriter, saveProgress, readProgress } from '../ui/progress.js'
 const spec = { type: 'formula', title: 'a', content: 'x+1' }
 async function area(t) {
   const root = await mkdtemp(join(tmpdir(), 'vr-store-'))
@@ -120,22 +120,206 @@ test('progress is bounded, validates old data, coalesces playback and warns on f
   w.flush()
   assert.equal(writes, 1)
   assert.equal(readProgress(key).frame, 7)
+  assert.deepEqual(progressUsage(), { count: 1, bytes: (key.length + rows.get(key).length) * 2 })
   for (const v of [{ state: [] }, { state: {}, frame: 2, total: 1 }, { state: {}, speed: -1 }]) {
     rows.set(key, JSON.stringify(v))
     assert.equal(readProgress(key), undefined)
   }
+  assert.deepEqual(progressUsage(), { count: 0, bytes: 0 })
   for (let i = 0; i < 265; i++) assert(saveProgress(key + i, { state: { done: [false, true] } }))
   assert.equal(rows.get('unrelated'), 'safe')
   assert.equal(rows.size, 257)
+  assert.equal(progressUsage().count, 256)
   db.setItem = () => {
     throw Object.assign(Error(), { name: 'QuotaExceededError' })
   }
   w.write({ frame: 1, state: {} }, false)
   assert.equal(warning, 1)
   assert.equal(rows.get('unrelated'), 'safe')
+  db.key = () => {
+    throw Error('Access denied')
+  }
+  assert.equal(progressUsage(), null)
 })
 import { inspectStorage, storageRoute } from '../records.js'
 import { utimes } from 'node:fs/promises'
+test('storage counts completed inline occurrences once per branch and never writes chat copies', async (t) => {
+  const root = await area(t)
+  const raw = JSON.stringify({ ...spec, title: '函数 📈' })
+  const fence = (s, lang = 'dsh-visual') => '```' + lang + '\n' + s + '\n```'
+  const message = (seq, text) => ({
+    type: 'assistant/message',
+    seq,
+    data: {
+      message: {
+        content: [
+          { type: 'reasoning', text: fence(raw) },
+          { type: 'text', text },
+        ],
+      },
+    },
+  })
+  const events = [
+    message(0, [fence(raw), fence(raw, 'dsh-vis'), fence('a'.repeat(32)), fence('{}')].join('\n')),
+    { ...message(1, fence(raw)), type: 'user/message' },
+    message(2, '````md\n' + fence(raw) + '\n````\n```dsh-visual\n' + raw),
+    message(3, fence(raw)),
+    message(4, fence(raw)),
+  ]
+  events[3].data.interrupted = true
+  const live = { surface: { nodes: [0, 0, 1, 2, 3] }, eventAt: (i) => events[i] }
+  const services = {
+    sessions: { get: (id) => (id === 'live' ? live : null) },
+    sessionQuery: {
+      readSurface: async (id) => {
+        if (id !== 'cold') throw Error('not available')
+        return { events: [events[4]] }
+      },
+    },
+  }
+  const route = createStore(root, { get: (name) => services[name] }).storage
+  const check = async (id) =>
+    (
+      await (
+        await route(
+          new Request('http://test/storage', {
+            headers: { 'x-dsh-visual-session': id },
+          }),
+        )
+      ).json()
+    ).inline
+  const bytes = Buffer.byteLength(raw)
+  assert.deepEqual(await check('live'), { count: 2, bytes: 2 * bytes })
+  assert.deepEqual(await check('cold'), { count: 1, bytes })
+  assert.deepEqual(await check('live'), { count: 2, bytes: 2 * bytes })
+  live.surface.nodes = [4]
+  assert.deepEqual(await check('live'), { count: 1, bytes })
+  assert.equal(await check('missing'), null)
+  assert.deepEqual(await readdir(root), [])
+})
+const historyRequest = (signal) =>
+  new Request('http://test/storage', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-dsh-visual': 'storage' },
+    body: JSON.stringify({ action: 'history' }),
+    signal,
+  })
+test('on-demand history counts shared prefixes once, preserves independent copies and reports missing chats', async (t) => {
+  const root = await area(t)
+  const raw = JSON.stringify({ ...spec, title: '图卡 🟩' })
+  const fence = (src) => ['```dsh-visual', src, '```'].join('\n')
+  const reply = (seq, text) => ({
+    seq,
+    time: 123 + seq,
+    type: 'assistant/message',
+    data: { message: { content: [{ type: 'text', text }] } },
+  })
+  const first = reply(0, fence(raw))
+  const events = [
+    first,
+    reply(1, [fence(raw), fence(raw), fence('a'.repeat(32)), fence('{}')].join('\n')),
+    { ...first, seq: 2, type: 'user/message' },
+    { ...first, seq: 3, data: { ...first.data, interrupted: true } },
+  ]
+  const ids = ['fork', 'parent', 'fork', 'other', 'missing', 'old', 'archive']
+  const opened = [],
+    closed = []
+  let lists = 0
+  const services = {
+    sessionPersistence: {},
+    sessionQuery: {
+      listSessions: async () => {
+        lists++
+        return ids.map((id) => ({
+          header: { id },
+          formatStatus: id === 'old' ? 'migration-required' : 'current',
+        }))
+      },
+      async observeSession(id, options) {
+        opened.push(id)
+        return {
+          cursor: 3,
+          inheritedEventCount: id === 'fork' ? 1 : 0,
+          data: {
+            async readEvents(from, to) {
+              assert.equal(options.projectionMode, 'none')
+              assert.deepEqual([from, to], [0, 4])
+              if (id === 'missing') throw Error('cannot open')
+              return id === 'fork' ? events : [first]
+            },
+          },
+          [Symbol.dispose]() {
+            closed.push(id)
+          },
+        }
+      },
+    },
+  }
+  const route = storageRoute(root, { get: (name) => services[name] })
+  await route(new Request('http://test/storage'))
+  assert.equal(lists, 0)
+  const bad = historyRequest()
+  bad.headers.delete('x-dsh-visual')
+  assert.equal((await route(bad)).status, 403)
+  for (let i = 0; i < 2; i++) {
+    const response = await route(historyRequest())
+    const text = await response.text()
+    const rows = text
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    assert.equal(rows[0].checked, 0)
+    assert.deepEqual(rows.at(-1), {
+      total: 6,
+      checked: 6,
+      skipped: 2,
+      count: 5,
+      bytes: 5 * Buffer.byteLength(raw),
+      done: true,
+    })
+    assert.doesNotMatch(text, /fork|parent|图卡|archive|cannot open/)
+    assert.deepEqual(closed, opened)
+    assert(!opened.includes('old'))
+    ids.reverse()
+  }
+  assert.equal(lists, 2)
+  assert.deepEqual(await readdir(root), [])
+  delete services.sessionPersistence
+  assert.equal((await route(historyRequest())).status, 503)
+})
+
+test('history scan is exclusive, cancellable and retries from a fresh catalog', async (t) => {
+  const root = await area(t)
+  const started = Promise.withResolvers(),
+    stopped = Promise.withResolvers()
+  const query = {
+    listSessions: async () => [{ header: { id: 'cold' } }],
+    observeSession: async (id, { signal }) => {
+      started.resolve()
+      return new Promise((resolve, reject) =>
+        signal.addEventListener('abort', () => {
+          stopped.resolve()
+          reject(signal.reason)
+        }),
+      )
+    },
+  }
+  const route = storageRoute(root, { get: () => query })
+  const controller = new AbortController()
+  const first = await route(historyRequest(controller.signal))
+  await started.promise
+  assert.equal((await route(historyRequest())).status, 409)
+  controller.abort()
+  await stopped.promise
+  assert.doesNotMatch(await first.text(), /"done":true/)
+  query.listSessions = async () => []
+  assert.match(await (await route(historyRequest())).text(), /"done":true/)
+  query.listSessions = async () => {
+    throw Error('no directory')
+  }
+  assert.doesNotMatch(await (await route(historyRequest())).text(), /"done":true/)
+})
+
 test('explicit cleanup verifies archives, preserves branches and restores byte-identical JSON', async (t) => {
   const root = await area(t),
     store = createStore(root)

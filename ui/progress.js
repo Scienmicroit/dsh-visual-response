@@ -82,18 +82,37 @@ if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => {
     if (!e.key || e.key.startsWith(namespace)) index = undefined
   })
-function usage(db) {
-  if (index && db === storage) return index
+function usage(db, refresh = false) {
+  if (!refresh && index && db === storage) return index
   const rows = new Map()
   for (let i = 0; i < db.length; i++) {
     const k = db.key(i)
     if (!k?.startsWith(namespace)) continue
     const raw = db.getItem(k)
-    if (raw) rows.set(k, { length: k.length + raw.length, time: parse(raw)?.savedAt || 0 })
+    if (raw) {
+      const value = parse(raw)
+      rows.set(k, { length: k.length + raw.length, time: value?.savedAt || 0, invalid: !value })
+    }
   }
   storage = db
   index = rows
   return rows
+}
+export function progressUsage() {
+  try {
+    const rows = usage(localStorage, true)
+    let count = 0,
+      bytes = 0
+    for (const row of rows.values()) {
+      if (row.invalid) continue
+      count++
+      // Same UTF-16 key + value estimate used by the local retention limit.
+      bytes += row.length * 2
+    }
+    return { count, bytes }
+  } catch {
+    return null
+  }
 }
 export function saveProgress(key, value) {
   if (!key) return true

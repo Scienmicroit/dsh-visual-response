@@ -3,10 +3,13 @@ import { mkdir, open, link, unlink, opendir, lstat } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { gzip, gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
+import { setImmediate as yieldTurn } from 'node:timers/promises'
 const compress = promisify(gzip),
   expand = promisify(gunzip)
 import { join } from 'node:path'
 import { isId, storedFigures } from './spec.js'
+import { visualBlocks } from './repair.js'
+import { parseInline } from './ui/inline.js'
 
 // Includes UTF-8, JSON escaping and previously supported archived groups.
 export const maxRecordBytes = 2 * 1024 * 1024
@@ -179,8 +182,102 @@ export async function inspectStorage(root, action = 'stats') {
   }
   return result
 }
-export function storageRoute(root) {
+// Inspect just the selected branch. A cold session can be read without activating its agent.
+async function inlineUsage(ctx, id) {
+  if (!id || !/^[\w.:-]{1,512}$/.test(id) || id === '.' || id === '..') return null
+  const live = ctx.get('sessions')?.get(id)
+  const events = live
+    ? live.surface.nodes.map((seq) => live.eventAt(seq))
+    : (await ctx.get('sessionQuery').readSurface(id)).events
+  return countInline(events)
+}
+
+function countInline(events, shared, inherited = 0) {
+  let count = 0,
+    bytes = 0
+  const seen = new Set()
+  for (const event of events) {
+    if (event?.type !== 'assistant/message' || event.data.interrupted || seen.has(event.seq)) continue
+    seen.add(event.seq)
+    const text = event.data.message.content
+      .filter((c) => c.type === 'text')
+      .map((c) => c.text)
+      .join('')
+    if (!text.includes('dsh-vis')) continue
+    if (shared) {
+      // Ordinary forks can omit the parent id. A copied event keeps its seq, time and text.
+      // Never merge two independently authored replies, even if they are identical.
+      const key = hash([event.seq, event.time, text])
+      const copy = event.seq < inherited
+      const prior = shared.get(key)
+      if (copy && prior) continue
+      shared.set(key, copy ? 'copy' : 'original')
+      if (prior === 'copy') continue
+    }
+    for (const raw of visualBlocks(text, true)) {
+      if (isId(raw)) continue
+      try {
+        parseInline(raw)
+      } catch {
+        continue
+      }
+      count++
+      bytes += Buffer.byteLength(raw)
+    }
+  }
+  return { count, bytes }
+}
+
+// The current model surface omits earlier replies after context compaction.
+async function historyUsage(query, id, shared, signal) {
+  if (!query.observeSession) {
+    const log = await query.readSession(id)
+    return countInline(log.events, shared, log.inheritedEventCount)
+  }
+  const view = await query.observeSession(id, { projectionMode: 'none', signal })
+  try {
+    const events = await view.data.readEvents(0, view.cursor + 1)
+    return countInline(events, shared, view.inheritedEventCount)
+  } finally {
+    view[Symbol.dispose]()
+  }
+}
+
+async function scanHistory(query, signal, send) {
+  const catalog = await query.listSessions(signal)
+  const sessions = new Map(catalog.map(({ header, formatStatus }) => [header.id, formatStatus]))
+  const shared = new Map()
+  const stats = { total: sessions.size, checked: 0, skipped: 0, count: 0, bytes: 0 }
+  send(stats)
+  let last = Date.now()
+  for (const [id, format] of sessions) {
+    signal.throwIfAborted()
+    try {
+      // A read can trigger migration of old formats. Leave those sessions untouched.
+      if (format === 'migration-required') stats.skipped++
+      else {
+        const usage = await historyUsage(query, id, shared, signal)
+        stats.count += usage.count
+        stats.bytes += usage.bytes
+      }
+    } catch {
+      signal.throwIfAborted()
+      stats.skipped++
+    }
+    stats.checked++
+    if (Date.now() - last >= 100) {
+      send(stats)
+      last = Date.now()
+    }
+    await yieldTurn()
+  }
+  signal.throwIfAborted()
+  send({ ...stats, done: true })
+}
+
+export function storageRoute(root, ctx) {
   let running = false
+  let scanning = false
   return async (req) => {
     if (running) return new Response(null, { status: 409 })
     let action = 'stats'
@@ -198,12 +295,45 @@ export function storageRoute(root) {
       } catch {
         return new Response(null, { status: 400 })
       }
+      if (action === 'history') {
+        if (scanning) return new Response(null, { status: 409 })
+        const query = ctx?.get('sessionQuery')
+        if (
+          !query?.listSessions ||
+          !(query.observeSession || query.readSession) ||
+          !ctx.get('sessionPersistence')
+        )
+          return new Response(null, { status: 503 })
+        const stop = new AbortController()
+        const signal = AbortSignal.any([req.signal, stop.signal])
+        scanning = true
+        const stream = new ReadableStream({
+          async start(controller) {
+            const send = (row) => controller.enqueue(Buffer.from(JSON.stringify(row) + '\n'))
+            try {
+              await scanHistory(query, signal, send)
+              controller.close()
+            } catch {
+              if (!stop.signal.aborted) controller.close()
+            } finally {
+              scanning = false
+            }
+          },
+          cancel: () => stop.abort(),
+        })
+        return new Response(stream, {
+          headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' },
+        })
+      }
       if (!['compact', 'restore'].includes(action)) return new Response(null, { status: 400 })
     }
     if (running) return new Response(null, { status: 409 })
     running = true
     try {
-      return Response.json(await inspectStorage(root, action), {
+      const stats = await inspectStorage(root, action)
+      const id = req.headers.get('x-dsh-visual-session')
+      if (id) stats.inline = await inlineUsage(ctx, id).catch(() => null)
+      return Response.json(stats, {
         headers: { 'cache-control': 'no-store' },
       })
     } catch {

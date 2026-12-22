@@ -1341,7 +1341,7 @@ export const plugin = {
     ctx.slots.inject('settings.section', () =>
       ctx.slots.register(
         { name: 'settings.section', id, order: 1, label: () => t('preferences') },
-        GlobalPreferences,
+        () => <GlobalPreferences sessions={ctx.sessions.list} />,
       ),
     )
     ctx.slots.inject('settings.section.icon', () =>

@@ -13,7 +13,7 @@ import { validate, isId, kinds } from './spec.js'
 
 export const name = 'dsh-visual-response'
 export const inject = ['tools', 'systemPrompt']
-export function createStore(root) {
+export function createStore(root, ctx) {
   const get = (id) => readRecord(root, id)
   async function save(args, session, signal, context, fromInline = false) {
     const editing = Object.hasOwn(args, 'patch')
@@ -48,7 +48,7 @@ export function createStore(root) {
     )
     return { id, version }
   }
-  return { get, save, storage: storageRoute(root) }
+  return { get, save, storage: storageRoute(root, ctx) }
 }
 export function createTool(store) {
   return {
@@ -103,7 +103,7 @@ export function apply(ctx) {
   const root = join(process.env.DSH_HOME || join(homedir(), '.dsh'), name)
   const prefs = preferences(root, (id) => learning.clear(id))
   const learning = createAdaptive(prefs, Date.now, (id) => isLearningSession(ctx, id))
-  const store = createStore(root)
+  const store = createStore(root, ctx)
   const tool = createTool(store)
   const reported = new Map()
   // Only fixed diagnostics. No user prompts, record identifiers or contents.
