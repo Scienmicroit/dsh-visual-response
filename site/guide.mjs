@@ -142,6 +142,6 @@ export function questions(t, icon) {
       ),
     ],
   ]
-    .map(([q, a]) => `<details><summary>${q}${icon('plus')}</summary><p>${a}</p></details>`)
+    .map(([q, a]) => `<details><summary>${q}${icon('plus')}</summary><div><p>${a}</p></div></details>`)
     .join('')
 }

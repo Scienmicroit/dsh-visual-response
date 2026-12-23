@@ -81,7 +81,7 @@ summary:focus-visible {
 [hidden] {
   display: none;
 }
-svg {
+svg:not(.landscape) {
   width: 18px;
   height: 18px;
   flex: none;
@@ -244,6 +244,9 @@ h1:lang(en) em {
   width: 112%;
   margin-left: -6%;
   height: auto;
+  aspect-ratio: 700 / 465;
+}
+.landscape > * {
   pointer-events: none;
 }
 .chapter {
@@ -848,6 +851,9 @@ details {
 details:first-child {
   border-top: 1px solid var(--line);
 }
+details > div {
+  overflow: hidden;
+}
 details[open] svg {
   transform: rotate(45deg);
 }
@@ -1215,6 +1221,9 @@ footer img {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
   .modes::before {
     transition: transform 200ms ease-out;
   }
@@ -1229,7 +1238,27 @@ footer img {
       border-color 0.16s;
   }
   summary svg {
-    transition: transform 200ms ease-out;
+    transition: transform 300ms ease-out;
+  }
+  details::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 300ms ease-out,
+      opacity 200ms ease-out,
+      content-visibility 300ms allow-discrete;
+  }
+  details[open]::details-content {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows 400ms cubic-bezier(0.34, 1.2, 0.64, 1),
+      opacity 300ms ease-out,
+      content-visibility 400ms allow-discrete;
+  }
+  details[open] summary svg {
+    transition: transform 400ms cubic-bezier(0.34, 1.2, 0.64, 1);
   }
   .hero-links svg,
   .doc-link svg {

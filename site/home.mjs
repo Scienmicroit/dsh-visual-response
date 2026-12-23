@@ -1,4 +1,5 @@
 import { library, questions } from './guide.mjs'
+import { landscape } from './illustration.mjs'
 const repo = 'https://github.com/Scienmicroit/dsh-visual-response'
 const paths = {
   trends: 'M3 3v18h18M6 15l5-5 4 3 6-8m-5 0h5v5',
@@ -89,7 +90,7 @@ ${version ? '<script defer src="./viewer.js"></script>' : ''}
           <span>${t('中英双语', 'English & Chinese')}</span>
         </div>
       </div>
-      <img class="landscape" src="./landscape.svg" width="700" height="465" alt="" fetchpriority="high">
+      ${landscape()}
     </div>
   </section>
 
@@ -97,7 +98,7 @@ ${version ? '<script defer src="./viewer.js"></script>' : ''}
     <div class="section-head">
       ${chapter('01', 'Playground', t('交互演示', 'Interactive demos'))}
       <div class="modes" role="group" aria-label="${t('选择对话模式', 'Choose a chat mode')}">
-        ${groups.map(({ name, cards }, i) => `<a href="#${cards[0].id}">${icon(i ? 'book' : 'bubble')}${name}</a>`).join('')}
+        ${groups.map(({ name, cards }, i) => `<a href="#${cards[0].id}"${i ? '' : ' aria-current="true"'}>${icon(i ? 'book' : 'bubble')}${name}</a>`).join('')}
       </div>
     </div>
     <div class="gallery">

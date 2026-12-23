@@ -29,10 +29,43 @@ try {
     })
     page.setDefaultTimeout(12000)
     await page.goto(new URL(file, root).href)
-    assert(await page.locator('.landscape').evaluate((el) => el.naturalWidth > 0))
+    const surface = page.locator('.landscape')
+    const marker = surface.locator('.markers circle').last()
+    const initial = await marker.getAttribute('transform')
+    assert(initial)
+    assert.equal(await page.locator('.modes [aria-current]').getAttribute('href'), '#trends')
+    await surface.hover({ position: { x: 35, y: 60 } })
+    await page.waitForFunction(
+      (start) =>
+        document.querySelector('.markers circle:last-child').getAttribute('transform') !== start,
+      initial,
+    )
+    await page.mouse.move(0, 0)
+    await page.waitForFunction(
+      (start) =>
+        document.querySelector('.markers circle:last-child').getAttribute('transform') === start,
+      initial,
+    )
     assert.equal(await page.locator('.sample').count(), 6)
     assert.equal(await page.locator('#faq details').count(), 7)
-    await page.locator('.primary').click()
+    const navigate = async (link) => {
+      const id = await link.getAttribute('href')
+      await link.click()
+      await page.waitForFunction((id) => {
+        const top = document.querySelector(id).getBoundingClientRect().top
+        return (
+          Math.abs(top) < 1 ||
+          (top > 0 &&
+            top < innerHeight &&
+            scrollY + innerHeight >= document.documentElement.scrollHeight - 1)
+        )
+      }, id)
+    }
+    assert.equal(
+      await page.locator('html').evaluate((el) => getComputedStyle(el).scrollBehavior),
+      'smooth',
+    )
+    await navigate(page.locator('.primary'))
     const checkCopy = async (selector) => {
       const block = page.locator(selector)
       const expected = await block.locator('.source').textContent()
@@ -104,13 +137,25 @@ try {
     assert.equal(await task.getAttribute('aria-pressed'), 'true')
     assert.match(await frame.locator('.ev-live').innerText(), /17%/)
     await checkCopy('.follow')
-    await page.locator('.links a[href="#library"]').click()
+    await navigate(page.locator('.links a[href="#library"]'))
     await checkCopy('.sample:nth-child(2)')
+    await navigate(page.locator('.links a[href="#start"]'))
     await checkCopy('#start .package')
     await checkCopy('.command')
-    await page.locator('#faq summary').first().click()
-    assert(await page.locator('#faq details[open] p').first().isVisible())
-    await page.locator('.links a[href="#demos"]').click()
+    await navigate(page.locator('.links a[href="#faq"]'))
+    const faq = page.locator('#faq details').first()
+    const folded = await faq.evaluate((el) => el.offsetHeight)
+    for (const duration of [400, 300]) {
+      await faq.locator('summary svg').click()
+      const [timing, height] = await faq.evaluate(async (el) => {
+        const timing = getComputedStyle(el, '::details-content').transitionDuration
+        await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished))
+        return [timing, el.offsetHeight]
+      })
+      assert.equal(timing.split(',')[0], duration / 1000 + 's')
+      assert(duration === 400 ? height > folded : height === folded)
+    }
+    await navigate(page.locator('.links a[href="#demos"]'))
     assert.equal(await task.getAttribute('aria-pressed'), 'true')
     await task.click()
     assert.match(await frame.locator('.ev-live').innerText(), /0%/)
@@ -195,7 +240,7 @@ try {
           .find((a) => !a.effect.pseudoElement)
           ?.effect.getTiming().duration
       const trigger = document.querySelector('#install')
-      trigger.scrollIntoView()
+      trigger.scrollIntoView({ behavior: 'instant' })
       trigger.click()
       const open = duration()
       document.querySelector('#close').click()
@@ -229,6 +274,12 @@ try {
     await frame.locator('.grade.right').waitFor()
     assert(await page.locator('#expand:focus').count())
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    assert.equal(
+      await page.locator('html').evaluate((el) => getComputedStyle(el).scrollBehavior),
+      'auto',
+    )
+    await surface.hover({ position: { x: 35, y: 60 } })
+    assert.equal(await marker.getAttribute('transform'), initial)
     await page.locator('#install').scrollIntoViewIfNeeded()
     assert(
       await page.evaluate(() => {

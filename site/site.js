@@ -1,4 +1,5 @@
 import { installDialog } from './install.js'
+import { rotateLandscape } from './illustration.mjs'
 
 const $ = (selector) => document.querySelector(selector)
 const lang = document.documentElement.lang
@@ -55,3 +56,4 @@ for (const button of document.querySelectorAll('.copy')) {
   }
 }
 show()
+rotateLandscape($('.landscape'))
