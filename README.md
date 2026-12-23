@@ -6,11 +6,11 @@
 [![npm 月下载量](https://img.shields.io/npm/dm/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
 [![MIT 许可证](https://img.shields.io/badge/license-MIT-08796d)](./LICENSE)
 
-**让 DeepSeek 边讲边画。** 在 DeepSeek Harness（DSH）的回答里拖动滑块看函数变化，逐步播放算法，或做一道随堂测验。沿用当前会话的模型，无需另配 API 密钥。
+**让 DeepSeek 画出答案。** DSH 可视化回答是 DeepSeek Harness（DSH）的插件。你可以在回答里筛选图表数据、调整方案权重、勾选项目任务、修改预算，也能分步演示算法或做一道小测。沿用当前会话的模型，无需另配 API 密钥。
 
-[![单位圆与正弦曲线联动演示。调节角度时，圆上的点与曲线上对应点始终等高。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-zh.gif)](https://scienmicroit.github.io/dsh-visual-response/#sine)
+[![可视化对话演示。折线图对比一周的堂食和外卖订单，左侧可切换通勤方案、项目清单和月度预算。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/gallery-zh.png)](https://scienmicroit.github.io/dsh-visual-response/#trends)
 
-> **试着问**　为什么正弦曲线像波浪？请把单位圆和正弦曲线画在一起，让我拖动角度，观察两个点的高度。
+**[打开交互演示](https://scienmicroit.github.io/dsh-visual-response/)**，无需安装。试着点击图例隐藏外卖订单，看看周末的增长主要来自哪个渠道。
 
 ## 安装
 
@@ -25,14 +25,34 @@ dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
 
 ## 示例
 
-在「可视化学习」里试试下面两句提问。模型可以直接在回答中插入图表和公式，也可以调用 `visualize` 定制演示或修改已有图卡。
+在「可视化对话」里，把下面的示例换成自己的数据或需求。点击场景名称即可试用对应图卡。
+
+| 场景 | 试着问 |
+| --- | --- |
+| [数据分析](https://scienmicroit.github.io/dsh-visual-response/#trends) | 周一到周日的堂食订单为 86、104、90、106、124、196、168 单，外卖为 64、56、106、78、96、108、92 单。画双折线图，比较工作日和周末的日均订单量。 |
+| [方案比较](https://scienmicroit.github.io/dsh-visual-response/#commute) | 按省钱、省时、舒适比较骑车、地铁和打车。让我调整三项权重，看看首选怎么变。 |
+| [项目清单](https://scienmicroit.github.io/dsh-visual-response/#launch) | 周五上线新版网站。按上线前、发布当天、上线后列出可勾选的任务，并显示完成进度。 |
+| [日常预算](https://scienmicroit.github.io/dsh-visual-response/#budget) | 月收入 8,000 元，房租 2,800 元，餐饮 1,600 元，交通 400 元，其他支出 600 元。让我修改各项金额，查看支出占比和结余。 |
+
+图卡生成后，可以点「追问」继续调整，例如「把两个渠道的日均订单量改成分组柱状图」。确认草稿后发送。需要分享时，可下载 PNG 或离线 HTML，内置统计图还支持导出 CSV。
+
+在「可视化学习」里，还可以[拖动角度观察正弦曲线](https://scienmicroit.github.io/dsh-visual-response/#sine)、[逐步播放插入排序](https://scienmicroit.github.io/dsh-visual-response/#sort)、[预测二叉树的下一个结点](https://scienmicroit.github.io/dsh-visual-response/#tree)或[做一道队列小测](https://scienmicroit.github.io/dsh-visual-response/#quiz)。
+
+<details>
+<summary>查看学习模式的动图、示例提问和题卡</summary>
+
+[![单位圆与正弦曲线联动演示。调节角度时，圆上的点与曲线上对应点始终等高。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-zh.gif)](https://scienmicroit.github.io/dsh-visual-response/#sine)
+
+> **试着问**　为什么正弦曲线像波浪？请把单位圆和正弦曲线画在一起，让我拖动角度，观察两个点的高度。
 
 | 逐步遍历二叉树 | 做一道小测 |
 | --- | --- |
 | ![二叉树中序遍历，已访问的结点高亮，底部可以切换遍历顺序。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/tree-zh.png) | ![队列小测，选择选项后在卡内查看判定和解析。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/quiz-zh.png) |
 | 用同一棵二叉树演示前序、中序和后序遍历，让我预测下一个结点。 | 出一道关于队列先进先出的选择题，等我作答后再解释。 |
 
-以上画面由插件 1.5.0 在 DSH 中用固定示例渲染。实际回答由所选模型生成，图卡样式和内容会有差异。
+</details>
+
+在线演示使用插件 1.5.0 的渲染器和固定示例，不调用模型。实际回答的内容和图卡样式取决于所选模型。
 
 ## 1.5.0 可能遇到的问题
 

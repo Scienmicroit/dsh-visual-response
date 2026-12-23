@@ -6,11 +6,11 @@
 [![Monthly npm downloads](https://img.shields.io/npm/dm/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
 [![MIT license](https://img.shields.io/badge/license-MIT-08796d)](./LICENSE)
 
-**Explore a graph, step through an algorithm, or take a quiz right inside a DeepSeek Harness (DSH) reply.** The plugin uses the model selected for your conversation. No extra API key is needed.
+**Turn DeepSeek replies into interactive charts, comparisons and checklists.** DSH Visual Response is a plugin for DeepSeek Harness (DSH). Explore data, weigh options, track tasks or edit a budget right in the conversation. You can also step through an algorithm or take a quiz. The plugin uses your selected model, with no extra API key.
 
-[![Moving the angle slider keeps the point on the unit circle at the same height as the corresponding point on the sine curve.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-en.gif)](https://scienmicroit.github.io/dsh-visual-response/en.html#sine)
+[![The Visual Chat demo compares dine-in and delivery orders over a week. The other examples cover commutes, a website launch and a monthly budget.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/gallery-en.png)](https://scienmicroit.github.io/dsh-visual-response/en.html#trends)
 
-> **Try asking**　Why does the sine curve look like a wave? Show the unit circle next to the curve and let me change the angle to compare the heights of the two points.
+**[Try the live demo](https://scienmicroit.github.io/dsh-visual-response/en.html)** without installing anything. Click Delivery in the legend to hide that line and see how much dine-in orders rose over the weekend.
 
 ## Installation
 
@@ -25,14 +25,34 @@ dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
 
 ## Examples
 
-Try these prompts in **Visual Learning**. The model can include charts and equations directly in a reply or call `visualize` to build a custom demo or revise an existing card.
+Open an example below to try the card, or adapt the prompt to your own data in **Visual Chat**.
+
+| Example | Try asking |
+| --- | --- |
+| [Sales trends](https://scienmicroit.github.io/dsh-visual-response/en.html#trends) | From Monday to Sunday we had 86, 104, 90, 106, 124, 196, 168 dine-in orders and 64, 56, 106, 78, 96, 108, 92 delivery orders. Plot both lines and compare weekday and weekend daily averages. |
+| [Compare commutes](https://scienmicroit.github.io/dsh-visual-response/en.html#commute) | Compare biking, taking the metro and taking a taxi on affordability, speed and comfort. Let me adjust the weights to see how the ranking changes. |
+| [Project checklist](https://scienmicroit.github.io/dsh-visual-response/en.html#launch) | We launch our new website on Friday. Make a checklist for before, during and after launch. Show progress as I check off tasks. |
+| [Monthly budget](https://scienmicroit.github.io/dsh-visual-response/en.html#budget) | My income is 8,000 CNY a month. I spend 2,800 on rent, 1,600 on food, 400 on transport and 600 on other expenses. Let me edit the amounts and see the spending breakdown and balance. |
+
+Choose **Follow up** on a card to ask for a change, such as “Show the daily averages for both channels in a grouped bar chart.” Review the draft and send it. You can download a PNG or an offline HTML file to share. Built-in charts also support CSV export.
+
+In **Visual Learning**, [explore the sine curve](https://scienmicroit.github.io/dsh-visual-response/en.html#sine), [step through insertion sort](https://scienmicroit.github.io/dsh-visual-response/en.html#sort), [predict the next node in a binary tree](https://scienmicroit.github.io/dsh-visual-response/en.html#tree) or [take a queue quiz](https://scienmicroit.github.io/dsh-visual-response/en.html#quiz).
+
+<details>
+<summary>See the learning animation, prompts and quiz cards</summary>
+
+[![Moving the angle slider keeps the point on the unit circle at the same height as the corresponding point on the sine curve.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-en.gif)](https://scienmicroit.github.io/dsh-visual-response/en.html#sine)
+
+> **Try asking**　Why does the sine curve look like a wave? Show the unit circle next to the curve and let me change the angle to compare the heights of the two points.
 
 | Step through a binary tree | Take a quick quiz |
 | --- | --- |
 | ![Inorder traversal with visited nodes highlighted and controls to change the traversal order.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/tree-en.png) | ![A FIFO queue quiz showing feedback and an explanation after an answer is selected.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/quiz-en.png) |
 | Show preorder, inorder and postorder traversal on the same binary tree. Let me predict the next node. | Give me a multiple-choice question about FIFO queues. Wait for my answer before explaining. |
 
-These captures use fixed examples rendered in DSH with plugin version 1.5.0. The cards you get will vary with the model and its reply.
+</details>
+
+The live demo uses fixed examples and the plugin’s 1.5.0 renderer without calling a model. The content and appearance of cards in DSH depend on the model you choose.
 
 ## Possible issues in 1.5.0
 

@@ -111,7 +111,9 @@ try {
     assert.deepEqual(await frame.locator('.cell b').allTextContents(), ['3', '4', '6', '8'])
     await select('tree')
     const seek = frame.locator('#seek')
-    await seek.scrollIntoViewIfNeeded()
+    // Let Chromium finish routing input to the resized iframe before starting a drag.
+    await seek.hover({ position: { x: 8, y: 15 } })
+    await frame.locator('#seek:hover').waitFor()
     const track = frame.locator('.track')
     const r = await track.boundingBox()
     assert(r.height === 5 && r.width > 30)
@@ -119,6 +121,7 @@ try {
     const move = (n) => page.mouse.move(r.x + (r.width * n) / 7, r.y + r.height / 2)
     await move(0)
     await page.mouse.down()
+    await frame.locator('.range.pressed').waitFor()
     for (const [n, expected] of [
       [0.55, 0],
       [0.8, 1],
@@ -127,7 +130,7 @@ try {
       [4.85, 5],
     ]) {
       await move(n)
-      assert.equal(Number(await seek.inputValue()), expected)
+      assert.equal(Number(await seek.inputValue()), expected, `${file}: drag to ${n} steps`)
     }
     await page.mouse.up()
     await seek.press('Home')
