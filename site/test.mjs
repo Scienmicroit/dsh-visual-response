@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
-const root = process.argv[2] || new URL('../.local/pages/', import.meta.url)
+const pageOnly = process.argv[2] === '--page-only'
+const root = pageOnly
+  ? new URL('../.local/site-preview/', import.meta.url)
+  : process.argv[2] || new URL('../.local/pages/', import.meta.url)
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
   for (const [file, width] of [
@@ -26,6 +29,23 @@ try {
     })
     page.setDefaultTimeout(12000)
     await page.goto(new URL(file, root).href)
+    if (pageOnly) {
+      assert.equal(await page.locator('iframe, #reset, #expand, script[src*="viewer"]').count(), 0)
+      await page.locator('.modes a').last().click()
+      await page.locator('nav a[href="#quiz"]').click()
+      await page.locator('#open-card[href$="#quiz"]').waitFor()
+      await page.locator('.prompt .copy').click()
+      assert.equal(await page.evaluate(() => window.copied), await page.locator('#prompt').textContent())
+      await page.locator('#install').click()
+      await page.locator('#close').click()
+      await page.locator('#setup').waitFor({ state: 'hidden' })
+      await page.locator('#language').click()
+      await page.locator('#open-card[href$="#quiz"]').waitFor()
+      assert.deepEqual(errors, [])
+      console.log('PASS', file, width, 'independent page, navigation, copy, install, language')
+      await page.close()
+      continue
+    }
     const frame = page.frameLocator('iframe')
     const select = async (id) => {
       const link = page.locator(`nav a[href="#${id}"]`)

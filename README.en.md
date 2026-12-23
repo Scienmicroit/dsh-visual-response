@@ -52,7 +52,7 @@ In **Visual Learning**, [explore the sine curve](https://scienmicroit.github.io/
 
 </details>
 
-The live demo uses fixed examples and the plugin’s 1.5.0 renderer without calling a model. The content and appearance of cards in DSH depend on the model you choose.
+The demo site is built independently. Only the sample cards use the plugin’s 1.5.0 renderer. They use fixed data and make no model calls. The content and appearance of cards in DSH depend on the model you choose.
 
 ## Possible issues in 1.5.0
 
@@ -135,6 +135,8 @@ Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/ex
 
 ```sh
 npm ci
+node site/build.mjs --page-only  # Preview .local/site-preview/index.html without building the plugin
+node site/test.mjs --page-only   # Test the standalone site in Chrome
 npm test  # Rebuild, run unit tests and install a local tarball offline
 npm run test:browser  # Requires Chrome installed locally
 node site/build.mjs   # Use the built renderers to generate .local/pages/index.html

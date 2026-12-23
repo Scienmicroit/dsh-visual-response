@@ -52,7 +52,7 @@ dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
 
 </details>
 
-在线演示使用插件 1.5.0 的渲染器和固定示例，不调用模型。实际回答的内容和图卡样式取决于所选模型。
+演示网站独立编写，只有示例图卡使用插件 1.5.0 渲染。示例数据固定，不调用模型。实际回答的内容和图卡样式取决于所选模型。
 
 ## 1.5.0 可能遇到的问题
 
@@ -133,6 +133,8 @@ PTC 模式和极简模式都支持配图偏好与回答详尽度。普通图表�
 
 ```sh
 npm ci
+node site/build.mjs --page-only  # 单独预览网页，无需构建插件，打开 .local/site-preview/index.html
+node site/test.mjs --page-only   # 用 Chrome 测试独立网页
 npm test  # 重新构建、运行单元测试并离线试装临时包
 npm run test:browser  # 需要本机 Chrome
 node site/build.mjs   # 使用上一步构建的渲染器生成 .local/pages/index.html

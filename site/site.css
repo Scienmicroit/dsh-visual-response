@@ -316,6 +316,11 @@ h2 {
   background: #e6f2ef;
   color: var(--teal);
 }
+#open-card {
+  justify-content: center;
+  min-height: 160px;
+  color: var(--teal);
+}
 .viewer {
   position: relative;
 }

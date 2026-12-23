@@ -57,6 +57,7 @@ export function homepage(t, groups, version) {
 <link rel="icon" href="./icon.svg">
 <link rel="stylesheet" href="./site.css">
 <script defer src="./site.js"></script>
+${version ? '<script defer src="./viewer.js"></script>' : ''}
 </head>
 <body>
 <header><div class="wrap row">
@@ -98,14 +99,22 @@ export function homepage(t, groups, version) {
       <div class="slot"><dialog open id="stage" role="region" aria-labelledby="title">
         <div class="row tools">
           <h2 class="vr-heading" id="title">${groups[0].cards[0].title}</h2>
-          <div class="row vr-actions">
+          ${
+            version
+              ? `<div class="row vr-actions">
             ${tool('reset', t('重新开始', 'Start over'))}
             ${tool('expand', t('全屏', 'Full screen'), icon('shrink'))}
-          </div>
+          </div>`
+              : ''
+          }
         </div>
         <p id="guide" hidden></p>
         <div class="viewer vr-body">
-          <div id="status" role="status"></div>
+          ${
+            version
+              ? '<div id="status" role="status"></div>'
+              : `<a id="open-card" href="https://scienmicroit.github.io/dsh-visual-response/${t('', 'en.html')}">${t('在演示站打开这张图卡', 'Open this card online')}${icon('external')}</a>`
+          }
         </div>
       </dialog></div>
       <section class="prompt">
@@ -125,10 +134,10 @@ export function homepage(t, groups, version) {
   <noscript>${t('请启用 JavaScript 以操作图卡。', 'Enable JavaScript to interact with these cards.')}</noscript>
 </main>
 <footer class="wrap row">
-  <span>${t('由 DSH 可视化回答', 'DSH Visual Response')} v${version} ${t('渲染 · 固定示例，不调用模型', '· Fixed examples, no model calls')}</span>
+  <span>${version ? t(`仅示例图卡由 DSH 可视化回答 v${version} 渲染 · 不调用模型`, `Only the example cards use DSH Visual Response v${version} · No model calls`) : t('网页独立预览 · 未加载图卡渲染器', 'Website preview · Card renderer not loaded')}</span>
   <a href="${repo}/blob/main/${t('README.md', 'README.en.md')}">${t('使用说明', 'Documentation')}</a>
   <a href="https://www.npmjs.com/package/dsh-visual-response">npm</a>
-  <a href="./THIRD-PARTY.txt">${t('第三方许可', 'Licenses')}</a>
+  ${version ? `<a href="./THIRD-PARTY.txt">${t('第三方许可', 'Licenses')}</a>` : ''}
 </footer>
 <dialog id="setup" aria-labelledby="install-title">
   <div class="instructions">
