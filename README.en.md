@@ -8,7 +8,7 @@
 
 **Explore a graph, step through an algorithm, or take a quiz right inside a DeepSeek Harness (DSH) reply.** The plugin uses the model selected for your conversation. No extra API key is needed.
 
-[![Moving the angle slider keeps the point on the unit circle at the same height as the corresponding point on the sine curve.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-en.gif)](https://scienmicroit.github.io/dsh-visual-response/en.html)
+[![Moving the angle slider keeps the point on the unit circle at the same height as the corresponding point on the sine curve.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-en.gif)](https://scienmicroit.github.io/dsh-visual-response/en.html#sine)
 
 > **Try asking**　Why does the sine curve look like a wave? Show the unit circle next to the curve and let me change the angle to compare the heights of the two points.
 

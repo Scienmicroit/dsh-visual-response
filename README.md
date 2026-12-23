@@ -8,7 +8,7 @@
 
 **让 DeepSeek 边讲边画。** 在 DeepSeek Harness（DSH）的回答里拖动滑块看函数变化，逐步播放算法，或做一道随堂测验。沿用当前会话的模型，无需另配 API 密钥。
 
-[![单位圆与正弦曲线联动演示。调节角度时，圆上的点与曲线上对应点始终等高。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-zh.gif)](https://scienmicroit.github.io/dsh-visual-response/)
+[![单位圆与正弦曲线联动演示。调节角度时，圆上的点与曲线上对应点始终等高。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-zh.gif)](https://scienmicroit.github.io/dsh-visual-response/#sine)
 
 > **试着问**　为什么正弦曲线像波浪？请把单位圆和正弦曲线画在一起，让我拖动角度，观察两个点的高度。
 

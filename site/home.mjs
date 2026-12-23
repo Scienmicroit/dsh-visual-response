@@ -1,5 +1,9 @@
 const repo = 'https://github.com/Scienmicroit/dsh-visual-response'
 const paths = {
+  trends: 'M3 3v18h18M6 15l5-5 4 3 6-8m-5 0h5v5',
+  commute: 'M12 3v17m-7 1h14M3 7h18M6 7l-4 8h8L6 7Zm12 0-4 8h8l-4-8Z',
+  launch: 'M10 6h11M10 12h11M10 18h11M3 5l1.5 1.5L7 4M3 11l1.5 1.5L7 10M3 17l1.5 1.5L7 16',
+  budget: 'M20 8V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h16v12H5a2 2 0 0 1-2-2V6m18 6h-4a2 2 0 0 0 0 4h4',
   sine: 'M2 12C6-3 8-3 12 12S18 27 22 12M2 12H22',
   sort: 'M4 18V9M9.3 18V4M14.7 18V12M20 18V7',
   tree: 'M15 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M12 8v3M5 15v-4h14v4',
@@ -32,12 +36,12 @@ function wave() {
     </linearGradient></defs><g stroke="url(#tint)">${lines.join('')}</g></svg>`
 }
 
-export function homepage(t, cards, version) {
+export function homepage(t, groups, version) {
   const lang = t('zh', 'en')
   const title = t('DSH 可视化回答 · 交互演示', 'Interactive demos · DSH Visual Response')
   const intro = t(
-    '拖动滑块、逐步推演算法，或做一道随堂小测。无需安装，直接体验。',
-    'Try interactive graphs, algorithms and quizzes from DSH Visual Response. No setup needed.',
+    '这款 DeepSeek Harness 插件能把数据、方案和计划变成可操作的图卡。无需安装即可体验。',
+    'This DeepSeek Harness plugin turns replies into interactive charts, comparisons and checklists. Try the examples without installing anything.',
   )
   const copy = () =>
     `<button class="copy">${icon('copy')}<span aria-live="polite">${t('复制', 'Copy')}</span></button>`
@@ -64,33 +68,42 @@ export function homepage(t, cards, version) {
 <main class="wrap">
   <section class="intro">
     ${wave()}
-    <h1>${t('让 DeepSeek <em>边讲边画</em>', 'Learn with <em>DeepSeek</em>')}</h1>
+    <h1>${t('让 DeepSeek <em>画出答案</em>', 'Visual answers in <em>DeepSeek</em>')}</h1>
     <p>${intro}</p>
   </section>
   <div class="gallery">
-    <nav aria-label="${t('选择交互示例', 'Choose an example')}">
-      ${cards
-        .map(
-          ({
-            id,
-            name,
-            hint,
-            title,
-            prompt,
-          }) => `<a href="#${id}" data-title="${title}" data-prompt="${prompt}">
-        <span class="tile">${icon(id)}</span><span>${name}<small>${hint}</small></span>${icon('right')}</a>`,
-        )
-        .join('\n')}
-    </nav>
+    <div class="examples">
+      <div class="modes" role="group" aria-label="${t('选择对话模式', 'Choose a chat mode')}">
+        ${groups.map(({ name, cards }) => `<a href="#${cards[0].id}">${name}</a>`).join('')}
+      </div>
+      <nav aria-label="${t('选择交互示例', 'Choose an example')}">
+        ${groups
+          .flatMap(({ cards }, group) =>
+            cards.map(
+              ({
+                id,
+                name,
+                hint,
+                title,
+                prompt,
+                guide,
+              }) => `<a href="#${id}" data-group="${group}" data-title="${title}" data-prompt="${prompt}" data-guide="${guide || ''}"${group ? ' hidden' : ''}>
+          <span class="tile">${icon(id)}</span><span>${name}<small>${hint}</small></span>${icon('right')}</a>`,
+            ),
+          )
+          .join('\n')}
+      </nav>
+    </div>
     <div class="demo">
       <div class="slot"><dialog open id="stage" role="region" aria-labelledby="title">
         <div class="row tools">
-          <h2 class="vr-heading" id="title">${cards[0].title}</h2>
+          <h2 class="vr-heading" id="title">${groups[0].cards[0].title}</h2>
           <div class="row vr-actions">
             ${tool('reset', t('重新开始', 'Start over'))}
             ${tool('expand', t('全屏', 'Full screen'), icon('shrink'))}
           </div>
         </div>
+        <p id="guide" hidden></p>
         <div class="viewer vr-body">
           <div id="status" role="status"></div>
         </div>
@@ -101,6 +114,14 @@ export function homepage(t, cards, version) {
       </section>
     </div>
   </div>
+  <section class="uses" aria-label="${t('在 DSH 中使用图卡', 'Using cards in DSH')}">
+    <div><h3>${t('换成自己的数据', 'Bring your own data')}</h3>
+    <p>${t('把表格粘贴到对话里，告诉 DeepSeek 你想比较什么，例如「哪家门店的周末订单增长最快？」', 'Paste a table into a chat and ask a specific question, such as “Which store saw the biggest weekend lift?”')}</p></div>
+    <div><h3>${t('围绕图卡追问', 'Ask a follow-up')}</h3>
+    <p>${t('选中图卡上的「追问」，再补一句「把工作日和周末的日均订单画成柱状图」。确认后发送。', 'Choose Follow up on a card, then add “Compare weekday and weekend averages in a bar chart.” Review and send.')}</p></div>
+    <div><h3>${t('导出与分享', 'Share the result')}</h3>
+    <p>${t('下载 PNG 放进周报，或导出离线 HTML 保留交互。内置统计图还可以导出 CSV，方便核对数据。', 'Use a PNG in your report or export interactive HTML for offline viewing. Built-in charts also offer CSV downloads.')}</p></div>
+  </section>
   <noscript>${t('请启用 JavaScript 以操作图卡。', 'Enable JavaScript to interact with these cards.')}</noscript>
 </main>
 <footer class="wrap row">
@@ -115,7 +136,7 @@ export function homepage(t, cards, version) {
   <ol>
     <li>${t('打开 DSH 桌面端的「插件」，选择从 npm 添加。', 'Open Plugins in DSH Desktop and choose to add a package from npm.')}</li>
     <li>${t('粘贴下方包名，安装并启用插件。', 'Paste the package name below, install it and enable the plugin.')}</li>
-    <li>${t('重载 DSH，新建会话并选择「可视化学习」，粘贴示例提问。', 'Reload DSH, start a Visual Learning chat and paste an example prompt.')}</li>
+    <li>${t('重载 DSH，新建会话。日常分析和规划选「可视化对话」，分步讲解和练习选「可视化学习」，再粘贴示例提问。', 'Reload DSH and start a chat. Choose Visual Chat for analysis and planning or Visual Learning for lessons and practice. Paste an example prompt.')}</li>
   </ol>
   <div class="row package"><code class="source">dsh-visual-response</code>${copy()}</div>
   <a href="${repo}/blob/main/${t('README.md#安装', 'README.en.md#installation')}">${t('命令行安装与常见问题', 'CLI installation and troubleshooting')}${icon('external')}</a>

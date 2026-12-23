@@ -5,17 +5,27 @@ const $ = (selector) => document.querySelector(selector)
 const lang = document.documentElement.lang
 const t = (zh, en) => (lang === 'zh' ? zh : en)
 const stage = $('#stage')
+const modes = document.querySelectorAll('.modes a')
 const examples = [...document.querySelectorAll('nav a')]
 const statusBox = $('#status')
 let frame, timeout, token
 
 function show() {
   const current = examples.find((a) => a.hash === location.hash) || examples[0]
+  const mode = modes[current.dataset.group]
+  mode.setAttribute('href', current.hash)
+  for (const link of modes) {
+    if (link === mode) link.setAttribute('aria-current', 'true')
+    else link.removeAttribute('aria-current')
+  }
   for (const a of examples) {
+    a.hidden = a.dataset.group !== current.dataset.group
     if (a === current) a.setAttribute('aria-current', 'true')
     else a.removeAttribute('aria-current')
   }
   $('#language').hash = current.hash
+  $('#guide').textContent = current.dataset.guide
+  $('#guide').hidden = !current.dataset.guide
   $('#title').textContent = current.dataset.title
   $('#prompt').textContent = current.dataset.prompt
   statusBox.textContent = t('图卡加载中…', 'Loading example…')

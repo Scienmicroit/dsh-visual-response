@@ -1,9 +1,17 @@
 import { zoomDigits } from '../ui/zoom-digits.js'
 
 // Keep the renderer's native slider, labels, keyboard controls and value text.
-for (const input of document.querySelectorAll('#controls input[type=range], #seek[max]')) {
+document.addEventListener('DOMContentLoaded', () => {
+  for (const input of document.querySelectorAll(
+    '#controls input[type=range], #seek[max], .ev-weight input',
+  ))
+    bindRange(input)
+})
+
+function bindRange(input) {
   const stepped = input.id === 'seek'
-  const output = input.nextElementSibling
+  const weight = input.closest('.ev-weight')
+  const output = weight ? weight.querySelector('strong') : input.nextElementSibling
   const bar = document.createElement('span')
   bar.className = stepped ? 'range stepped' : 'range'
   bar.innerHTML = '<span class="track"><span class="level"></span><span class="thumb"></span></span>'
@@ -53,6 +61,7 @@ for (const input of document.querySelectorAll('#controls input[type=range], #see
     }).observe(output, { childList: true })
   } else {
     input.addEventListener('input', () => paint(input.value))
+    if (weight) return
     const initial = input.value
     const { token } = JSON.parse(document.querySelector('#payload').textContent)
     window.addEventListener('message', (e) => {

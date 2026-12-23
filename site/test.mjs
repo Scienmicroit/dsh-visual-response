@@ -29,7 +29,12 @@ try {
     const frame = page.frameLocator('iframe')
     const select = async (id) => {
       const link = page.locator(`nav a[href="#${id}"]`)
-      await link.click()
+      if (await link.isHidden())
+        await page
+          .locator('.modes a')
+          .nth(Number(await link.getAttribute('data-group')))
+          .click()
+      if (!(await link.getAttribute('aria-current'))) await link.click()
       await page.locator(`iframe.ready[src*="${id}-"]`).waitFor()
       await page.locator('iframe.ready').evaluate(async (el) => {
         await Promise.all(el.getAnimations().map((a) => a.finished))
@@ -37,6 +42,51 @@ try {
       assert.equal(await frame.locator('#error').innerText(), '')
       assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
     }
+    const en = file === 'en.html'
+    assert.equal(await page.locator('nav [aria-current]').getAttribute('href'), '#trends')
+    await select('trends')
+    // Check a real legend interaction through the chart's normal view-state message.
+    await page.evaluate(() => {
+      window.addEventListener('message', (e) => {
+        if (e.source === document.querySelector('iframe')?.contentWindow && e.data?.event === 'state')
+          window.hiddenSeries = e.data.data.view.hidden
+      })
+    })
+    const chart = frame.locator('canvas').first()
+    const widthPx = await chart.evaluate((el) => el.clientWidth)
+    await chart.click({ position: { x: widthPx / 2 - 26, y: 18 } })
+    await page.waitForFunction(() => window.hiddenSeries?.length === 1)
+    assert.deepEqual(await page.evaluate(() => window.hiddenSeries), [en ? 'Dine-in' : '堂食'])
+
+    await select('commute')
+    const weights = frame.getByRole('slider')
+    assert.equal(await weights.count(), 3)
+    assert.match(await frame.locator('.ev-best').innerText(), /骑车|Bike/)
+    await weights.nth(1).press('End')
+    assert.match(await frame.locator('.ev-best').innerText(), /地铁|Metro/)
+    await weights.nth(0).press('Home')
+    assert.match(await frame.locator('.ev-best').innerText(), /打车|Taxi/)
+
+    await select('launch')
+    const task = frame.locator('.ev-task').first()
+    await task.click()
+    assert.equal(await task.getAttribute('aria-pressed'), 'true')
+    assert.match(await frame.locator('.ev-live').innerText(), /17%/)
+    await task.click()
+    assert.match(await frame.locator('.ev-live').innerText(), /0%/)
+
+    await select('budget')
+    const rent = frame.getByRole('spinbutton').nth(1)
+    const balance = frame.locator('.ev-positive b')
+    const amount = async () => Number((await balance.innerText()).replaceAll(',', ''))
+    assert.equal(await amount(), 2600)
+    await rent.fill('3200')
+    assert.equal(await amount(), 2200)
+    await rent.fill('5500')
+    assert.equal(await frame.locator('.ev-over b').innerText(), '100')
+
+    await select('sine')
+    assert.equal(await page.locator('.modes a').first().getAttribute('href'), '#budget')
     const angle = frame.getByRole('slider')
     assert.match(await page.locator('h1').evaluate((el) => getComputedStyle(el).fontFamily), /Georgia/)
     // Reversing several times in the same task must not coalesce digit animations.
@@ -157,7 +207,7 @@ try {
       'PASS',
       file,
       width,
-      'serif, slider, steps, digits, reset, fullscreen, sort, traversal, quiz, language, install, copy, reduced motion',
+      'trends, commute, launch, budget, modes, serif, slider, steps, digits, reset, fullscreen, sort, traversal, quiz, language, install, copy, reduced motion',
     )
     await page.close()
   }
