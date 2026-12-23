@@ -1,8 +1,16 @@
-# DSH Visual Response · DSH可视化回答
+# DSH Visual Response · DSH 可视化回答
 
-**简体中文** · [English](./README.en.md)
+**简体中文** · [English](./README.en.md)　｜　[安装](#安装) · [示例](#示例) · [使用](#使用) · [已知限制](#已知限制)
 
-在 DeepSeek Harness（DSH）的回答里穿插静态图、交互演示和公式。插件沿用当前会话的模型，无需另配 API 密钥。模型可以直接在正文配图，也可以调用 `visualize` 定制交互或修改已有图卡。
+[![npm 版本](https://img.shields.io/npm/v/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
+[![npm 月下载量](https://img.shields.io/npm/dm/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
+[![MIT 许可证](https://img.shields.io/badge/license-MIT-08796d)](./LICENSE)
+
+**让 DeepSeek 边讲边画。** 在 DeepSeek Harness（DSH）的回答里拖动滑块看函数变化，逐步播放算法，或做一道随堂测验。沿用当前会话的模型，无需另配 API 密钥。
+
+![单位圆与正弦曲线联动演示。调节角度时，圆上的点与曲线上对应点始终等高。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-zh.gif)
+
+> **试着问**　为什么正弦曲线像波浪？请把单位圆和正弦曲线画在一起，让我拖动角度，观察两个点的高度。
 
 ## 安装
 
@@ -14,6 +22,17 @@
 dsh plugin --profile desktop add dsh-visual-response@1.5.0
 dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
 ```
+
+## 示例
+
+在「可视化学习」里试试下面两句提问。模型可以直接在回答中插入图表和公式，也可以调用 `visualize` 定制演示或修改已有图卡。
+
+| 逐步遍历二叉树 | 做一道小测 |
+| --- | --- |
+| ![二叉树中序遍历，已访问的结点高亮，底部可以切换遍历顺序。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/tree-zh.png) | ![队列小测，选择选项后在卡内查看判定和解析。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/quiz-zh.png) |
+| 用同一棵二叉树演示前序、中序和后序遍历，让我预测下一个结点。 | 出一道关于队列先进先出的选择题，等我作答后再解释。 |
+
+以上画面由插件 1.5.0 在 DSH 中用固定示例渲染。实际回答由所选模型生成，图卡样式和内容会有差异。
 
 ## 1.5.0 可能遇到的问题
 

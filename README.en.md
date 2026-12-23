@@ -1,8 +1,16 @@
 # DSH Visual Response
 
-[简体中文](./README.md) · **English**
+[简体中文](./README.md) · **English**　|　[Install](#installation) · [Examples](#examples) · [Usage](#usage) · [Limitations](#known-limitations)
 
-DSH Visual Response adds static diagrams, interactive demos, and equations to replies in DeepSeek Harness (DSH). It uses the model already selected for the conversation, so you don't need another API key. The model can include visuals directly in a reply or call the `visualize` tool to customize an interaction or revise an existing card.
+[![npm version](https://img.shields.io/npm/v/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
+[![Monthly npm downloads](https://img.shields.io/npm/dm/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
+[![MIT license](https://img.shields.io/badge/license-MIT-08796d)](./LICENSE)
+
+**Explore a graph, step through an algorithm, or take a quiz right inside a DeepSeek Harness (DSH) reply.** The plugin uses the model selected for your conversation. No extra API key is needed.
+
+![Moving the angle slider keeps the point on the unit circle at the same height as the corresponding point on the sine curve.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-en.gif)
+
+> **Try asking**　Why does the sine curve look like a wave? Show the unit circle next to the curve and let me change the angle to compare the heights of the two points.
 
 ## Installation
 
@@ -14,6 +22,17 @@ To install from the command line, launch DSH once to initialize it, then quit th
 dsh plugin --profile desktop add dsh-visual-response@1.5.0
 dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
 ```
+
+## Examples
+
+Try these prompts in **Visual Learning**. The model can include charts and equations directly in a reply or call `visualize` to build a custom demo or revise an existing card.
+
+| Step through a binary tree | Take a quick quiz |
+| --- | --- |
+| ![Inorder traversal with visited nodes highlighted and controls to change the traversal order.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/tree-en.png) | ![A FIFO queue quiz showing feedback and an explanation after an answer is selected.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/quiz-en.png) |
+| Show preorder, inorder and postorder traversal on the same binary tree. Let me predict the next node. | Give me a multiple-choice question about FIFO queues. Wait for my answer before explaining. |
+
+These captures use fixed examples rendered in DSH with plugin version 1.5.0. The cards you get will vary with the model and its reply.
 
 ## Possible issues in 1.5.0
 
