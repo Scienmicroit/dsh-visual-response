@@ -180,7 +180,7 @@ try {
     const item = page.getByRole('button', { name, exact: true })
     const kind = ['PNG', 'HTML', 'CSV'].includes(name)
       ? 'download'
-      : ['重置', '查看源码', '查看数据'].includes(name)
+      : ['重置', '查看源码', '查看数据', '图卡诊断'].includes(name)
         ? 'more'
         : null
     if (!kind) return item

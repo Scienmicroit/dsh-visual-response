@@ -16,12 +16,24 @@ export async function svgBounds({ page, records, show: showRecord }) {
     '<svg viewBox="0 0 300 100"><text x="15" y="32">Alpha</text><text x="16" y="33">Beta</text></svg>',
   )
   await page.getByText(/部分标注可能/).waitFor()
+  await page.getByText('查看位置', { exact: true }).click()
+  const details = await page.locator('.vr-locations').innerText()
+  assert.match(details, /text #2 “Beta” \[\d+, \d+, \d+, \d+\].*text #1 “Alpha”/)
+  await page.locator('.vr-alert button').first().click()
+  const request = await page.locator('.vr-alert .vr-repair').innerText()
+  assert.match(request, /VR-301[\s\S]*text #2 \[.*text #1 \[/)
+  assert.doesNotMatch(request, /Beta|Alpha/)
+  await page.getByText('查看位置', { exact: true }).click()
   await show(
     'svg',
     '穿过文字',
     '<svg viewBox="0 0 300 100"><line data-arrow="end" x1="20" y1="44" x2="280" y2="44" stroke="black"/><text x="100" y="50">文字不能被遮挡</text></svg>',
   )
   await page.getByText(/部分标注可能/).waitFor()
+  await page
+    .getByText(/连线穿过文字/)
+    .first()
+    .waitFor()
   await show(
     'svg',
     '单行文字微调',

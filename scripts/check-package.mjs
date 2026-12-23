@@ -40,6 +40,9 @@ try {
     [...kinds.map((k) => k + '.js'), 'capabilities.js', 'THIRD-PARTY.txt'].sort(),
   )
   for (const file of [
+    'README.md',
+    'README.en.md',
+    'ACKNOWLEDGEMENTS.md',
     entries['.'],
     entries['./client'],
     entries['./icon'],

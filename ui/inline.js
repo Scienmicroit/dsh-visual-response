@@ -24,7 +24,7 @@ const shorthand = new Set(
     ' ',
   ),
 )
-function normalizeMath(expr, names) {
+function normalizeMath(expr, names, referenced) {
   // Admit arithmetic, named parameters and Math functions, not JS statements
   // or property traversal. QuickJS still enforces execution limits.
   const token =
@@ -77,6 +77,7 @@ function normalizeMath(expr, names) {
           'Check variable and function names. Use coordinates, declared sliders and common functions such as exp(-x).',
         ),
       )
+    if (names.has(name)) referenced?.add(name)
     result += name
   }
   if (result.length > 1200)
@@ -91,20 +92,20 @@ function normalizeMath(expr, names) {
 
 // Called after schema validation. Keep the original JSON (and progress key)
 // byte-for-byte when no expression actually needs a correction.
-function normalizePlot(spec) {
+function normalizePlot(spec, referenced) {
   if (spec.type !== 'function' && spec.type !== 'surface') return spec
   const names = new Set(['x', ...(spec.controls || []).map((c) => c.key)])
   let content = spec.content
   if (spec.type === 'surface') {
     names.add('y')
-    content = normalizeMath(content, names)
+    content = normalizeMath(content, names, referenced)
   } else {
     const plot = JSON.parse(content)
     let changed = false
     for (const [i, curve] of plot.curves.entries()) {
       let expr
       try {
-        expr = normalizeMath(curve.expr, names)
+        expr = normalizeMath(curve.expr, names, referenced)
       } catch (e) {
         e.visualPath = 'content.curves[' + i + '].expr'
         throw e
@@ -117,6 +118,22 @@ function normalizePlot(spec) {
     if (changed) content = JSON.stringify(plot)
   }
   return content === spec.content ? spec : validate({ ...spec, content })
+}
+
+// Only suppress provably unbound sliders. Never infer JS dependencies from
+// substrings or a single frame: computed keys and later stages may use them.
+export function unusedControls(spec) {
+  if (!spec.controls?.length) return []
+  if (spec.type === 'interactive' && /^\s*</.test(spec.content))
+    return /\bdata-action\s*=/i.test(spec.content) ? [] : spec.controls.map((c) => c.key)
+  if (!['function', 'surface'].includes(spec.type)) return []
+  const referenced = new Set()
+  try {
+    normalizePlot(spec, referenced)
+  } catch {
+    return [] // Older tool records allow expressions outside the inline grammar.
+  }
+  return spec.controls.filter((c) => !referenced.has(c.key)).map((c) => c.key)
 }
 
 export function savedPlot(spec) {

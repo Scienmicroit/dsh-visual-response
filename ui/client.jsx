@@ -10,6 +10,7 @@ import { ChartData } from './chart-data.jsx'
 import { chartTable, exportRows } from '../table.js'
 import { insertDraft } from './draft.js'
 import { diagnosis } from './diagnostics.js'
+import { layoutIssues, layoutDetail } from './feedback.js'
 import { pngBlob } from './export.js'
 import { inlineHeight, maxFrameWidth } from '../engine/budget.js'
 import { slide, slideStart, watchControl } from '../engine/viewport.js'
@@ -30,7 +31,14 @@ import { GlobalPreferences, Modes, PreferenceIcon, watchPresets } from './modes.
 import { isId, storedFigures, svgViewBox } from '../spec.js'
 import { resultId, missingIds, repairPair } from './tail.js'
 import { foldOriginal } from './repair-view.js'
-import { parseInline, draftSpec, svgDraft, maxInlineLength, savedPlot } from './inline.js'
+import {
+  parseInline,
+  draftSpec,
+  svgDraft,
+  maxInlineLength,
+  savedPlot,
+  unusedControls,
+} from './inline.js'
 import { question } from './question.js'
 import {
   fenceFingerprint,
@@ -257,10 +265,16 @@ function useQuizGuard(slot, policy) {
   }, [slot, policy])
 }
 
+function duration(ms) {
+  return Number.isFinite(ms) ? (ms < 1 ? '<1' : Math.round(ms)) + ' ms' : t('unobserved')
+}
+
 function Card({
   copyKey,
   record,
   code,
+  generationMs,
+  loadMs,
   draft = false,
   scope,
   history,
@@ -280,7 +294,11 @@ function Card({
   const lesson = useMemo(() => (spec.type === 'lesson' ? JSON.parse(spec.content) : null), [spec])
   const maxWidth = useMemo(() => (draft ? undefined : figureWidth(spec, lesson)), [draft, spec, lesson])
   const [naturalHeight, setNaturalHeight] = useState(0)
-  const [layoutWarning, warnLayout] = useState(false)
+  const [issues, setIssues] = useState([])
+  const [diagnostics, showDiagnostics] = useState(false)
+  const [renderMs, setRenderMs] = useState()
+  const layoutWarning = issues.length > 0
+  const [unchanged, setUnchanged] = useState('')
   const [copyFallback, setCopyFallback] = useState(false)
   const [manual, setManual] = useState('')
   const [confirmDraft, askDraft] = useState('')
@@ -307,6 +325,14 @@ function Card({
   // validated record and never inherits preview data or provisional controls.
   const initial = useRef(spec)
   const mounted = draft ? initial.current : spec
+  const unused = useMemo(() => (draft ? [] : unusedControls(mounted)), [draft, mounted])
+  const displaySpec = useMemo(
+    () =>
+      unused.length
+        ? { ...mounted, controls: mounted.controls.filter((c) => !unused.includes(c.key)) }
+        : mounted,
+    [mounted, unused],
+  )
   const [theme, setTheme] = useState(null)
   const chat = lesson?.kind === 'quiz' && lesson.grading === 'chat'
   const owner = theme?.spec === mounted ? theme.node : null
@@ -371,9 +397,9 @@ function Card({
   const html = useMemo(
     () =>
       theme?.spec === mounted
-        ? makePage(mounted, dark, nonce, code, draft, progress.current, theme.bindings)
+        ? makePage(displaySpec, dark, nonce, code, draft, progress.current, theme.bindings)
         : undefined,
-    [mounted, dark, nonce, code, draft, theme],
+    [mounted, displaySpec, dark, nonce, code, draft, theme],
   )
   const basename = spec.title.replace(/[^\p{L}\p{N}_ -]/gu, '_').slice(0, 55) + '-v' + version
   const send = (event, data) =>
@@ -387,7 +413,9 @@ function Card({
     finishExport()
     visible.current = ''
     setDataOpen(false)
-    warnLayout(false)
+    setIssues([])
+    setUnchanged('')
+    setRenderMs(undefined)
     setReady(false)
     asked.current = false
     setCopyFallback(false)
@@ -405,6 +433,7 @@ function Card({
       },
       resume: () => send('resume'),
       onTimeout: () => fail(renderTimeout),
+      onFinish: setRenderMs,
     })
     const persistence = progressWriter(key, (cached) =>
       notify(t(cached ? 'temporaryProgress' : 'saveFailed')),
@@ -428,7 +457,12 @@ function Card({
         setNaturalHeight(inlineHeight(data))
         dialog.current.style.setProperty('--vr-content-height', inlineHeight(data) + 'px')
       }
-      if (event === 'layoutWarning') warnLayout(data === true)
+      if (event === 'layoutWarning') {
+        const next = layoutIssues(data)
+        setIssues((old) => (!next.length && !old.length ? old : next))
+      }
+      if (event === 'unchangedControl')
+        setUnchanged(mounted.controls?.some((c) => c.key === data) ? data : '')
       if (
         event === 'zoom' &&
         dialog.current.dataset.modal === 'open' &&
@@ -590,19 +624,50 @@ function Card({
       '<!doctype html><html lang="' +
       languageTag() +
       '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DSH Visual Response</title><style>body{margin:0}iframe{display:block;width:100%;height:100dvh;border:0}</style><iframe sandbox="allow-scripts" srcdoc="' +
-      makePage(mounted, dark, token(), code, false, snapshot, theme?.bindings, true)
+      makePage(displaySpec, dark, token(), code, false, snapshot, theme?.bindings, true)
         .replaceAll('&', '&amp;')
         .replaceAll('"', '&quot;')
         .replaceAll('<', '&lt;') +
       '"></iframe></html>'
     save(new Blob([standalone], { type: 'text/html' }), basename + '.html')
   }
+  const warnings = [
+    incomplete && 'VR-202 · ' + t('missingPlot'),
+    unused.length > 0 && 'VR-203 · ' + t('unusedControls').replace('#', unused.join(', ')),
+    unchanged && 'VR-203 · ' + t('unchangedControl').replace('#', unchanged),
+    layoutWarning && 'VR-301 · ' + t('layoutWarning') + ' · ' + t(issues[0].kind),
+  ].filter(Boolean)
+  const fault =
+    error &&
+    (error === renderTimeout
+      ? 'VR-402 · ' + t('timeout')
+      : /^(表达式错误|Expression error) · /.test(error)
+        ? 'VR-104 · ' + t('expression')
+        : 'VR-401 · ' + t('renderFailure'))
+  // Never copy sandbox error messages or drawing text into instructions.
+  const evidence = [
+    mounted.type + ' v' + version,
+    fault,
+    ...warnings,
+    layoutWarning && t('layoutUnits'),
+    ...issues.map((issue) => layoutDetail(issue, t, true)),
+    (fault || warnings.length > 0) && t('targetedRepair'),
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const repairProps = {
+    insert,
+    reference: id || JSON.stringify(spec.title.slice(0, 96)),
+    evidence,
+    plot: incomplete,
+    layout: !fault && layoutWarning && warnings.length === 1,
+  }
   const repair = async () => {
     try {
       await navigator.clipboard.writeText(
         id
-          ? t('repairTool') + spec.title + t('previous') + id + t('errorPrefix') + error
-          : t('redraw') + spec.title + t('redrawError') + error,
+          ? t('repairTool') + spec.title + t('previous') + id + t('errorPrefix') + evidence
+          : t('redraw') + spec.title + t('redrawError') + evidence,
       )
       notify(t('repairCopied'))
     } catch {
@@ -738,6 +803,13 @@ function Card({
                   <Icon name="source" />
                   {t('source')}
                 </button>
+                <button
+                  type="button"
+                  aria-pressed={diagnostics}
+                  onClick={() => showDiagnostics(!diagnostics)}
+                >
+                  {t('diagnostics')}
+                </button>
                 {!readOnly && !chat && (
                   <button type="button" onClick={restart}>
                     <Icon name="reset" />
@@ -745,10 +817,7 @@ function Card({
                   </button>
                 )}
                 <RepairDraft
-                  insert={insert}
-                  reference={id || JSON.stringify(spec.title.slice(0, 96))}
-                  layout={layoutWarning}
-                  plot={incomplete}
+                  {...repairProps}
                   feedback={(message, confirm) => {
                     if (confirm) return askDraft(message)
                     if (message === t('appended')) notify(message)
@@ -762,6 +831,18 @@ function Card({
             </div>
           )}
         </div>
+        {diagnostics && (
+          <div className="vr-caption vr-diagnostics" role="status">
+            <strong>
+              {mounted.type} · v{version} · {fault || (ready ? t('drawn') : t('rendering'))}
+            </strong>
+            <div>
+              {t('generationTime')} {duration(generationMs)} · {t('loadTime')} {duration(loadMs)} ·{' '}
+              {t('renderTime')} {ready || fault ? duration(renderMs) : t('rendering')}
+            </div>
+            {t('timingNote')}
+          </div>
+        )}
         {temporary && (
           <div className="vr-example">
             <span>{t('preview')}</span>
@@ -852,25 +933,26 @@ function Card({
             <span>{t('editFirst')}</span>
           </div>
         )}
-        {(incomplete || layoutWarning) && ready && !error && !source && (
+        {warnings.length > 0 && ready && !error && !source && !draft && (
           <div className="vr-alert" role="status">
-            <span>
-              {incomplete ? 'VR-202 · ' : 'VR-301 · '}
-              {t(incomplete ? 'missingPlot' : 'layoutWarning')}
-            </span>
-            <RepairDraft
-              insert={insert}
-              reference={id || JSON.stringify(spec.title.slice(0, 96))}
-              plot={incomplete}
-              layout={!incomplete}
-            />
+            <span>{warnings.join(' ')}</span>
+            <RepairDraft {...repairProps} />
+            {layoutWarning && (
+              <details className="vr-locations">
+                <summary>{t('layoutDetails')}</summary>
+                <div>{t('layoutUnits')}</div>
+                {issues.map((issue, i) => (
+                  <div key={i}>{layoutDetail(issue, t)}</div>
+                ))}
+              </details>
+            )}
           </div>
         )}
         {!draft && error && (
           <div className="vr-alert" role="alert">
             <span>{error}</span>
             <button onClick={restart}>{t('retry')}</button>
-            <RepairDraft insert={insert} reference={id || JSON.stringify(spec.title.slice(0, 96))} />
+            <RepairDraft {...repairProps} />
             <button onClick={repair}>{t('copyRepair')}</button>
           </div>
         )}
@@ -973,7 +1055,7 @@ function DraftConfirm({ insert, text, finish }) {
     </>
   )
 }
-function RepairDraft({ insert, reference, feedback, layout, plot = false }) {
+function RepairDraft({ insert, reference, feedback, layout, plot = false, evidence }) {
   const [result, set] = useState('')
   const anchor = useRef()
   return (
@@ -989,7 +1071,8 @@ function RepairDraft({ insert, reference, feedback, layout, plot = false }) {
           const text =
             t(plot ? 'repairPlot' : layout ? 'repairLayout' : 'repairSingle') +
             ' ' +
-            [label, reference].filter(Boolean).join(' ')
+            [label, reference].filter(Boolean).join(' ') +
+            (evidence ? '\n' + evidence : '')
           const outcome = insert?.(text, anchor.current)
           const message = outcome === true ? t('appended') : text
           if (feedback) feedback(message, outcome === 'confirm')
@@ -1057,7 +1140,7 @@ function Pending({ anchor, spec }) {
     </div>
   )
 }
-function Visual({ id, insert, scope, grade, submitQuiz }) {
+function Visual({ id, insert, scope, grade, submitQuiz, generationMs }) {
   const [anchor, active] = useOnApproach()
   const [path, setPath] = useState([id])
   const current = path.at(-1)
@@ -1071,6 +1154,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
     fail('')
     wait(true)
+    const start = performance.now()
     let fallback
     ;(async () => {
       const record = await (await load('record?id=' + current, signal, scope)).json()
@@ -1103,7 +1187,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
         }
       }
       if (!signal.aborted) {
-        set({ record, code, seed })
+        set({ record, code, seed, loadMs: performance.now() - start })
         wait(false)
       }
     })().catch((cause) => {
@@ -1189,6 +1273,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
       copyKey={id}
       key={loaded.record.id}
       {...loaded}
+      generationMs={loaded.record.id === id ? generationMs : undefined}
       history={history}
       insert={insert}
       grade={grade}
@@ -1198,7 +1283,7 @@ function Visual({ id, insert, scope, grade, submitQuiz }) {
     <Pending anchor={anchor} />
   )
 }
-function Inline({ copyKey, spec, draft = false, scope, insert, grade, submitQuiz }) {
+function Inline({ copyKey, spec, draft = false, scope, insert, grade, submitQuiz, generationMs }) {
   const [anchor, active] = useOnApproach(draft)
   const [retry, retryLoad] = useState(0)
   const [asset, setAsset] = useState(null)
@@ -1207,10 +1292,11 @@ function Inline({ copyKey, spec, draft = false, scope, insert, grade, submitQuiz
     if (!active) return
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
+    const start = performance.now()
     load(type, signal)
       .then((r) => r.text())
       .then((code) => {
-        if (!signal.aborted) setAsset({ type, code })
+        if (!signal.aborted) setAsset({ type, code, loadMs: performance.now() - start })
       })
       .catch((cause) => {
         if (!controller.signal.aborted) setAsset({ type, error: loadMessage(signal, false, cause) })
@@ -1244,6 +1330,8 @@ function Inline({ copyKey, spec, draft = false, scope, insert, grade, submitQuiz
       submitQuiz={submitQuiz}
       record={{ version: 1, spec }}
       code={asset.code}
+      generationMs={generationMs}
+      loadMs={asset.loadMs}
       draft={draft}
     />
   )
@@ -1273,6 +1361,23 @@ function Progress({ raw, title, type }) {
   )
 }
 
+// A completed card on first sight is a replay or a single delivery, not a zero-ms generation.
+function useGeneration(scope, partial, complete) {
+  const start = useRef()
+  const [sample, setSample] = useState()
+  React.useLayoutEffect(() => {
+    if (partial) {
+      start.current = { scope, time: performance.now() }
+      setSample(undefined)
+    } else {
+      if (complete && start.current && start.current.scope === scope)
+        setSample({ scope, complete, ms: performance.now() - start.current.time })
+      start.current = undefined
+    }
+  }, [scope, partial, complete])
+  return sample && sample.scope === scope && sample.complete === complete ? sample.ms : undefined
+}
+
 function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) {
   const language = useLanguage()
   const raw = code.trim()
@@ -1282,10 +1387,15 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
     try {
       return { spec: parseInline(raw) }
     } catch (e) {
-      return { error: diagnosis(e, language === 'en'), expression: e instanceof ExpressionError }
+      return {
+        error: diagnosis(e, language === 'en'),
+        evidence: diagnosis(e, language === 'en', true),
+        expression: e instanceof ExpressionError,
+      }
     }
   }, [raw, streaming, language])
   const spec = result?.spec
+  const generationMs = useGeneration(scope, !!(streaming && result && !spec), spec ? raw : undefined)
   if (isId(raw))
     return (
       <Visual scope={scope} key={raw} id={raw} insert={insert} grade={grade} submitQuiz={submitQuiz} />
@@ -1300,6 +1410,7 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
         <Inline
           copyKey={raw}
           spec={spec}
+          generationMs={generationMs}
           scope={scope}
           insert={insert}
           grade={grade}
@@ -1314,6 +1425,7 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
       <RepairDraft
         insert={insert}
         reference={JSON.stringify(unavailable(raw).split('\n')[0].slice(0, 96))}
+        evidence={result?.evidence || 'VR-110 · ' + t('oversize')}
       />
       <details className="vr-invalid">
         <summary>
@@ -1329,6 +1441,8 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
 function Tool({ block, phase, insert, scope, grade, submitQuiz }) {
   useLanguage()
   const [show, toggle] = useState(false)
+  const id = phase === 'result' && !block.isError ? resultId(block) : undefined
+  const generationMs = useGeneration(scope, phase !== 'result', id)
   if (phase !== 'result') {
     // DSH republishes only fields observed during render, even if block
     // identity stays the same. Never evaluate an incomplete custom program.
@@ -1339,7 +1453,6 @@ function Tool({ block, phase, insert, scope, grade, submitQuiz }) {
   }
   if (block.isError)
     return <span className="vr-status">{block.content?.[0]?.text || t('generationError')}</span>
-  const id = resultId(block)
   if (!isId(id)) return <span>DSH Visual Response</span>
   return (
     <div>
@@ -1348,7 +1461,15 @@ function Tool({ block, phase, insert, scope, grade, submitQuiz }) {
         {show ? t('hide') : t('show')}
       </button>
       {show && (
-        <Visual scope={scope} key={id} id={id} insert={insert} grade={grade} submitQuiz={submitQuiz} />
+        <Visual
+          scope={scope}
+          key={id}
+          id={id}
+          insert={insert}
+          grade={grade}
+          submitQuiz={submitQuiz}
+          generationMs={generationMs}
+        />
       )}
     </div>
   )

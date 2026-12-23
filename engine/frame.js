@@ -293,12 +293,15 @@ function report(error) {
   $('#error').textContent = message
   send('failure', message)
 }
+let changedControl, unchangedControl, reportedControl
 async function draw() {
   if (busy) {
     again = true
     return
   }
   busy = true
+  const control = changedControl
+  changedControl = undefined
   try {
     $('#error').textContent = ''
     ctx.layoutUnchanged = false
@@ -306,6 +309,16 @@ async function draw() {
     // Finish synchronous lessons and send state in the same turn, even on
     // a quick tab switch. Diagram/rendering libraries may return promises.
     if (pending?.then) await pending
+    if (spec.type === 'interactive' && !draft && !again) {
+      // A conditional program may use a control only on a later step.
+      const unchanged = ctx.layoutUnchanged && ctx.frame === last ? control : undefined
+      const warning = unchanged === unchangedControl ? unchanged : undefined
+      if (warning !== reportedControl) {
+        reportedControl = warning
+        send('unchangedControl', warning)
+      }
+      unchangedControl = unchanged
+    }
     const length = Number(root.firstElementChild?.dataset.frames)
     if (syncLength && Number.isInteger(length) && length > 0 && length <= 3600 && total !== length)
       syncLength(length)
@@ -374,6 +387,7 @@ for (const c of spec.controls || []) {
   out.value = range.value
   ctx.state[c.key] = Number(range.value)
   range.oninput = () => {
+    if (ctx.state[c.key] !== Number(range.value)) changedControl = c.key
     ctx.state[c.key] = Number(range.value)
     roll(out, range.value)
     draw()

@@ -14,7 +14,7 @@ export const toolParameters = {
     patch: {
       type: 'string',
       description:
-        'Revision only. JSON string of changed fields, e.g. {"numbers":[9,1]} or {"sliders":{"a":{"min":-3,"max":3}},"content":{"x":[-3,3]}}. Omit unchanged fields. Arrays replace, null removes optional fields. Never combine patch with a full definition.',
+        'Revision only. JSON string of changed fields, e.g. {"numbers":[9,1]} or {"sliders":{"a":{"min":-3,"max":3}},"content":{"x":[-3,3]}}. For a single nested value prefer {"edits":[{"path":["curves",0,"expr"],"from":"x","value":"a*x"}]} with exact old values and zero-based paths inside structured content. Use edits alone. Never combine patch with a full definition.',
     },
   },
 }
@@ -28,10 +28,64 @@ function merge(origin, changes, keys) {
   }
   return out
 }
+// Resolve only existing scalar fields on a private copy. An edit targeting
+// a different revision must fail as a whole, even if its index still exists.
+function editContent(base, edits) {
+  if (
+    !['function', 'chart', 'board', 'lesson', 'drawing'].includes(base.type) ||
+    !Array.isArray(edits) ||
+    !edits.length ||
+    edits.length > 16
+  )
+    throw Error('Expected 1–16 edits in structured content')
+  const copy = JSON.parse(base.content),
+    seen = new Set()
+  for (const edit of edits) {
+    const path = edit?.path
+    if (
+      !object(edit) ||
+      Object.keys(edit).length !== 3 ||
+      !Array.isArray(path) ||
+      !path.length ||
+      path.length > 10 ||
+      seen.has(JSON.stringify(path))
+    )
+      throw Error('Expected a unique edit path, from and value')
+    seen.add(JSON.stringify(path))
+    let parent = copy
+    for (const [i, key] of path.entries()) {
+      const valid = Array.isArray(parent)
+        ? Number.isSafeInteger(key) && key >= 0
+        : object(parent) &&
+          typeof key === 'string' &&
+          /^[a-zA-Z]\w{0,63}$/.test(key) &&
+          !['constructor', 'prototype', 'kind', 'type'].includes(key)
+      if (!valid || !Object.hasOwn(parent, key)) throw Error('Invalid visual edit path')
+      if (i < path.length - 1) parent = parent[key]
+      else {
+        if (parent[key] !== edit.from)
+          throw Error('Original value changed. Check the selected revision.')
+        if (
+          !['string', 'number', 'boolean'].includes(typeof edit.value) ||
+          typeof edit.value !== typeof edit.from ||
+          (typeof edit.value === 'number' && !Number.isFinite(edit.value))
+        )
+          throw Error('Replace a scalar with the same type')
+        parent[key] = edit.value
+      }
+    }
+  }
+  return JSON.stringify(copy)
+}
 export function patchSpec(base, raw) {
   if (typeof raw !== 'string' || raw.length > 80000) throw Error('Expected patch JSON string')
   const delta = JSON.parse(raw)
   if (!object(delta) || !Object.keys(delta).length) throw Error('Empty patch')
+  if (Object.hasOwn(delta, 'edits')) {
+    if (Object.keys(delta).length !== 1) throw Error('Use edits alone')
+    delta.content = editContent(base, delta.edits)
+    delete delta.edits
+  }
   const { sliders, ...fields } = delta
   if (sliders !== undefined) {
     if (!object(sliders) || 'controls' in fields || !Object.keys(sliders).length)

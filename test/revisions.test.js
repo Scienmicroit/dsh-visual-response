@@ -5,7 +5,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createStore, createTool } from '../index.js'
 import { patchSpec, inlineParent } from '../revisions.js'
-import { tangent } from './examples.js'
+import { tangent, examples } from './examples.js'
+
+test('nested changes are scoped, checked against original values and atomic', () => {
+  const base = examples[1]
+  const edit = { path: ['curves', 0, 'expr'], from: 'a*Math.sin(x)', value: 'a*Math.cos(x)' }
+  const apply = (...edits) => patchSpec(base, JSON.stringify({ edits }))
+  const result = JSON.parse(apply(edit).content)
+  const original = JSON.parse(base.content)
+  assert.equal(result.curves[0].expr, edit.value)
+  assert.deepEqual(result.curves[1], original.curves[1])
+  assert.throws(() => apply(edit, edit))
+  assert.throws(() => apply({ ...edit, from: 'x' }))
+  assert.throws(() => apply({ ...edit, value: 5 }))
+  assert.throws(() => apply({ ...edit, path: ['curves', '0', 'expr'] }))
+  assert.throws(() => apply({ ...edit, path: ['__proto__', 'x'] }))
+  assert.throws(() => apply(edit, { ...edit, path: ['curves', 9, 'expr'] }))
+  assert.throws(() => apply({ path: ['x', 0], from: -6, value: 7 }))
+  assert.equal(JSON.parse(base.content).curves[0].expr, edit.from)
+})
 
 test('patch ranges without rewriting controls, isolate sessions and retain immutable branches', async () => {
   const db = createStore(await mkdtemp(join(tmpdir(), 'vr-patch-')))

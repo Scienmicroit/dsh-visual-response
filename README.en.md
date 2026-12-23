@@ -14,13 +14,13 @@
 
 ## Installation
 
-Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.5.0) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
+Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.5.1) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
 
-To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.5.0. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
+To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.5.1. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
 
 ```sh
-dsh plugin --profile desktop add dsh-visual-response@1.5.0
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
+dsh plugin --profile desktop add dsh-visual-response@1.5.1
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.1.tgz
 ```
 
 ## Examples
@@ -52,9 +52,9 @@ In **Visual Learning**, [explore the sine curve](https://scienmicroit.github.io/
 
 </details>
 
-The demo site is built independently. Only the sample cards use the plugin’s 1.5.0 renderer. They use fixed data and make no model calls. The content and appearance of cards in DSH depend on the model you choose.
+The demo site is built independently. Only the sample cards use the plugin’s renderer. They use fixed data and make no model calls. The content and appearance of cards in DSH depend on the model you choose.
 
-## Possible issues in 1.5.0
+## Possible issues in 1.5.1
 
 - **Missing figures** — If the model promises a figure but omits it, the plugin may request one more reply. This consumes additional model usage. The check may trigger unnecessarily or miss an omission. If a figure is still missing, ask for it separately and specify the data to plot.
 - **Themes and tall figures** — Changing the theme leaves existing figures unchanged. Inline cards may use the default style if the model omits the theme. Click a tall static figure’s thumbnail to read it full screen.
@@ -65,7 +65,7 @@ The demo site is built independently. Only the sample cards use the plugin’s 1
 
 **If you cannot resolve the issue, we recommend switching to [1.4.0](https://github.com/Scienmicroit/dsh-visual-response/releases/tag/v1.4.0).** That version lacks figure themes, missing-figure detection and recovery from copies.
 
-1. In 1.5.0, export important cards as offline HTML and back up `$DSH_HOME/dsh-visual-response/` (normally `~/.dsh/dsh-visual-response/`). **Version 1.4.0 cannot read cards with an `appearance` field**, including inline figures and saved records. You can still open the HTML exports or reinstall 1.5.0 and return to the original chat.
+1. In 1.5.1, export important cards as offline HTML and back up `$DSH_HOME/dsh-visual-response/` (normally `~/.dsh/dsh-visual-response/`). **Version 1.4.0 cannot read cards with an `appearance` field**, including inline figures and saved records. You can still open the HTML exports or reinstall 1.5.1 and return to the original chat.
 2. If any records are compressed, go to **Settings → Visual preferences → Figure storage and usage**, check usage and select **Restore JSON**. This leaves theme fields in place.
 3. Quit the DSH desktop app, run the following command and reopen DSH.
 
@@ -99,6 +99,7 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 - In Visual Chat and Visual Learning, use **Conversation tools** (本会话工具) to adjust web access and read-only file access. DSH permissions still apply.
 - Depending on the card, you can play a demo, adjust parameters, copy text, or view the card in full screen. Open **Download** to save a PNG or an offline HTML file. Open **More actions** to view the source, reset the card, or request a repair for just that figure. **Follow up** (追问) updates an untouched draft from the same card. If you have written your own text, choose whether to append or cancel. You send the draft yourself. Offline HTML preserves the interface language and supported card state at export. Check any inputs and quiz responses before sharing.
 - **Reading a figure.** Click a tall static figure’s thumbnail to open it. Line patterns and markers distinguish multiple series. Full screen opens with the entire figure in view at its original aspect ratio. Use **Zoom out**, **Zoom in**, the slider between them, or a trackpad pinch to zoom. Use the wheel to scroll vertically or swipe with two fingers to scroll in any direction. Choose **Fit width** for tall figures. Double-click the figure or choose **Fit all** to see it all again. You can still drag to rotate 3D surfaces.
+- **Card diagnostics.** Open **More actions → Card diagnostics** to see generation, loading and first render times. Generation starts when the first partial card arrives. If you see a layout warning, choose **Show locations** to identify the affected objects. **Repair this figure** prepares a draft for you to review and send.
 - **Checking data.** On built-in charts, use **More actions** → **View data** to copy original values or **Download** → **CSV** to save all series, including hidden ones. Freehand SVGs have no source table. Layout and missing-data warnings are advisory.
 - **Quizzes.** A simple question shows the answer and explanation in the card after you choose. A complex question tells you before you select that your choice will send a grading request to the current chat. For older questions, the request quotes the question and its options. The model explains the result in a new turn, which uses model tokens. Offline HTML sends nothing. Quiz sets show solutions after submission.
 
@@ -131,7 +132,7 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 
 ## Development and testing
 
-Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](test/examples.js) for examples.
+Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.5.1/test/examples.js) for examples.
 
 ```sh
 npm ci
@@ -149,27 +150,13 @@ npm run test:bundle
 npm run test:host
 ```
 
-## Acknowledgements and references
+## Acknowledgements
 
-### Core dependencies and data
+Thank you to the DSH community and the maintainers of the libraries and datasets that power this plugin. See [project credits and design references](./ACKNOWLEDGEMENTS.md#english).
 
-Thank you to the maintainers and contributors of these projects.
+**Motion guidelines and implementation**
 
-- [Apache ECharts](https://github.com/apache/echarts) draws data charts, [Mermaid](https://github.com/mermaid-js/mermaid) renders flowcharts and sequence diagrams, and [dagre-d3-es](https://github.com/tbo47/dagre-es) lays out nodes and edges.
-- [KaTeX](https://github.com/KaTeX/KaTeX) typesets equations and [Three.js](https://github.com/mrdoob/three.js) renders 3D surfaces. Offline maps use land outlines from the [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 1:110m dataset.
-- The plugin runs custom scripts in [QuickJS](https://bellard.org/quickjs/) through [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten), sanitizes HTML and SVG with [DOMPurify](https://github.com/cure53/DOMPurify), and reads preset definitions with [yaml](https://github.com/eemeli/yaml).
-
-### Design references
-
-The following projects inspired parts of the plugin's interaction design. None are required to use the plugin.
-
-- [Nagi-ovo/dsh-visualize](https://github.com/Nagi-ovo/dsh-visualize) — Design ideas for detecting missing visuals, recovering cards, protecting follow-up drafts and choosing themes.
-- [Zephinel/dsh-intelligent-ui](https://github.com/Zephinel/dsh-intelligent-ui) — Embedding cards in replies and overriding global preferences per conversation.
-- [rakutek/dsh-intelligent-ui](https://github.com/rakutek/dsh-intelligent-ui) — Previewing charts as a reply streams in and asking follow-up questions about the current interactive state.
-- [yunyv/dsh-intelligent-ui](https://github.com/yunyv/dsh-intelligent-ui) — Updating parts of a card and keeping earlier versions available.
-- [omdsh-dev/dsh-genui](https://github.com/omdsh-dev/dsh-genui) — Returning validation errors to the model within the same turn and keeping working components visible when another fails.
-- [solstice621/dsh-better-answer-view](https://github.com/solstice621/dsh-better-answer-view) — Copying prose and card text in reading order and correcting layout problems after rendering.
-- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — Full-screen transitions, zoom slider interaction, and digit-by-digit percentage changes. The live demo also follows these guidelines for the installation dialog and sliders.
+[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) guides full-screen transitions and the zoom slider. The zoom percentage animation uses its keyframes and timing logic.
 
 ## License
 

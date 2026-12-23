@@ -3,9 +3,50 @@ import { validate } from '../spec.js'
 import { createTool } from '../index.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseInline, inlineSpec, draftSpec, savedPlot } from '../ui/inline.js'
+import { parseInline, inlineSpec, draftSpec, savedPlot, unusedControls } from '../ui/inline.js'
 import { evaluate, variables } from '../engine/vm.js'
 import { examples, tangent } from './examples.js'
+test('check bindings across all curves and surface axes, preserve dynamic or unknown programs', () => {
+  const controls = ['a', 'aa', 'sin', 'e', 'pi'].map((key) => ({
+    key,
+    label: key,
+    min: 1,
+    max: 5,
+    value: 2,
+    step: 1,
+  }))
+  const curve = (...expressions) =>
+    inlineSpec({
+      type: 'function',
+      title: 'a',
+      controls,
+      content: { curves: expressions.map((expr) => ({ name: 'a', expr })) },
+    })
+  const original = curve('aa*x^2+1e-3', 'Math.sin(pi*x)')
+  assert.deepEqual(unusedControls(original), ['a', 'sin', 'e'])
+  assert.deepEqual(original.controls, controls)
+  assert.deepEqual(unusedControls(curve('a*x', 'aa*x', 'sin*x', 'e*x+pi')), [])
+  assert.deepEqual(unusedControls({ type: 'surface', controls, content: 'x*y+Math.PI*a' }), [
+    'aa',
+    'sin',
+    'e',
+    'pi',
+  ])
+  assert.deepEqual(unusedControls({ type: 'surface', controls, content: 'x>0?a:0' }), [])
+  assert.deepEqual(
+    unusedControls({ type: 'interactive', controls, content: 'return String(s[key])' }),
+    [],
+  )
+  assert.equal(unusedControls({ type: 'interactive', controls, content: '<span>5</span>' }).length, 5)
+  assert.deepEqual(
+    unusedControls({
+      type: 'interactive',
+      controls,
+      content: '<button data-action="a" data-value="2">Set</button>',
+    }),
+    [],
+  )
+})
 test('recover complete diagram wrappers and preserve unambiguous direction on static traversal', () => {
   const title = '从 A 出发的有向图 BFS'
   const graph = { kind: 'graph', nodes: ['A', 'B'], edges: [[0, 1]] }

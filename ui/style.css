@@ -551,6 +551,16 @@
   color: var(--vr-fg);
   background: var(--vr-soft);
 }
+.vr-card .vr-locations {
+  flex-basis: 100%;
+  color: var(--vr-sub);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.vr-card .vr-locations summary {
+  cursor: pointer;
+  color: var(--vr-fg);
+}
 .vr-card .vr-alert span {
   flex: 1;
   min-width: 110px;

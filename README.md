@@ -14,13 +14,13 @@
 
 ## 安装
 
-在 DSH 的「插件」中从 npm 添加 [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.5.0)，启用后重载 DSH 并新建会话。安装会同时注册「可视化对话」和「可视化学习」两个 Agent 预设模式。
+在 DSH 的「插件」中从 npm 添加 [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.5.1)，启用后重载 DSH 并新建会话。安装会同时注册「可视化对话」和「可视化学习」两个 Agent 预设模式。
 
-或者先启动一次 DSH 完成初始化，退出桌面端后任选一种命令安装。第一条命令指定安装 1.5.0，省略版本号会安装 npm 上的最新版。验证本地改动时请使用实际的安装包路径。
+或者先启动一次 DSH 完成初始化，退出桌面端后任选一种命令安装。第一条命令指定安装 1.5.1，省略版本号会安装 npm 上的最新版。验证本地改动时请使用实际的安装包路径。
 
 ```sh
-dsh plugin --profile desktop add dsh-visual-response@1.5.0
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
+dsh plugin --profile desktop add dsh-visual-response@1.5.1
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.1.tgz
 ```
 
 ## 示例
@@ -52,9 +52,9 @@ dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
 
 </details>
 
-演示网站独立编写，只有示例图卡使用插件 1.5.0 渲染。示例数据固定，不调用模型。实际回答的内容和图卡样式取决于所选模型。
+演示网站独立编写，只有示例图卡使用插件渲染。示例数据固定，不调用模型。实际回答的内容和图卡样式取决于所选模型。
 
-## 1.5.0 可能遇到的问题
+## 1.5.1 可能遇到的问题
 
 - **自动补图**　模型承诺配图却漏画时，插件可能再请求一次回答，产生额外用量。检测可能误判或漏判。若仍缺图，可说明要画的内容和数据，再单独追问。
 - **主题与长图**　切换主题不会重绘历史图卡。模型没有指定主题的正文图卡仍可能使用默认样式。长静态图在正文中可能只显示缩略图，点击后可全屏阅读。
@@ -65,7 +65,7 @@ dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.5.0.tgz
 
 **如果以上问题经排查仍无法解决，建议切换到 [1.4.0](https://github.com/Scienmicroit/dsh-visual-response/releases/tag/v1.4.0)。** 回退后将无法使用 1.5.0 新增的主题、漏画检测和副本恢复功能。
 
-1. 先在 1.5.0 中将重要图卡导出为离线 HTML，备份 `$DSH_HOME/dsh-visual-response/`（默认在 `~/.dsh/dsh-visual-response/`）。**1.4.0 无法读取含 `appearance` 字段的图卡**，包括正文图卡和独立记录。仍可查看导出的 HTML，或重新安装 1.5.0 后打开原会话。
+1. 先在 1.5.1 中将重要图卡导出为离线 HTML，备份 `$DSH_HOME/dsh-visual-response/`（默认在 `~/.dsh/dsh-visual-response/`）。**1.4.0 无法读取含 `appearance` 字段的图卡**，包括正文图卡和独立记录。仍可查看导出的 HTML，或重新安装 1.5.1 后打开原会话。
 2. 如有已压缩记录，在「设置 → 可视化偏好 → 图卡存储与用量」查看用量，选择「还原为 JSON」。此操作不会移除主题字段。
 3. 退出 DSH 桌面端，运行以下命令后重新打开 DSH。
 
@@ -99,6 +99,7 @@ PTC 模式和极简模式都支持配图偏好与回答详尽度。普通图表�
 - **本会话工具**可在两个新增模式中调整联网和文件只读权限，仍受 DSH 权限限制。
 - 图卡可按类型播放、调参、复制文字、全屏查看。在「下载」中选择 PNG 或离线 HTML，在「更多操作」中查看源码、重置或发起单图修复。同一张图再次「追问」会更新尚未编辑的追问内容。输入框有自己的草稿时，可选择追加或取消。追问需手动发送。离线 HTML 保留导出时的界面语言和图卡支持保存的交互状态，分享前请检查输入值和作答内容。
 - **读图**　部分超长静态图在正文显示缩略预览，点击可全屏查看。多组折线可通过线型和标记区分。全屏默认按比例显示整张图。用「缩小」、「放大」、两者之间的滑块或触控板捏合调整大小。放大后，用滚轮上下滚动，或用触控板双指向任意方向滑动。看长图可点「适应宽度」，双击图面或点「完整显示」回到全图。三维曲面仍可拖动旋转。
+- **图卡诊断**　在「更多操作 → 图卡诊断」查看生成、加载和首屏绘制耗时。生成耗时从收到首段图卡内容算起。出现排版提示时，可点「查看位置」定位相关对象，再点「仅修复此图」生成草稿，确认后手动发送。
 - **核对数据**　内置统计图的「更多操作」→「查看数据」可以复制原始数据，「下载」→「CSV」导出所有系列，含当前隐藏的数据。自由绘制的 SVG 没有原始数据表。空图和布局提示仅供核查。
 - **互动测验**　简单题点选后在卡内显示答案和解析。复杂题会提前标明，点选即向当前会话发送「我选择B选项，请你判定我的答案」（以所选字母为准），由模型在下一轮判题，会消耗模型用量。返回之前的题卡作答时会引用题干和选项以区分题目。离线 HTML 不会发送消息。成组小测统一交卷后查看解析。
 
@@ -129,7 +130,7 @@ PTC 模式和极简模式都支持配图偏好与回答详尽度。普通图表�
 
 ## 开发与测试
 
-使用 Node.js 22 或更高版本。图卡格式见 [spec.js](spec.js)，示例见 [test/examples.js](test/examples.js)。
+使用 Node.js 22 或更高版本。图卡格式见 [spec.js](spec.js)，示例见 [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.5.1/test/examples.js)。
 
 ```sh
 npm ci
@@ -147,27 +148,13 @@ npm run test:bundle
 npm run test:host
 ```
 
-## 致谢与参考
+## 致谢
 
-### 核心依赖与数据
+感谢 DSH 社区以及开源工具和数据集的维护者。详见[项目致谢与设计参考](./ACKNOWLEDGEMENTS.md)。
 
-感谢以下项目的维护者和贡献者。
+**动效规范及实现来源**
 
-- [Apache ECharts](https://github.com/apache/echarts) 绘制数据图表，[Mermaid](https://github.com/mermaid-js/mermaid) 渲染流程图、时序图等，[dagre-d3-es](https://github.com/tbo47/dagre-es) 为节点和连线自动布局。
-- [KaTeX](https://github.com/KaTeX/KaTeX) 排版数学公式，[Three.js](https://github.com/mrdoob/three.js) 渲染三维曲面。离线地图的陆地轮廓来自 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 的 1:110m 数据。
-- 插件通过 [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten) 在 [QuickJS](https://bellard.org/quickjs/) 中运行自定义脚本，使用 [DOMPurify](https://github.com/cure53/DOMPurify) 过滤 HTML 和 SVG，使用 [yaml](https://github.com/eemeli/yaml) 解析模式配置。
-
-### 设计参考
-
-以下项目为交互设计提供了参考，使用本插件无需以下项目。
-
-- [Nagi-ovo/dsh-visualize](https://github.com/Nagi-ovo/dsh-visualize) — 漏画检测、图卡恢复、追问草稿保护和图卡主题的设计思路。
-- [Zephinel/dsh-intelligent-ui](https://github.com/Zephinel/dsh-intelligent-ui) — 在正文中穿插图卡，允许单个会话覆盖全局偏好。
-- [rakutek/dsh-intelligent-ui](https://github.com/rakutek/dsh-intelligent-ui) — 边生成边预览图表，基于当前交互状态追问。
-- [yunyv/dsh-intelligent-ui](https://github.com/yunyv/dsh-intelligent-ui) — 局部修改已有图卡，保留可回看的历史版本。
-- [omdsh-dev/dsh-genui](https://github.com/omdsh-dev/dsh-genui) — 在同一轮回答中将校验错误反馈给模型，并在个别组件出错时保留可用内容。
-- [solstice621/dsh-better-answer-view](https://github.com/solstice621/dsh-better-answer-view) — 按阅读顺序复制正文和图卡文字，渲染后检查并修正排版。
-- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — 图卡的全屏展开与收回、缩放滑块的交互和百分比读数的按位滚动。在线演示的安装弹窗和滑块也沿用这套动效规范。
+[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) 为全屏切换和缩放滑块提供动效规范。缩放百分比的滚动动画复用了该项目的关键帧数据和时序逻辑。
 
 ## 许可证
 

@@ -2,6 +2,25 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { problems, registerRepair, visualBlocks } from '../repair.js'
 import { parseInline, inlineSpec } from '../ui/inline.js'
+import { layoutDetail, layoutIssues } from '../ui/feedback.js'
+
+test('repair drafts contain bounded geometry and omit drawing text', () => {
+  const target = { tag: 'text', index: 1, bounds: [-1, 2, 30, 15], label: 'do-not-copy' }
+  const issue = { kind: 'clipping', number: 1, size: [320, 140], target }
+  assert.equal(layoutIssues(Array(6).fill(issue)).length, 4)
+  assert.deepEqual(
+    layoutIssues([
+      { ...issue, kind: 'unknown' },
+      { ...issue, related: { ...target, tag: 'script' } },
+      { ...issue, size: ['x', 1] },
+    ]),
+    [],
+  )
+  assert.equal(
+    layoutDetail(issue, (k) => k, true),
+    'SVG #1 320×140 · clipping · text #1 [-1, 2, 30, 15]',
+  )
+})
 
 const fence = (raw) => '\n```dsh-visual\n' + raw + '\n```\n'
 const broken = fence('{"title":"do-not-copy","type":"chart","content":{}}')

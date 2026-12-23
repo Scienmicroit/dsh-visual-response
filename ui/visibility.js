@@ -26,12 +26,14 @@ export function observeVisibility(element, change, rootMargin = '0px') {
 
 // Sandboxed frames can wait indefinitely for their first animation frame
 // outside the viewport. Count only time in view, including across tab changes.
-export function watchFrame(frame, { pause, resume, onTimeout }) {
+export function watchFrame(frame, { pause, resume, onTimeout, onFinish }) {
   let remaining = 15000
   let started
   let timer
   let settled = false
   function finish() {
+    if (!settled && started !== undefined)
+      onFinish(15000 - remaining + (timer === undefined ? 0 : performance.now() - started))
     settled = true
     clearTimeout(timer)
     timer = undefined
@@ -56,7 +58,7 @@ export function watchFrame(frame, { pause, resume, onTimeout }) {
   return {
     finish,
     dispose() {
-      finish()
+      clearTimeout(timer)
       stop()
     },
   }

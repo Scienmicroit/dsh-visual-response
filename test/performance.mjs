@@ -1,5 +1,39 @@
 import assert from 'node:assert/strict'
 export async function performanceChecks({ page, frame, show, records, button, stream }) {
+  const controls = ['a', 'b'].map((key) => ({ key, label: key, min: 0, max: 6, step: 1, value: 1 }))
+  const plot = {
+    type: 'function',
+    title: '参数绑定',
+    controls,
+    content: { curves: [{ name: 'f', expr: 'a*x' }] },
+  }
+  const raw = JSON.stringify(plot)
+  await stream(raw.slice(0, 20))
+  await page.locator('.vr-progress').first().waitFor()
+  await stream(raw, false)
+  await page.locator('.vr-alert').filter({ hasText: '未引用参数 b' }).waitFor()
+  assert.equal(await frame.getByRole('slider').count(), 1)
+  await button('图卡诊断').click()
+  const metrics = page.locator('.vr-diagnostics')
+  assert.match(await metrics.innerText(), /生成 <?\d+ ms · 加载 <?\d+ ms · 首屏绘制 <?\d+ ms/)
+  await show(
+    records.push({
+      type: 'interactive',
+      title: '有条件生效',
+      controls: controls.slice(0, 1),
+      content: "return s.a>3?'<b>active</b>':'<b>idle</b>'",
+    }) - 1,
+  )
+  await button('图卡诊断').click()
+  assert.match(await metrics.innerText(), /生成 未观测/)
+  const slider = frame.getByRole('slider')
+  await slider.press('ArrowRight')
+  await slider.press('ArrowRight')
+  await page.locator('.vr-alert').filter({ hasText: '连续调整 a' }).waitFor()
+  await slider.press('ArrowRight')
+  await frame.getByText('active').waitFor()
+  await page.locator('.vr-alert').waitFor({ state: 'hidden' })
+  console.log('PASS unused controls, conditional bindings, observed generation and replay timing')
   const i =
     records.push({
       title: '播放持久化回归',
