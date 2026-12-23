@@ -8,9 +8,9 @@
 
 **让 DeepSeek 画出答案。** DSH 可视化回答是 DeepSeek Harness（DSH）的插件。你可以在回答里筛选图表数据、调整方案权重、勾选项目任务、修改预算，也能分步演示算法或做一道小测。沿用当前会话的模型，无需另配 API 密钥。
 
-[![可视化对话演示。折线图对比一周的堂食和外卖订单，左侧可切换通勤方案、项目清单和月度预算。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/gallery-zh.png)](https://scienmicroit.github.io/dsh-visual-response/#trends)
+[![可视化对话演示。上方切换场景，折线图对比一周的堂食和外卖订单，右侧有可复制的提问和追问。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/gallery-zh.png)](https://scienmicroit.github.io/dsh-visual-response/#trends)
 
-**[打开交互演示](https://scienmicroit.github.io/dsh-visual-response/)**，无需安装。试着点击图例隐藏外卖订单，看看周末的增长主要来自哪个渠道。
+**[打开交互演示](https://scienmicroit.github.io/dsh-visual-response/#demos)**，无需安装。试着点击图例隐藏外卖订单，看看周末的增长主要来自哪个渠道。也可以从[提问示例](https://scienmicroit.github.io/dsh-visual-response/#library)中挑一个场景，换成自己的数据后在 DSH 里试试。
 
 ## 安装
 

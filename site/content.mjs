@@ -2,6 +2,10 @@ export function examples(t) {
   const chat = [
     {
       id: 'trends',
+      follow: t(
+        '如果只看周末，两个渠道的日均订单量各比工作日增加了多少？请改用分组柱状图比较。',
+        'Compare weekday and weekend averages for each channel using grouped bars. How much did each gain?',
+      ),
       name: t('数据分析', 'Sales trends'),
       hint: t('按渠道查看每日订单', 'Compare channels'),
       title: t('周末多出的订单来自哪里？', 'What drove the weekend rush?'),
@@ -16,6 +20,10 @@ export function examples(t) {
     },
     {
       id: 'commute',
+      follow: t(
+        '如果骑车的舒适度在雨天降到 3 分，按原来的权重，排名会怎么变？',
+        'On rainy days, the comfort score for cycling drops to 3. How does that change the ranking with the original weights?',
+      ),
       name: t('方案比较', 'Compare'),
       hint: t('调整通勤偏好', 'Compare commutes'),
       title: t('上班骑车、坐地铁还是打车？', 'Bike, metro or taxi?'),
@@ -30,6 +38,10 @@ export function examples(t) {
     },
     {
       id: 'launch',
+      follow: t(
+        '给每项任务加上验收标准，并标记哪些任务需要在发布前一天完成。',
+        'Add an acceptance check to each task and mark what must be done the day before launch.',
+      ),
       name: t('项目清单', 'Project plan'),
       hint: t('跟进网站上线进度', 'Track a launch'),
       title: t('新版网站上线清单', 'Website launch checklist'),
@@ -44,6 +56,10 @@ export function examples(t) {
     },
     {
       id: 'budget',
+      follow: t(
+        '我想每月存下 3,000 元。在房租和交通费不变的情况下，给出两种调整方案。',
+        'I want to save 3,000 CNY a month. Suggest two ways to do it without changing rent or transport costs.',
+      ),
       name: t('日常预算', 'Budget'),
       hint: t('修改收支，查看结余', 'Adjust expenses'),
       title: t('这个月还能存下多少钱？', 'How much can I save this month?'),
@@ -60,6 +76,14 @@ export function examples(t) {
   const learning = [
     {
       id: 'sine',
+      follow: t(
+        '把正弦曲线换成余弦曲线，保留单位圆，解释投影方向发生了什么变化。',
+        'Keep the unit circle, switch to cosine and explain how the direction of projection changes.',
+      ),
+      guide: t(
+        '把角度从 0° 拖到 90°，观察圆上点的高度和曲线上的纵坐标如何同步变化。',
+        'Drag from 0° to 90°. The point on the circle and the point on the curve rise together.',
+      ),
       name: t('正弦曲线', 'Sine wave'),
       hint: t('拖动角度，观察投影', 'Adjust the angle'),
       title: t('单位圆与正弦曲线', 'The unit circle and the sine wave'),
@@ -70,6 +94,14 @@ export function examples(t) {
     },
     {
       id: 'sort',
+      follow: t(
+        '如果输入改成已经有序的 1、2、3、4，比较次数和移动次数分别会怎样变化？',
+        'For an already sorted input of 1, 2, 3, 4, what happens to the numbers of comparisons and moves?',
+      ),
+      guide: t(
+        '拖动进度条观察元素的移动。初始数组只是起点，第一趟从第二个元素开始。',
+        'Scrub through the moves. The original array is the starting point. The first pass begins with the second item.',
+      ),
       name: t('插入排序', 'Insertion sort'),
       hint: t('逐步播放，自定义数组', 'Edit and play'),
       title: t('插入排序如何移动元素？', 'How does insertion sort move elements?'),
@@ -80,6 +112,14 @@ export function examples(t) {
     },
     {
       id: 'tree',
+      follow: t(
+        '如果先访问右子树，再访问左子树，前序遍历的结果会怎样变化？',
+        'What would the preorder sequence look like if we visited the right subtree before the left?',
+      ),
+      guide: t(
+        '在前序和中序之间切换，留意根结点 A 出现在访问序列的什么位置。',
+        'Switch between preorder and inorder. Watch where the root A appears in each sequence.',
+      ),
       name: t('二叉树遍历', 'Binary tree'),
       hint: t('切换顺序，预测下一步', 'Predict the next node'),
       title: t('同一棵树，四种遍历顺序', 'Four ways to traverse a binary tree'),
@@ -90,6 +130,14 @@ export function examples(t) {
     },
     {
       id: 'quiz',
+      follow: t(
+        '把题中的队列换成栈，保留操作顺序，再出一道题让我试试。',
+        'Replace the queue with a stack, keep the operations in the same order and give me another question.',
+      ),
+      guide: t(
+        '先尝试作答，选中选项后再看解析。想重新练习时，可以点图卡右上方的重置按钮。',
+        'Pick an answer to reveal the explanation. Use the reset button in the corner to try again.',
+      ),
       name: t('随堂小测', 'Quick quiz'),
       hint: t('选择答案，查看解析', 'Check your answer'),
       title: t('队列的先进先出规则', 'First in, first out'),

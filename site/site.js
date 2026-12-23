@@ -8,7 +8,10 @@ const examples = [...document.querySelectorAll('nav a')]
 const online = $('#open-card')
 
 function show() {
-  const current = examples.find((a) => a.hash === location.hash) || examples[0]
+  const selected = examples.find((a) => a.hash === location.hash)
+  $('#language').hash = location.hash
+  if (!selected && $('nav a[aria-current]')) return
+  const current = selected || examples[0]
   const mode = modes[current.dataset.group]
   mode.setAttribute('href', current.hash)
   for (const link of modes) {
@@ -20,12 +23,13 @@ function show() {
     if (a === current) a.setAttribute('aria-current', 'true')
     else a.removeAttribute('aria-current')
   }
-  $('#language').hash = current.hash
   $('#guide').textContent = current.dataset.guide
-  $('#guide').hidden = !current.dataset.guide
+  $('#follow').textContent = current.dataset.follow
   $('#title').textContent = current.dataset.title
   $('#prompt').textContent = current.dataset.prompt
   if (online) online.hash = current.hash
+  if (selected && $('#demos').getBoundingClientRect().top > innerHeight / 3)
+    $('#demos').scrollIntoView({ behavior: 'instant' })
 }
 window.addEventListener('hashchange', show)
 installDialog($('#install'), $('#setup'), $('#close'))
@@ -35,7 +39,7 @@ for (const button of document.querySelectorAll('.copy')) {
   const original = label.textContent
   let timer
   button.onclick = async () => {
-    const source = button.closest('section, dialog').querySelector('.source')
+    const source = button.closest('section, .package').querySelector('.source')
     try {
       await navigator.clipboard.writeText(source.textContent)
       label.textContent = t('已复制', 'Copied')

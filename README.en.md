@@ -10,7 +10,7 @@
 
 [![The Visual Chat demo compares dine-in and delivery orders over a week. The other examples cover commutes, a website launch and a monthly budget.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/gallery-en.png)](https://scienmicroit.github.io/dsh-visual-response/en.html#trends)
 
-**[Try the live demo](https://scienmicroit.github.io/dsh-visual-response/en.html)** without installing anything. Click Delivery in the legend to hide that line and see how much dine-in orders rose over the weekend.
+**[Try the live demo](https://scienmicroit.github.io/dsh-visual-response/en.html#demos)** without installing anything. Click Delivery in the legend to hide that line and see how much dine-in orders rose over the weekend. To use your own data in DSH, start with an example from the [prompt library](https://scienmicroit.github.io/dsh-visual-response/en.html#library).
 
 ## Installation
 
