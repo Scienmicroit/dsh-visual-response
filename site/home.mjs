@@ -83,16 +83,18 @@ export function homepage(t, cards, version) {
         .join('\n')}
     </nav>
     <div class="demo">
-      <section id="stage" aria-labelledby="title">
+      <div class="slot"><dialog open id="stage" role="region" aria-labelledby="title">
         <div class="row tools">
-          <h2 id="title">${cards[0].title}</h2>
-          ${tool('reset', t('重新开始', 'Start over'))}
-          ${tool('expand', t('全屏', 'Full screen'), icon('shrink'))}
+          <h2 class="vr-heading" id="title">${cards[0].title}</h2>
+          <div class="row vr-actions">
+            ${tool('reset', t('重新开始', 'Start over'))}
+            ${tool('expand', t('全屏', 'Full screen'), icon('shrink'))}
+          </div>
         </div>
-        <div class="viewer">
+        <div class="viewer vr-body">
           <div id="status" role="status"></div>
         </div>
-      </section>
+      </dialog></div>
       <section class="prompt">
         <div class="row"><h3>${icon('bubble')}${t('在 DSH 中试试这样问', 'Try this prompt in DSH')}</h3>${copy()}</div>
         <p id="prompt" class="source"></p>
@@ -107,7 +109,8 @@ export function homepage(t, cards, version) {
   <a href="https://www.npmjs.com/package/dsh-visual-response">npm</a>
   <a href="./THIRD-PARTY.txt">${t('第三方许可', 'Licenses')}</a>
 </footer>
-<dialog aria-labelledby="install-title">
+<dialog id="setup" aria-labelledby="install-title">
+  <div class="instructions">
   <div class="row"><h2 id="install-title">${t('安装到 DeepSeek Harness', 'Install in DeepSeek Harness')}</h2>${tool('close', t('关闭', 'Close'))}</div>
   <ol>
     <li>${t('打开 DSH 桌面端的「插件」，选择从 npm 添加。', 'Open Plugins in DSH Desktop and choose to add a package from npm.')}</li>
@@ -116,6 +119,8 @@ export function homepage(t, cards, version) {
   </ol>
   <div class="row package"><code class="source">dsh-visual-response</code>${copy()}</div>
   <a href="${repo}/blob/main/${t('README.md#安装', 'README.en.md#installation')}">${t('命令行安装与常见问题', 'CLI installation and troubleshooting')}${icon('external')}</a>
+  </div>
+  <span aria-hidden="true" class="entry"></span>
 </dialog>
 </body>
 </html>`

@@ -1,14 +1,23 @@
 import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
+import { build } from 'esbuild'
 import { validate } from '../spec.js'
 import { homepage } from './home.mjs'
 
 const out = '.local/pages'
 const { version } = JSON.parse(await readFile('package.json'))
+const controls = await build({
+  entryPoints: ['site/controls.js'],
+  bundle: true,
+  minify: true,
+  write: false,
+  format: 'iife',
+})
 // Keep the unit circle and sine curve side by side on narrow screens.
 const template = (await readFile('engine/frame.html', 'utf8')).replace(
   '</style>',
   `
+${await readFile('site/controls.css', 'utf8')}
 @media(max-width: 540px) {
   [data-kind=interactive] #root {padding:10px 3px}
   [data-kind=interactive] text {font-size:23px}
@@ -18,7 +27,8 @@ const template = (await readFile('engine/frame.html', 'utf8')).replace(
 )
 const sine = await readFile('site/sine.txt', 'utf8')
 await mkdir(out, { recursive: true })
-for (const file of ['icon.svg', 'LICENSE', 'dist/THIRD-PARTY.txt', 'site/site.css', 'site/site.js'])
+await build({ entryPoints: ['site/site.js'], bundle: true, format: 'iife', outfile: out + '/site.js' })
+for (const file of ['icon.svg', 'LICENSE', 'dist/THIRD-PARTY.txt', 'site/site.css'])
   await copyFile(file, out + '/' + file.split('/').pop())
 
 for (const lang of ['zh', 'en']) {
@@ -101,7 +111,7 @@ for (const lang of ['zh', 'en']) {
       CONTENT_LANG: lang,
       TOKEN: token,
       DATA: JSON.stringify({ spec, token, dark: false, standalone: false }).replaceAll('<', '\\u003c'),
-      RUNTIME: code.replace(/<\/script/gi, '<\\/script'),
+      RUNTIME: (code + '\n;' + controls.outputFiles[0].text).replace(/<\/script/gi, '<\\/script'),
     }
     const html = template.replace(/__([A-Z_]+)__/g, (_, key) => {
       if (!Object.hasOwn(fields, key)) throw Error('Unknown frame field ' + key)

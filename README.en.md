@@ -1,6 +1,6 @@
 # DSH Visual Response
 
-[简体中文](./README.md) · **English**　|　[Install](#installation) · [Examples](#examples) · [Usage](#usage) · [Limitations](#known-limitations)
+[简体中文](./README.md) · **English**　|　**[Live demo](https://scienmicroit.github.io/dsh-visual-response/en.html)** · [Install](#installation) · [Examples](#examples) · [Usage](#usage) · [Limitations](#known-limitations)
 
 [![npm version](https://img.shields.io/npm/v/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
 [![Monthly npm downloads](https://img.shields.io/npm/dm/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
@@ -8,7 +8,7 @@
 
 **Explore a graph, step through an algorithm, or take a quiz right inside a DeepSeek Harness (DSH) reply.** The plugin uses the model selected for your conversation. No extra API key is needed.
 
-![Moving the angle slider keeps the point on the unit circle at the same height as the corresponding point on the sine curve.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-en.gif)
+[![Moving the angle slider keeps the point on the unit circle at the same height as the corresponding point on the sine curve.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-en.gif)](https://scienmicroit.github.io/dsh-visual-response/en.html)
 
 > **Try asking**　Why does the sine curve look like a wave? Show the unit circle next to the curve and let me change the angle to compare the heights of the two points.
 
@@ -117,6 +117,8 @@ Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/ex
 npm ci
 npm test  # Rebuild, run unit tests and install a local tarball offline
 npm run test:browser  # Requires Chrome installed locally
+node site/build.mjs   # Use the built renderers to generate .local/pages/index.html
+node site/test.mjs    # Test the Chinese and English demos in Chrome
 node test/range.mjs
 node test/everyday.mjs
 npm run pack:local
@@ -145,7 +147,7 @@ The following projects inspired parts of the plugin's interaction design. None a
 - [yunyv/dsh-intelligent-ui](https://github.com/yunyv/dsh-intelligent-ui) — Updating parts of a card and keeping earlier versions available.
 - [omdsh-dev/dsh-genui](https://github.com/omdsh-dev/dsh-genui) — Returning validation errors to the model within the same turn and keeping working components visible when another fails.
 - [solstice621/dsh-better-answer-view](https://github.com/solstice621/dsh-better-answer-view) — Copying prose and card text in reading order and correcting layout problems after rendering.
-- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — Full-screen transitions, zoom slider interaction, and digit-by-digit percentage changes.
+- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — Full-screen transitions, zoom slider interaction, and digit-by-digit percentage changes. The live demo also follows these guidelines for the installation dialog and sliders.
 
 ## License
 

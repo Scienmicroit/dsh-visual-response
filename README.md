@@ -1,6 +1,6 @@
 # DSH Visual Response · DSH 可视化回答
 
-**简体中文** · [English](./README.en.md)　｜　[安装](#安装) · [示例](#示例) · [使用](#使用) · [已知限制](#已知限制)
+**简体中文** · [English](./README.en.md)　｜　**[在线体验](https://scienmicroit.github.io/dsh-visual-response/)** · [安装](#安装) · [示例](#示例) · [使用](#使用) · [已知限制](#已知限制)
 
 [![npm 版本](https://img.shields.io/npm/v/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
 [![npm 月下载量](https://img.shields.io/npm/dm/dsh-visual-response)](https://www.npmjs.com/package/dsh-visual-response)
@@ -8,7 +8,7 @@
 
 **让 DeepSeek 边讲边画。** 在 DeepSeek Harness（DSH）的回答里拖动滑块看函数变化，逐步播放算法，或做一道随堂测验。沿用当前会话的模型，无需另配 API 密钥。
 
-![单位圆与正弦曲线联动演示。调节角度时，圆上的点与曲线上对应点始终等高。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-zh.gif)
+[![单位圆与正弦曲线联动演示。调节角度时，圆上的点与曲线上对应点始终等高。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-zh.gif)](https://scienmicroit.github.io/dsh-visual-response/)
 
 > **试着问**　为什么正弦曲线像波浪？请把单位圆和正弦曲线画在一起，让我拖动角度，观察两个点的高度。
 
@@ -115,6 +115,8 @@ PTC 模式和极简模式都支持配图偏好与回答详尽度。普通图表�
 npm ci
 npm test  # 重新构建、运行单元测试并离线试装临时包
 npm run test:browser  # 需要本机 Chrome
+node site/build.mjs   # 使用上一步构建的渲染器生成 .local/pages/index.html
+node site/test.mjs    # 用 Chrome 验证中英文交互演示
 node test/range.mjs
 node test/everyday.mjs
 npm run pack:local
@@ -143,7 +145,7 @@ npm run test:host
 - [yunyv/dsh-intelligent-ui](https://github.com/yunyv/dsh-intelligent-ui) — 局部修改已有图卡，保留可回看的历史版本。
 - [omdsh-dev/dsh-genui](https://github.com/omdsh-dev/dsh-genui) — 在同一轮回答中将校验错误反馈给模型，并在个别组件出错时保留可用内容。
 - [solstice621/dsh-better-answer-view](https://github.com/solstice621/dsh-better-answer-view) — 按阅读顺序复制正文和图卡文字，渲染后检查并修正排版。
-- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — 图卡的全屏展开与收回、缩放滑块的交互和百分比读数的按位滚动。
+- [Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) — 图卡的全屏展开与收回、缩放滑块的交互和百分比读数的按位滚动。在线演示的安装弹窗和滑块也沿用这套动效规范。
 
 ## 许可证
 

@@ -31,10 +31,24 @@ try {
       const link = page.locator(`nav a[href="#${id}"]`)
       await link.click()
       await page.locator(`iframe.ready[src*="${id}-"]`).waitFor()
+      await page.locator('iframe.ready').evaluate(async (el) => {
+        await Promise.all(el.getAnimations().map((a) => a.finished))
+      })
       assert.equal(await frame.locator('#error').innerText(), '')
       assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
     }
     const angle = frame.getByRole('slider')
+    assert.match(await page.locator('h1').evaluate((el) => getComputedStyle(el).fontFamily), /Georgia/)
+    // Reversing several times in the same task must not coalesce digit animations.
+    const motions = await angle.evaluate((el) => {
+      const digits = document.querySelector('.digits')
+      return [100, 10, 99, 100].map((value) => {
+        el.value = value
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+        return digits.getAnimations({ subtree: true }).some((a) => a.effect.getTiming().duration === 600)
+      })
+    })
+    assert(motions.every(Boolean))
     await angle.press('End')
     await frame.getByText('θ = 360°', { exact: true }).waitFor()
     await frame.getByText('sin θ = 0.000', { exact: true }).waitFor()
@@ -46,8 +60,32 @@ try {
     await frame.locator('#seek').press('End')
     assert.deepEqual(await frame.locator('.cell b').allTextContents(), ['3', '4', '6', '8'])
     await select('tree')
+    const seek = frame.locator('#seek')
+    await seek.scrollIntoViewIfNeeded()
+    const track = frame.locator('.track')
+    const r = await track.boundingBox()
+    assert(r.height === 5 && r.width > 30)
+    assert.equal(await track.locator('i').count(), 8)
+    const move = (n) => page.mouse.move(r.x + (r.width * n) / 7, r.y + r.height / 2)
+    await move(0)
+    await page.mouse.down()
+    for (const [n, expected] of [
+      [0.55, 0],
+      [0.8, 1],
+      [0.4, 1],
+      [0.2, 0],
+      [4.85, 5],
+    ]) {
+      await move(n)
+      assert.equal(Number(await seek.inputValue()), expected)
+    }
+    await page.mouse.up()
+    await seek.press('Home')
     await frame.getByText(file === 'en.html' ? 'Inorder' : '中序', { exact: true }).click()
-    await frame.locator('#seek').press('End')
+    await frame
+      .getByText(file === 'en.html' ? 'Inorder traversal' : '中序遍历', { exact: true })
+      .waitFor()
+    await seek.press('End')
     await frame.getByText('D → B → E → A → F → C → G', { exact: true }).waitFor()
     await select('quiz')
     assert.equal(await frame.locator('.grade').count(), 0)
@@ -57,29 +95,69 @@ try {
     await page.locator('iframe.ready[src*="quiz-"]').waitFor()
     assert.equal(await page.locator('html').getAttribute('lang'), file === 'en.html' ? 'zh' : 'en')
     assert.equal(await frame.locator('.grade').count(), 0)
-    await page.locator('#install').click()
-    await page.locator('dialog[open]').waitFor()
-    assert.equal(await page.locator('dialog code').innerText(), 'dsh-visual-response')
+    const times = await page.evaluate(() => {
+      const setup = document.querySelector('#setup')
+      const duration = () =>
+        setup
+          .getAnimations()
+          .find((a) => !a.effect.pseudoElement)
+          ?.effect.getTiming().duration
+      const trigger = document.querySelector('#install')
+      trigger.scrollIntoView()
+      trigger.click()
+      const open = duration()
+      document.querySelector('#close').click()
+      const close = duration()
+      trigger.click()
+      return [open, close, duration()]
+    })
+    assert.deepEqual(times, [400, 300, 400])
+    await page.locator('#setup:modal').waitFor()
+    assert.equal(await page.locator('#setup code').innerText(), 'dsh-visual-response')
+    assert(await page.locator('#install[data-away]').count())
+    await page.waitForFunction(() => document.querySelector('#setup').getAnimations().length === 0)
     // Let the browser update iframe hit testing after the dialog covers the quiz.
     await page.evaluate(
       () =>
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     )
-    await page.locator('dialog .copy').click()
+    await page.locator('#setup .copy').click()
     assert.equal(await frame.locator('.grade').count(), 0)
     assert.equal(await page.evaluate(() => window.copied), 'dsh-visual-response')
     await page.keyboard.press('Escape')
-    await page.locator('dialog').waitFor({ state: 'hidden' })
+    await page.locator('#setup').waitFor({ state: 'hidden' })
+    assert(await page.locator('#install:focus').count())
+    await frame.getByRole('button', { name: 'B', exact: true }).click()
+    await frame.locator('.grade.right').waitFor()
     await page.locator('#expand').click()
-    await page.locator('#stage:fullscreen').waitFor()
-    await page.locator('#expand').click()
-    await page.locator('#stage:fullscreen').waitFor({ state: 'hidden' })
+    await page.locator('#stage[data-modal=open]').waitFor()
+    await page.waitForFunction(() => document.querySelector('#stage').getAnimations().length === 0)
+    await frame.locator('body').press('Escape')
+    await page.locator('#stage:modal').waitFor({ state: 'hidden' })
+    await frame.locator('.grade.right').waitFor()
+    assert(await page.locator('#expand:focus').count())
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    assert(
+      await page.evaluate(() => {
+        const setup = document.querySelector('#setup')
+        document.querySelector('#install').click()
+        if (!setup.matches(':modal') || setup.getAnimations().length) return false
+        document.querySelector('#close').click()
+        return !setup.open && document.activeElement.id === 'install'
+      }),
+    )
+    await select('sine')
+    await angle.press('End')
+    assert.equal(
+      await frame.locator('.digits').evaluate((el) => el.getAnimations({ subtree: true }).length),
+      0,
+    )
     assert.deepEqual(errors, [])
     console.log(
       'PASS',
       file,
       width,
-      'slider, reset, fullscreen, sort, traversal, quiz, language, install, copy',
+      'serif, slider, steps, digits, reset, fullscreen, sort, traversal, quiz, language, install, copy, reduced motion',
     )
     await page.close()
   }

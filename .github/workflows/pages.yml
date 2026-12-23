@@ -5,6 +5,8 @@ on:
     paths:
       - 'site/**'
       - 'engine/**'
+      - 'ui/motion.js'
+      - 'ui/zoom-digits.js'
       - 'locale/**'
       - 'scripts/**'
       - '*.js'

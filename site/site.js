@@ -1,10 +1,13 @@
+import { attachMotion } from '../ui/motion.js'
+import { installDialog } from './install.js'
+
 const $ = (selector) => document.querySelector(selector)
 const lang = document.documentElement.lang
 const t = (zh, en) => (lang === 'zh' ? zh : en)
 const stage = $('#stage')
 const examples = [...document.querySelectorAll('nav a')]
 const statusBox = $('#status')
-let frame, timeout
+let frame, timeout, token
 
 function show() {
   const current = examples.find((a) => a.hash === location.hash) || examples[0]
@@ -16,6 +19,7 @@ function show() {
   $('#title').textContent = current.dataset.title
   $('#prompt').textContent = current.dataset.prompt
   statusBox.textContent = t('图卡加载中…', 'Loading example…')
+  token = undefined
   frame?.remove()
   frame = document.createElement('iframe')
   frame.title = current.dataset.title
@@ -35,30 +39,46 @@ function show() {
 window.addEventListener('message', (e) => {
   if (!frame || e.source !== frame.contentWindow) return
   const { event, data } = e.data || {}
+  if (event === 'escape' && token && e.data.token === token) motion.close()
   if (event === 'size' && Number.isInteger(data) && data > 0 && data <= 4096) frame.height = data
   if (event === 'ready' || event === 'failure') {
     clearTimeout(timeout)
     statusBox.textContent = ''
     frame.classList.add('ready')
+    token = e.data.token
+    if (stage.dataset.modal === 'open') sizeCard(true)
   }
 })
 window.addEventListener('hashchange', show)
-$('#reset').onclick = show
-if (document.fullscreenEnabled) {
-  $('#expand').onclick = () =>
-    document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()
-  document.addEventListener('fullscreenchange', () => {
-    const label = document.fullscreenElement
-      ? t('退出全屏', 'Exit full screen')
-      : t('全屏', 'Full screen')
-    $('#expand').title = label
-    $('#expand').setAttribute('aria-label', label)
-  })
-} else $('#expand').hidden = true
+$('#reset').onclick = () => {
+  if (token && frame.getAttribute('src').startsWith('./sine-'))
+    frame.contentWindow.postMessage({ token, event: 'reset-angle' }, '*')
+  else show()
+}
+const slot = $('.slot')
+const expand = $('#expand')
+function sizeCard(full) {
+  if (!token) return
+  const padding = parseFloat(getComputedStyle(stage).paddingLeft) * 2
+  frame.contentWindow.postMessage(
+    {
+      token,
+      event: full ? 'fullscreen' : 'inline',
+      data: full ? slot.clientWidth - padding : 0,
+    },
+    '*',
+  )
+}
+const motion = attachMotion(stage, slot, expand, (phase) => {
+  const full = phase === 'open'
+  stage.setAttribute('role', phase === 'inline' ? 'region' : 'dialog')
+  expand.title = full ? t('退出全屏', 'Exit full screen') : t('全屏', 'Full screen')
+  expand.setAttribute('aria-label', expand.title)
+  if (phase !== 'inline') sizeCard(full)
+})
+expand.onclick = motion.toggle
+installDialog($('#install'), $('#setup'), $('#close'))
 
-const dialog = $('dialog')
-$('#install').onclick = () => dialog.showModal()
-$('#close').onclick = () => dialog.close()
 for (const button of document.querySelectorAll('.copy')) {
   const label = button.querySelector('span')
   const original = label.textContent
