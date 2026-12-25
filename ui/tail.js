@@ -6,13 +6,13 @@ export function resultId(block) {
   return isId(id) ? id : undefined
 }
 
-// Only a completed turn with our own steering notice between consecutive
-// answers qualifies. Never infer a retry from titles or similar prose.
-export function repairPair(snapshot, turn) {
+// Never infer retries from similar prose. Only the plugin's own notice
+// between consecutive replies can link two versions of the same turn.
+export function repairPair(snapshot, turn, live = false, supplement = false) {
   const timeline = snapshot.timeline?.turns?.get(turn)
-  if (timeline?.end?.data?.reason?.kind !== 'completed') return
+  if (!timeline || (live ? timeline.end : timeline.end?.data?.reason?.kind !== 'completed')) return
   const closing = timeline.data?.get('turn-tail')?.closing
-  if (closing?.status !== 'settled' || !(closing.step > 1)) return
+  if (!live && (closing?.status !== 'settled' || !(closing.step > 1))) return
   const keys = snapshot.locations.getTurn(turn)
   for (let i = keys.length - 1; i >= 2; i--) {
     const current = snapshot.nodes.get(keys[i])
@@ -34,12 +34,32 @@ export function repairPair(snapshot, turn) {
       previous.data.turn !== turn ||
       current.data.turn !== turn ||
       previous.data.status !== 'settled' ||
-      current.data.status !== 'settled' ||
-      current.data.step !== closing.step ||
-      previous.data.step !== closing.step - 1
+      previous.data.step !== current.data.step - 1 ||
+      (live
+        ? !['running', 'settled'].includes(current.data.status)
+        : current.data.status !== 'settled' || current.data.step !== closing.step) ||
+      ![previous, current].every((node) =>
+        node.data.blocks?.some((b) => b.kind === 'text' && /\S/.test(b.text)),
+      )
     )
       return
-    return JSON.stringify([keys[i - 2], keys[i]])
+    // A short correction belongs below the original, even after replay.
+    const note = source.summary === '核对图卡数据' || source.summary === 'Checking figure values'
+    const text =
+      note &&
+      current.data.blocks
+        .filter((b) => b.kind === 'text')
+        .map((b) => b.text)
+        .join('')
+        .trim()
+    const append =
+      note &&
+      (live ||
+        (text.length <= 512 &&
+          /^(?:\*\*)?(?:更正|Correction)[*：:]/i.test(text) &&
+          !/dsh-vis/.test(text)))
+    if (append === supplement) return JSON.stringify([keys[i - 2], keys[i]])
+    return
   }
 }
 

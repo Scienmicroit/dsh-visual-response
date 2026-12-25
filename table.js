@@ -106,6 +106,39 @@ export function chartTable(p, en = false) {
     rows: p.labels.map((label, i) => [label, ...p.series.map((s) => s.data[i])]),
   }
 }
+
+// Series need not be additive. Never infer a total, a time axis or a
+// percentage change from a zero/negative base.
+export function seriesStats(data) {
+  const first = data[0],
+    last = data.at(-1)
+  const delta = last - first
+  return {
+    first,
+    last,
+    delta,
+    min: Math.min(...data),
+    max: Math.max(...data),
+    rate: first > 0 ? (delta / first) * 100 : undefined,
+  }
+}
+
+export function chartFacts(p) {
+  if (p.kind === 'pie') {
+    const data = p.series[0].data
+    const sum = data.reduce((n, x) => n + x, 0)
+    return {
+      totals: { sum },
+      series: p.labels.map((name, i) => ({
+        name: String(name),
+        value: data[i],
+        share: sum > 0 && Number.isFinite(sum) ? (data[i] / sum) * 100 : undefined,
+      })),
+    }
+  }
+  if (p.kind !== 'line' && p.kind !== 'bar') return
+  return { series: p.series.map(({ name, data }) => ({ name, data, ...seriesStats(data) })) }
+}
 export function clipboardRows(columns, rows) {
   return [columns, ...rows]
     .map((row) =>

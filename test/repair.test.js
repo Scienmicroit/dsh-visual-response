@@ -228,3 +228,54 @@ test('audit but do not displace a long answer with a fragment or an expensive re
   assert.equal(attempts, 0)
   assert.deepEqual(logs, ['repair-local'])
 })
+
+test('safe aliases use the common validator before retry and reject conflicts or invalid data', async () => {
+  const { validate } = await import('../spec.js')
+  const content = {
+    chartType: 'bar',
+    categories: ['Q1', 'Q2'],
+    series: [{ label: 'A', values: [0, -3] }],
+  }
+  const raw = { title: 'Totals', type: 'chart', content }
+  const parsed = inlineSpec(raw)
+  assert.deepEqual(validate({ ...raw, content: JSON.stringify(content) }), parsed)
+  assert.deepEqual(JSON.parse(parsed.content), {
+    kind: 'bar',
+    labels: ['Q1', 'Q2'],
+    series: [{ name: 'A', data: [0, -3] }],
+  })
+  assert.deepEqual(await problems(fence(JSON.stringify(raw))), [])
+  assert.deepEqual(inlineSpec({ ...raw, content: { ...content, kind: 'bar' } }), parsed)
+  for (const extra of [
+    { kind: 'line' },
+    { labels: ['other'] },
+    { series: [{ name: 'B', label: 'A', values: [1, 2] }] },
+    { series: [{ label: 'A', values: ['1', 2] }] },
+  ])
+    assert.throws(() => inlineSpec({ ...raw, content: { ...content, ...extra } }))
+  assert.equal(content.kind, undefined)
+  const curve = inlineSpec({
+    title: 'F',
+    type: 'function',
+    content: { curves: [{ label: 'f', expression: 'x*x' }] },
+  })
+  assert.equal(JSON.parse(curve.content).curves[0].expr, 'x*x')
+})
+
+test('a lone repaired fence replaces only one invalid card, leaving other versions intact', async () => {
+  const { repairParts, answerParts } = await import('../ui/copy.js')
+  const good = fence(JSON.stringify({ title: 'Ok', type: 'formula', content: 'x+y' }))
+  const blocks = [{ kind: 'text', text: 'Before\n' + good + '\nMiddle\n' + broken + '\nAfter' }]
+  const result = repairParts(blocks, answerParts(good))
+  assert.deepEqual(
+    result.tokens.filter((p) => p.raw).map((p) => p.raw),
+    [result.raw, result.raw],
+  )
+  assert.deepEqual(
+    result.tokens.filter((p) => typeof p === 'string').map((p) => p.trim()),
+    ['Before', 'Middle', 'After'],
+  )
+  assert.equal(repairParts(blocks, answerParts(broken)), null)
+  assert.equal(repairParts(blocks, answerParts('New answer\n' + good)), undefined)
+  assert.equal(repairParts([...blocks, ...blocks], answerParts(good)), undefined)
+})

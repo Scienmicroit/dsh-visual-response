@@ -1034,35 +1034,43 @@ strong[data-vr-step]::after {
   text-decoration: underline;
 }
 
-[data-vr-folded] > [data-slot='conversation.chat.node'] {
+[data-chat-group-part='response'][data-vr-folded] {
   display: none !important;
 }
-.vr-repair-toggle {
+.vr-reply-switch:not([hidden]) {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 2px;
-  border: 0;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+}
+.vr-reply-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(28px + var(--dsh-content-font-delta, 0px));
+  height: calc(28px + var(--dsh-content-font-delta, 0px));
+  padding: 0;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsw-alias-label-secondary, inherit);
-  font: inherit;
-  font-size: 13px;
+  color: inherit;
   cursor: pointer;
 }
-.vr-repair-toggle:hover {
-  color: inherit;
+.vr-reply-switch button svg {
+  width: calc(16px + var(--dsh-content-font-delta, 0px));
+  height: calc(16px + var(--dsh-content-font-delta, 0px));
 }
-.vr-repair-toggle::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  margin: 0 3px 0 1px;
-  border-right: 1.5px solid;
-  border-bottom: 1.5px solid;
-  transform: rotate(-45deg);
+.vr-reply-switch button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
-.vr-repair-toggle[aria-expanded='true']::before {
-  transform: rotate(45deg) translateY(-2px);
+.vr-reply-switch button:enabled:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
 }
 .vr-card .vr-data {
   position: absolute;
@@ -1114,6 +1122,11 @@ strong[data-vr-step]::after {
 .vr-data .vr-grid th {
   position: sticky;
   top: 0;
+  background: var(--vr-soft);
+  font-weight: 550;
+}
+.vr-data .vr-grid tfoot {
+  color: var(--vr-fg);
   background: var(--vr-soft);
   font-weight: 550;
 }

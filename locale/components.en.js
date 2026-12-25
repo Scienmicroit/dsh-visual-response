@@ -9,6 +9,8 @@ export const hints = {
     'For sorting, filtering or CSV use board content {"items":[{"kind":"table","columns":["Name","Count"],"rows":[["A",2],["B",1]]}]}. Up to 12 columns and 200 full rows. Use numbers and put units in headings. Simple tables may use Markdown.',
   board:
     'Use board content {"columns":2,"items":[{"kind":"metric","label":"Orders","value":15,"detail":"This week"},{"kind":"compare","options":[{"name":"A","points":["Light"]},{"name":"B","points":["Durable"]}]}]}. Use 1–12 items, 1–4 columns, align adjacent metrics. No invented data.',
+  paths:
+    'For cause and effect, sequences or parallel comparisons use {"title":"Process","type":"drawing","content":{"paths":[["Cause","Change","Effect"]]}}. Use at least two short labels per independent path, 48 labels total. Layout and arrows are automatic.',
   drawing:
     'Use drawing for automatic node layout. Content {"direction":"LR","nodes":[{"id":"a","label":"Request","shape":"pill"},{"id":"b","label":"Valid?","shape":"diamond","color":"amber"}],"edges":[["a","b","Check"]]}. TB or LR. Shapes box/pill/diamond/circle/data/database. Optional vertical:true or color teal/blue/green/amber/red/purple/slate. Optional edges [source,target,label?].',
   ipo: 'For input-process-output use drawing with content {"kind":"ipo","input":["Count","Price"],"process":["Multiply"],"output":["Total"]}.',
@@ -45,7 +47,7 @@ export const hints = {
   curve:
     'Use function with name and expr per curve, e.g. Math.sin(x) or x**2. Multiply explicitly. x gives the visible interval, y optional. Keep a baseline for fixed comparisons. Check periods, endpoints and zero parameters. No manual sampling.',
   chart:
-    'Prefer chart for supplied or computed data. Use line for ordered observations, bar for category comparisons, pie for shares or radar for profiles. For bar, use "orientation":"horizontal" in content for rows, "vertical" for columns, or omit for automatic layout. Example {"title":"Measurements","type":"chart","static":true,"content":{"kind":"line","labels":["0 s","1 s","2 s"],"series":[{"name":"Position","data":[-2,0,3]}],"unit":"m"}}. Substitute actual values, one per label, including initial, negative and zero values. For scatter use [x,y] pairs without labels. Allow interaction to inspect points or toggle series. Use function for expressions. Reserve SVG for custom illustrations and draw the subject in full. Titles, axes, guides and prose alone cannot replace plotted data. Identify missing inputs without guessing.',
+    'Prefer chart for supplied or computed data. Use line for ordered observations, bar for category comparisons, pie for shares or radar for profiles. For bar, use "orientation":"horizontal" in content for rows, "vertical" for columns, or omit for automatic layout. Example {"title":"Measurements","type":"chart","static":true,"content":{"kind":"line","labels":["0 s","1 s","2 s"],"series":[["Position",[-2,0,3]]],"unit":"m"}}. Substitute actual values, one per label, including initial, negative and zero values. Check prose against the same endpoints, denominators and pointwise differences. Round only for display. For scatter use [x,y] pairs without labels. Allow interaction to inspect points or toggle series. Use function for expressions. Reserve SVG for custom illustrations and draw the subject in full. Titles, axes, guides and prose alone cannot replace plotted data. Identify missing inputs without guessing.',
   decisionTree:
     'For decision trees prefer diagram with “Decision tree” in the title. Use Mermaid flowchart TD or LR, rounded tests, labeled branches and circular short outcomes, e.g. A("Weather") -->|Sunny| B(("Go")). Give each leaf its own ID even for repeated outcomes. Keep diamonds for program flowcharts.',
   diagram:
@@ -88,9 +90,9 @@ export const hints = {
   snapshots:
     'Compare snapshots with {"title":"Changes","type":"lesson","static":true,"content":{"kind":"trace","steps":[{"note":"Before","values":[1,2]},{"note":"After","values":[1,3],"focus":1}]}}. Up to 12 rows of 12 values, optional zero-based focus. Without names, use "values":[] and omit focus for an empty sequence.',
   bankerPlan:
-    'Illustrate sections, often 4–6 figures. Compare resource snapshots and trace the safety check. Show need, tentative allocation, paths to approval or waiting and rollback. Reuse the same data and clearly identify teaching examples.',
+    'Compare resource snapshots and trace the safety check. Show need, tentative allocation, paths to approval or waiting and rollback. Reuse the same data and clearly identify teaching examples.',
   processPlan:
-    'Combine complementary visuals. Compare initial state, key changes, stopping conditions and results with snapshots. Use interactive playback for changes over time. Keep independent demos separate. Omit static for players. Check objects and markers.',
+    'Choose a summary for comparing states or a player for inspecting changes. Avoid additional snapshots or diagrams of the same run. Omit static for playback.',
   sameArray: 'For playback keep the same array and omit static.',
   curvePlan:
     'Keep a baseline in the overview. Use interactive plots for varying parameters, separate independent effects and combine coupled effects. Verify initial values and axes. No drag instructions for static figures.',
@@ -101,7 +103,7 @@ export const hints = {
   dailyPlan:
     'Compare plans or options as snapshots. Use interaction for checklists, weights or expenses. State estimates and assumptions.',
   generalPlan:
-    'Illustrate the overview, details, examples and edge cases separately. Use diagram for structure, chart for quantities and snapshots or interaction for changes. Keep units and baselines consistent.',
+    'Use the most useful built-in for each point. Keep units and baselines consistent across different figures.',
   nsStudy:
     'Pair small diagrams of each symbol and variant with corresponding code and reading instructions. Avoid fictitious start and end steps. Progress to an example and check paths with the same input.',
   curveStudy: 'Use fixed comparisons or explore one factor at a time. Mark readings and invariants.',
@@ -112,6 +114,11 @@ export const hints = {
   staticOnly: 'Use static figures only, without interaction instructions. ',
   explore:
     'Provide the requested interactions, respecting the stated form and number. Add snapshots for comparison as useful. ',
+  singleFigure:
+    'For one goal, one clear figure usually suffices. Keep requested details. Omit layout, decoration and unused controls. For custom drawings use short labels and shared styles. Explicit requests take priority.',
+  multiFigure:
+    'Split distinct goals, reuse data and controls. For custom drawings share styles and keep necessary detail. Honor requested counts.',
+  simpleInteraction: 'Expose only variables being explored. Let the player calculate frames.',
   simple: 'Keep illustrations simple unless requested otherwise.',
   limited: 'Respect the requested scope and number. No unrelated figures.',
   automatic:

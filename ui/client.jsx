@@ -30,7 +30,7 @@ import css from './style.css'
 import { GlobalPreferences, Modes, PreferenceIcon, watchPresets } from './modes.jsx'
 import { isId, storedFigures, svgViewBox } from '../spec.js'
 import { resultId, missingIds, repairPair } from './tail.js'
-import { foldOriginal } from './repair-view.js'
+import { replyNodes, hideReply, inUse } from './repair-view.js'
 import {
   parseInline,
   draftSpec,
@@ -52,7 +52,14 @@ import {
   progressWriter,
 } from './progress.js'
 import { watchSteps } from './step-links.js'
-import { registerCopy, bindAnswerCopy, installSelectionCopy, answerParts, unavailable } from './copy.js'
+import {
+  registerCopy,
+  bindAnswerCopy,
+  installSelectionCopy,
+  replyParts,
+  repairParts,
+  unavailable,
+} from './copy.js'
 import { submitChoice, quizReference } from './quiz-submit.js'
 import { quizPolicy, watchQuizAnswers } from './quiz-answers.js'
 import { figureText } from './copy-text.js'
@@ -1378,6 +1385,22 @@ function useGeneration(scope, partial, complete) {
   return sample && sample.scope === scope && sample.complete === complete ? sample.ms : undefined
 }
 
+const repairSlots = new WeakMap()
+function RepairSlot({ children, ...props }) {
+  const [code, replace] = useState()
+  return (
+    <div
+      style={{ display: 'contents' }}
+      data-vr-repair-slot=""
+      ref={(el) => {
+        if (el) repairSlots.set(el, replace)
+      }}
+    >
+      {code ? <Fence {...props} code={code} /> : children}
+    </div>
+  )
+}
+
 function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) {
   const language = useLanguage()
   const raw = code.trim()
@@ -1421,21 +1444,23 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
   if (streaming && raw.length <= maxInlineLength) return <Progress raw={raw} />
   if (!result && raw.length <= maxInlineLength) return children
   return (
-    <Fallback scope={scope} copyKey={raw} text={unavailable(raw)}>
-      <RepairDraft
-        insert={insert}
-        reference={JSON.stringify(unavailable(raw).split('\n')[0].slice(0, 96))}
-        evidence={result?.evidence || 'VR-110 · ' + t('oversize')}
-      />
-      <details className="vr-invalid">
-        <summary>
-          {result?.expression ? t('expression') : t('parse')} ·{' '}
-          {result?.error || 'VR-110 · ' + t('oversize')}
-          {t('openSource')}
-        </summary>
-        <pre>{raw.slice(0, maxInlineLength)}</pre>
-      </details>
-    </Fallback>
+    <RepairSlot scope={scope} insert={insert} grade={grade} submitQuiz={submitQuiz}>
+      <Fallback scope={scope} copyKey={raw} text={unavailable(raw)}>
+        <RepairDraft
+          insert={insert}
+          reference={JSON.stringify(unavailable(raw).split('\n')[0].slice(0, 96))}
+          evidence={result?.evidence || 'VR-110 · ' + t('oversize')}
+        />
+        <details className="vr-invalid">
+          <summary>
+            {result?.expression ? t('expression') : t('parse')} ·{' '}
+            {result?.error || 'VR-110 · ' + t('oversize')}
+            {t('openSource')}
+          </summary>
+          <pre>{raw.slice(0, maxInlineLength)}</pre>
+        </details>
+      </Fallback>
+    </RepairSlot>
   )
 }
 function Tool({ block, phase, insert, scope, grade, submitQuiz }) {
@@ -1474,9 +1499,128 @@ function Tool({ block, phase, insert, scope, grade, submitQuiz }) {
     </div>
   )
 }
+// The action row mounts only on completion. During generation, keep the
+// original readable until the replacement actually starts showing text.
+function LiveRepair({ useChat }) {
+  const anchor = useRef()
+  const turn = useChat((s) => s.timeline?.turnOrder?.at(-1))
+  const pair = useChat((s) => repairPair(s, turn, true))
+  const patch = useChat((s) => {
+    if (!pair) return false
+    const reply = s.nodes.get(JSON.parse(pair)[1])
+    const first = reply?.data.blocks?.find((b) => b.kind === 'text' && b.text.trim())
+    return /^[`~]/.test(first?.text.trimStart())
+  })
+  React.useLayoutEffect(() => {
+    if (!pair) return
+    const root = anchor.current.closest('[data-conversation-scroll]')
+    const nodes = replyNodes(root, turn, pair)
+    if (nodes)
+      return hideReply(
+        nodes[inUse(nodes[0]) || (patch && nodes[0].querySelector('[data-vr-repair-slot]')) ? 1 : 0],
+        'stream',
+      )
+  }, [turn, pair, patch])
+  return pair ? <span ref={anchor} hidden /> : null
+}
+
+function Input(props) {
+  return (
+    <>
+      <Modes {...props} />
+      {props.useChat && <LiveRepair useChat={props.useChat} />}
+    </>
+  )
+}
+
+// The native action slot supplies a message id. Resolve the turn only within
+// its own row, even when the same session is visible in another pane.
+function ReplyActions({ useChat, messageId }) {
+  const anchor = useRef()
+  const [turn, setTurn] = useState()
+  React.useLayoutEffect(() => {
+    setTurn(Number(anchor.current.closest('[data-turn-tail]')?.dataset.turnTail))
+  }, [messageId])
+  const pair = useChat((snapshot) => Number.isSafeInteger(turn) && repairPair(snapshot, turn))
+  const [first, last] = pair ? JSON.parse(pair) : []
+  const before = useChat((s) => first && s.nodes.get(first)?.data.blocks)
+  const after = useChat((s) => last && s.nodes.get(last)?.data.blocks)
+  const patch = useMemo(() => before && repairParts(before, replyParts(after)), [before, after])
+  return (
+    <span ref={anchor} style={{ display: 'contents' }}>
+      {pair && patch !== null && (
+        <ReplySwitch key={messageId} turn={turn} pair={pair} patch={patch?.raw} />
+      )}
+    </span>
+  )
+}
+
+function ReplySwitch({ turn, pair, patch }) {
+  useLanguage()
+  const nav = useRef()
+  const [original, selectOriginal] = useState()
+  React.useLayoutEffect(() => {
+    const nodes = replyNodes(nav.current.closest('[data-chat-flow]'), turn, pair)
+    if (!nodes) return selectOriginal(undefined)
+    // A retry must not dismiss an open figure or strand keyboard focus.
+    if (original === undefined) return selectOriginal(inUse(nodes[0]))
+    if (nav.current.contains(document.activeElement))
+      nav.current.querySelector('button:enabled')?.focus({ preventScroll: true })
+    if (!patch) return hideReply(nodes[original ? 1 : 0])
+    const slots = nodes[0].querySelectorAll('[data-vr-repair-slot]')
+    const replace = slots.length === 1 && repairSlots.get(slots[0])
+    if (!replace) return
+    const show = hideReply(nodes[1])
+    if (!original) replace(patch)
+    return () => {
+      replace(undefined)
+      show()
+    }
+  }, [turn, pair, original, patch])
+  return (
+    <span
+      ref={nav}
+      className="vr-reply-switch"
+      role="group"
+      aria-label={t('replyVersions')}
+      hidden={original === undefined}
+      data-vr-attempt={original ? 1 : 2}
+    >
+      <button
+        type="button"
+        title={t('previousReply')}
+        aria-label={t('previousReply')}
+        disabled={original}
+        onClick={() => selectOriginal(true)}
+      >
+        <IconChevronLeftOutlineRegular aria-hidden="true" />
+      </button>
+      <span aria-live="polite" aria-atomic="true" title={t(original ? 'originalReply' : 'retriedReply')}>
+        {original ? '1 / 2' : '2 / 2'}
+      </span>
+      <button
+        type="button"
+        title={t('nextReply')}
+        aria-label={t('nextReply')}
+        disabled={!original}
+        onClick={() => selectOriginal(false)}
+      >
+        <IconChevronRightOutlineRegular aria-hidden="true" />
+      </button>
+    </span>
+  )
+}
+
 function Tail({ useChat, turn, insert, scope, grade, submitQuiz }) {
-  const language = useLanguage()
-  const pair = useChat((snapshot) => repairPair(snapshot, turn.turn))
+  useLanguage()
+  const original = useChat((snapshot) => {
+    const pair = repairPair(snapshot, turn.turn, false, true)
+    return pair && snapshot.nodes.get(JSON.parse(pair)[0]).data.blocks
+  })
+  const previous = useChat((snapshot) => {
+    const pair = repairPair(snapshot, turn.turn)
+    return pair && snapshot.nodes.get(JSON.parse(pair)[0]).data.blocks
+  })
   const missing = useChat((snapshot) => missingIds(snapshot, turn.turn))
   const blocks = useChat(
     (snapshot) => snapshot.timeline?.turns?.get(turn.turn)?.data?.get('turn-tail')?.closing?.blocks,
@@ -1492,19 +1636,9 @@ function Tail({ useChat, turn, insert, scope, grade, submitQuiz }) {
   const [status, feedback] = useState('')
   const tokens = useMemo(
     () =>
-      answerParts(
-        (blocks || [])
-          .filter((b) => b.kind === 'text')
-          .map((b) => b.text)
-          .join(''),
-        missing,
-      ),
-    [blocks, missing],
+      replyParts(original ? [...original, { kind: 'text', text: '\n\n' }, ...blocks] : blocks, missing),
+    [original, blocks, missing],
   )
-  useEffect(() => {
-    if (!pair || !marker.current) return
-    return foldOriginal(marker.current, turn.turn, JSON.parse(pair), tokens, t)
-  }, [turn.turn, pair, tokens, scope, language])
   useEffect(() => {
     if (!marker.current) return
     return bindAnswerCopy(
@@ -1512,12 +1646,13 @@ function Tail({ useChat, turn, insert, scope, grade, submitQuiz }) {
       turn.turn,
       tokens,
       scope,
-      JSON.parse(keys),
+      original ? JSON.parse(keys).slice(0, -1) : JSON.parse(keys),
       async (id) => (await load('record?id=' + id, AbortSignal.timeout(3000), scope)).json(),
       feedback,
+      previous,
     )
-  }, [turn.turn, tokens, scope, keys])
-  if (!tokens.some((t) => typeof t !== 'string')) return null
+  }, [turn.turn, tokens, scope, keys, previous, original])
+  if (!previous && !tokens.some((t) => typeof t !== 'string')) return null
   return (
     <>
       {missing &&
@@ -1606,8 +1741,12 @@ export const plugin = {
             return { session, ...(agentPresetSeat && { hooks: { agentPresetSeat } }) }
           },
         },
-        Modes,
+        Input,
       ),
+    )
+    const actions = 'conversation.chat.assistant-actions'
+    ctx.slots.inject(actions, () =>
+      ctx.slots.register({ name: actions, id: 'dsh-visual-response/replies', order: 20 }, ReplyActions),
     )
     const tail = 'conversation.chat.turnTail'
     ctx.slots.inject(tail, () =>

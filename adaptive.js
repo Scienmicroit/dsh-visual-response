@@ -1,6 +1,13 @@
 import { turnLanguages } from './locale/turn.js'
 import * as en from './locale/teaching.en.js'
-import { conceptRequest, everydayTopic, newConcept, userInput } from './scenes.js'
+import {
+  conceptRequest,
+  detailedRequest,
+  everydayTopic,
+  newConcept,
+  specificResult,
+  userInput,
+} from './scenes.js'
 import { timed, sorts, sortNames } from './lessons.js'
 import { predictionTarget } from './timeline.js'
 
@@ -145,15 +152,25 @@ function intent(q, sameTopic = false) {
     return 'hints'
   if (/\b(?:quiz me|test me|give me (?:a |some )?(?:quiz|practice questions?))\b/i.test(q)) return ''
   if (/\b(?:check my|is my .+ (?:correct|right))\b/i.test(q)) return 'check'
+  if (/只(?:要|给|需).{0,3}提示|(?:别|不要|不必).{0,6}(答案|解答|结果)|让我自己/.test(q)) return 'hints'
+  if (
+    /别展开|只要答案|只给结论|一句话|简短|简洁|简单说|精简|briefly|just the answer|in one sentence/i.test(
+      q,
+    )
+  )
+    return 'brief'
   if (/\b(?:beginner|from scratch|new to|first time)\b/i.test(q)) return 'beginner'
+  if (
+    /我已(?:经)?(?:懂|理解|掌握|熟悉|学过)|跳过基础|不用再讲基础|\b(?:I already (?:know|understand)|skip the basics|assume I know)\b/i.test(
+      q,
+    )
+  )
+    return 'extend'
   if (/\b(?:walk me through|each (?:step|pass)|step by step)\b/i.test(q)) return 'walk'
   if (/\b(?:solve|calculate|prove)\b/i.test(q)) return 'solve'
   if (/\b(?:still (?:lost|unclear)|don['’]t understand|too fast|slow down)\b/i.test(q)) return 'confused'
   if (/\b(?:why|continue|this step|how come)[?!. ]*$/i.test(q)) return 'reason'
-  if (/只(?:要|给|需).{0,3}提示|(?:别|不要|不必).{0,6}(答案|解答|结果)|让我自己/.test(q)) return 'hints'
   if (/考考我|给我.{0,4}(练习|自测|测验)|只出题/.test(q)) return ''
-  if (/只要答案|只给结论|一句话|简短|简洁|简单说|精简|别展开|briefly|just the answer/i.test(q))
-    return 'brief'
   if (
     /我的.{0,6}(思路|做法|理解|答案|解法).{0,10}(对吗|对不对|正确|哪里|问题)|帮我(检查|核对)|这样.{0,6}对吗/.test(
       q,
@@ -197,6 +214,7 @@ function intent(q, sameTopic = false) {
     /深入|严格推导|讲详细|更详细|展开讲|推导一下|证明一下|进阶|难一点|更难|详细推导|go deeper/i.test(q)
   )
     return 'extend'
+  if (specificResult(q) && !detailedRequest(q)) return 'solve'
   if (conceptRequest(q)) return 'concept'
   if (/举.{0,4}例|再来个例子|换.{0,4}(例|说法)|具体例子|\bexample\b(?!\.)/i.test(q)) return 'example'
   if (
@@ -210,7 +228,11 @@ function intent(q, sameTopic = false) {
 
 function suggest(state, query, image) {
   const current = subject(query) || (image ? 'material' : undefined)
-  if (!current && newConcept(query)) {
+  if (
+    !current &&
+    (newConcept(query) ||
+      (specificResult(query) && !/这|刚才|上面|前面|\b(?:this|that|these|those|it)\b/i.test(query)))
+  ) {
     state.subject = undefined
     state.answers = []
     state.confused = 0
@@ -294,7 +316,12 @@ function progression(strategy, state, q, detail) {
       '先选能手算的最小例子，只演示一个新规则，明确起点和结果。',
       'Use a minimal hand-worked example with one new rule and clear endpoints.',
     )
-  const next = detail === 'detailed' || /由浅入深|从易到难|循序渐进|从简到难|由易到难|进阶|综合/.test(q)
+  const next = detail === 'detailed' || detailedRequest(q) || /进阶|综合/.test(q)
+  if (!next)
+    return select(
+      '只展开当前难点，按需用一个例子。',
+      'Focus on the current difficulty with at most one example.',
+    )
   return (
     select(
       '首例用少量数据讲清一个规则，首个完整实例只组合必要构件，逐步只增加一个难点。',
@@ -306,12 +333,10 @@ function progression(strategy, state, q, detail) {
           'Move from one condition to a condition in a loop. ',
         )
       : '') +
-    (next
-      ? select(
-          '再用相同输入演示进阶变体，指出新增条件如何影响结果。',
-          'Reuse the inputs for an advanced variant and explain what changes.',
-        )
-      : '')
+    select(
+      '需要进阶变体时，沿用相同输入说明新增条件的影响。',
+      'For an advanced variant reuse the inputs and explain what changes.',
+    )
   )
 }
 
@@ -396,9 +421,16 @@ export function createAdaptive(prefs, now = Date.now, acceptRequest = () => fals
     state.english = turnLanguages(query, state).english
     const strategy = suggest(state, query, image)
     const last = state.answers.at(-1)
+    const detailLevel = prefs.get(id).detail
+    const focused = strategy === 'solve' && detailLevel !== 'detailed' && !detailedRequest(query)
     state.strategy = strategy
     if (state.english) {
-      const notes = ['Adaptive explanation. Follow the current request first.', en.strategies[strategy]]
+      const notes = [
+        'Adaptive explanation. Follow the current request first.',
+        focused
+          ? 'Give each requested result with its essential steps. Skip background and extra examples.'
+          : en.strategies[strategy],
+      ]
       if (!['brief', 'hints', 'check'].includes(strategy)) notes.push(en.diagrams[state.subject])
       if (['walk', 'guide', 'transfer'].includes(strategy)) notes.push(en.focus[state.subject])
       if (last && ['retry', 'rebuild', 'corrected'].includes(strategy)) {
@@ -410,7 +442,7 @@ export function createAdaptive(prefs, now = Date.now, acceptRequest = () => fals
         )
       }
       notes.push(
-        progression(strategy, state, query, prefs.get(id).detail),
+        progression(strategy, state, query, detailLevel),
         'Do not repeat this guidance or judge the learner.',
       )
       state.hint = strategy ? notes.filter(Boolean).join(' ') : ''
@@ -429,8 +461,8 @@ export function createAdaptive(prefs, now = Date.now, acceptRequest = () => fals
         strategiesUI[strategy] +
         '）。本轮要求优先。' +
         detail +
-        strategies[strategy] +
-        progression(strategy, state, query, prefs.get(id).detail) +
+        (focused ? '逐项给出所求和必要步骤，不铺陈背景或另举例。' : strategies[strategy]) +
+        progression(strategy, state, query, detailLevel) +
         '不复述建议，不评价能力。'
       : ''
   }

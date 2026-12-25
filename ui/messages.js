@@ -38,8 +38,11 @@ export const zh = {
   repairPlot:
     '请只重绘这张图卡。按原题补全数据点或曲线，数值序列优先用内置折线图。若数据不足，请说明缺少哪些条件，不要编造。图卡标识',
   repairOne: '仅修复此图',
-  showOriginal: '已自动修复图卡，查看原回答',
-  hideOriginal: '收起原回答',
+  replyVersions: '切换回答版本',
+  previousReply: '上一次回答',
+  nextReply: '下一次回答',
+  originalReply: '首次回答',
+  retriedReply: '图卡校验后重试的回答',
   repairTip: '把单图修复请求追加到输入框，不会自动发送',
   repairSingle: '请只重绘指定图卡，沿用原题数据，保留其他图和正文。若缺少数据请先说明。图卡标识',
   fault_missing: '找不到原图记录。可从备份恢复，或按原题重绘。',
@@ -295,8 +298,11 @@ export const en = {
   repairPlot:
     'Redraw only this figure. Plot the original observations or curves. Prefer a built-in line chart for ordered values. Identify missing inputs without guessing. Figure',
   repairOne: 'Repair this figure',
-  showOriginal: 'Figures automatically repaired. Show original reply',
-  hideOriginal: 'Hide original reply',
+  replyVersions: 'Switch reply versions',
+  previousReply: 'Previous reply',
+  nextReply: 'Next reply',
+  originalReply: 'Original reply',
+  retriedReply: 'Reply after visual validation retry',
   repairTip: 'Append a request to the composer without sending it',
   repairSingle:
     'Redraw only this figure from the original data. Preserve the other figures and prose. Flag missing data. Figure',

@@ -172,6 +172,20 @@ try {
         '4',
         '5',
       ])
+      if (item === insertion) {
+        assert.deepEqual(
+          await page
+            .locator('li')
+            .evaluateAll((rows) =>
+              rows.map((row) => row.querySelectorAll('.trace-value.focused').length),
+            ),
+          [1, 2, 3, 4],
+        )
+        assert.match(
+          await page.locator('li:nth-child(3) .trace-caption code').innerText(),
+          /比较 2.*后移 1/,
+        )
+      }
       assert(await page.locator('#timeline').isHidden())
       assert.equal(await page.locator('#controls input, .predict').count(), 0)
       assert(await page.locator('#root').evaluate((root) => root.scrollWidth <= root.clientWidth))

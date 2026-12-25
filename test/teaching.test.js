@@ -137,3 +137,19 @@ test('learning changes example difficulty without replacing user data or ignorin
   assert.doesNotMatch(ask('讲一下数据库，不用举例'), /首例|完整实例|进阶变体/)
   assert.doesNotMatch(ask('只要一个提示，怎样判断质数'), /首例|完整实例|进阶变体/)
 })
+
+test('depth follows the requested result, prior knowledge and explicit limits across topics', () => {
+  const a = adaptive()
+  const ask = (q) => {
+    a.prepare('topic', q)
+    return a.hint('topic')
+  }
+  assert.match(ask('这些房间各需要多少块地砖？'), /逐项给出所求/)
+  assert.match(ask('How many people can attend?'), /essential steps/)
+  assert.match(ask('我已经理解供求关系，解释一下价格弹性'), /深入拓展/)
+  assert.match(ask('I already know vectors. Explain linear independence.'), /familiar example/)
+  assert.match(ask('我是初学者，请用一句话解释潮汐'), /精简结论/)
+  assert.match(ask('我已掌握基础，只给我一个提示'), /启发提示/)
+  assert.doesNotMatch(ask('为什么会出现回声？'), /深入拓展|进阶变体/)
+  assert.doesNotMatch(ask('请详细解释一下每天各需要多少物资'), /不铺陈背景/)
+})

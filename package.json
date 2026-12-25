@@ -1,6 +1,6 @@
 {
   "name": "dsh-visual-response",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "DSH可视化回答 · DSH Visual Response — Static illustrations, interactive charts, diagrams, math and simulations in DeepSeek Harness conversations.",
   "type": "module",
   "license": "MIT",
@@ -47,6 +47,7 @@
     "lessons.js",
     "timeline.js",
     "run-counts.js",
+    "consistency.js",
     "engine/markup.js",
     "engine/plot-check.js",
     "engine/steps.js",

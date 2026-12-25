@@ -102,6 +102,13 @@ export async function drawing({ page, frame, stream, naturalHeight, card }) {
     })
     assert.deepEqual(failures, [])
   }
+  await show('并排因果链', {
+    paths: [
+      ['开窗', '空气流通', '温度变化'],
+      ['关窗', '空气流动减弱'],
+    ],
+  })
+  assert.equal(await frame.locator('.drawing .wire').count(), 3)
   await show('分组结构', {
     kind: 'group',
     root: {

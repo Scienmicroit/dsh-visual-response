@@ -138,7 +138,7 @@ function traceOverview({ steps, names, lines }, colorFor) {
   if (steps[0].badge) list.classList.add('sort-overview')
   // Share the column count across steps, even as the number of items changes.
   list.style.setProperty('--columns', Math.max(1, ...steps.map((s) => s.values.length)))
-  steps.forEach(({ note, code, values, focus, line, badge }) => {
+  steps.forEach(({ note, code, values, focus, line, badge, sorted }) => {
     if (lines) code = line + '  ' + lines[line - 1]
     const caption = box('trace-caption', el('strong', '', note))
     if (code) caption.append(el('code', '', code))
@@ -147,7 +147,8 @@ function traceOverview({ steps, names, lines }, colorFor) {
     values.forEach((v, i) => {
       const cell = box('trace-value', el('small', '', names?.[i] ?? '[' + i + ']'), el('b', '', v))
       if (names && colorFor(names[i])) cell.firstChild.style.color = colorFor(names[i])
-      if (i === focus) cell.classList.add('focused')
+      if (i === focus || (sorted > 0 && i < sorted) || (sorted < 0 && i >= values.length + sorted))
+        cell.classList.add('focused')
       cells.append(cell)
     })
     // A selection of snapshots may skip operations, include setup, or

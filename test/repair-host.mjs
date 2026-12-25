@@ -14,10 +14,12 @@ assert(url && new URL(url).origin === origin)
 const port = Number(process.env.PROVIDER_PORT)
 assert.equal(process.env.DEEPSEEK_BASE_URL, 'http://127.0.0.1:' + port)
 
+const partial = process.env.TEST_PARTIAL === '1'
 const prompt = '给我讲讲堆排序。'
 const intro = '大顶堆把最大值放在堆顶。'
 const middle = '观察这三个元素的大小。'
 const ending = '交换后把堆的长度减一，再向下调整。'
+const initialEnding = '第一次回答的末段。'
 const figure = (spec) => '```dsh-visual\n' + JSON.stringify(spec) + '\n```'
 const heap = figure({
   type: 'svg',
@@ -37,7 +39,8 @@ function answer(repaired) {
       series: [{ name: '元素值', data: repaired ? [9, 4, 6] : [9, 4] }],
     },
   })
-  return [intro, heap, middle, chart, ending].join('\n\n')
+  if (partial && repaired) return chart
+  return [intro, heap, middle, chart, repaired || partial ? ending : initialEnding].join('\n\n')
 }
 
 function verifyCopy(text) {
@@ -121,8 +124,12 @@ const hard = figure({
 })
 const submissions = []
 const failedPrompt = '再举个堆排序的例子。'
+const checkPrompt = '画出温度变化。'
+const correction = '更正：温度最高值是 9 度。'
+let checks = 0
 let failures = 0
 const finish = Promise.withResolvers()
+const retryStream = Promise.withResolvers()
 const requests = []
 const server = createServer(async (req, res) => {
   const chunks = []
@@ -145,7 +152,18 @@ const server = createServer(async (req, res) => {
   )
   const lastUser = messages.findLast((m) => m.role === 'user')?.content
   const input = Array.isArray(lastUser) ? lastUser.find((b) => b.type === 'text')?.text : lastUser
-  if (input === '换一道同样的题。') text = hard
+  if (input === checkPrompt || (checks && input?.includes('初始数据复算'))) {
+    checks++
+    text =
+      checks === 1
+        ? '温度最高值为 12 度。\n\n' +
+          figure({
+            type: 'chart',
+            title: '温度记录',
+            content: { kind: 'line', unit: '度', labels: ['上午', '下午'], series: [['温度', [3, 9]]] },
+          })
+        : correction
+  } else if (input === '换一道同样的题。') text = hard
   else if (input === '先暂停做题。') text = '好的，稍后再做。'
   else if (input?.startsWith(requestedGrade + '\n> ')) {
     submissions.push(input)
@@ -188,6 +206,7 @@ const server = createServer(async (req, res) => {
   }
   event('content_block_start', { index: block, content_block: { type: 'text', text: '' } })
   event('content_block_delta', { index: block, delta: { type: 'text_delta', text } })
+  if (index >= 0 && !practice && requests.length === 2) await retryStream.promise
   if (practice) await finish.promise
   event('content_block_stop', { index: block })
   event('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 160 } })
@@ -233,24 +252,55 @@ try {
   await box.fill(prompt)
   await box.press('Enter')
 
+  const introVisible = page.locator('p:visible').filter({ hasText: intro })
+  await page.getByText(ending, { exact: true }).waitFor()
+  assert.equal(
+    await introVisible.count(),
+    1,
+    'retry must not append another visible reply while streaming',
+  )
+  assert.equal(await page.locator('.vr-reply-switch').count(), 0)
+  if (partial)
+    await page
+      .locator('[data-chat-group-part="response"][data-vr-folded]')
+      .waitFor({ state: 'attached' })
+  retryStream.resolve()
+  const actions = page.locator('[data-turn-tail="1"] > [data-clock="end"]')
+  const versions = actions.getByRole('group', { name: '切换回答版本' })
+  const back = versions.getByRole('button', { name: '上一次回答' })
+  const forward = versions.getByRole('button', { name: '下一次回答' })
   async function verifyAnswer() {
-    // Only the completed replacement is visible by default, including replay.
-    const toggle = page.getByRole('button', { name: '已自动修复图卡，查看原回答' })
-    await toggle.waitFor()
+    await back.waitFor()
+    assert.equal(await versions.innerText(), '2 / 2')
+    assert(await forward.isDisabled())
+    assert.equal(await versions.locator('button svg').count(), 2)
     assert.equal(await page.locator('[data-chat-group-part="reasoning"]').count(), 2)
     assert.equal(await page.locator('[data-chat-group-part="response"][data-vr-folded]').count(), 1)
     assert.equal(await page.locator('.vr-invalid:visible').count(), 0)
     await page.locator('.vr-heading:visible').nth(1).waitFor()
     assert.equal(await page.locator('.vr-heading:visible').count(), 2)
     assert.equal(await page.locator('p:visible').filter({ hasText: intro }).count(), 1)
-    await toggle.click()
-    await page.locator('.vr-invalid').first().waitFor()
-    assert.equal(await page.locator('p:visible').filter({ hasText: intro }).count(), 2)
-    await page.getByRole('button', { name: '收起原回答' }).click()
-    await toggle.waitFor()
+    await back.click()
+    await page.locator('.vr-invalid:visible').first().waitFor()
+    assert.equal(await introVisible.count(), 1)
+    assert.equal(await versions.innerText(), '1 / 2')
+    assert(await back.isDisabled())
+    assert.equal(await page.getByText(ending, { exact: true }).isVisible(), partial)
+    await actions.getByRole('button', { name: '复制', exact: true }).click()
+    await page.waitForFunction(() => window.copyWrites.length)
+    const originalCopy = await page.evaluate(() => window.copyWrites.pop())
+    assert(
+      partial
+        ? originalCopy.includes(ending)
+        : originalCopy.includes(initialEnding) && !originalCopy.includes(ending),
+    )
+    assert.doesNotMatch(originalCopy, /dsh-vis|"series"|1 \/ 2/)
+    await forward.click()
+    assert.equal(await versions.innerText(), '2 / 2')
     assert.equal(await page.locator('.vr-invalid:visible').count(), 0)
+    assert.equal(await introVisible.count(), 1)
     const node = page
-      .locator('[data-chat-node-key]')
+      .locator('[data-chat-node-key]:visible')
       .filter({ has: page.locator('.vr-heading').filter({ hasText: '各位置的元素' }) })
       .last()
     const first = node.getByText(intro, { exact: true }).first()
@@ -311,6 +361,7 @@ try {
     assert.equal(writes.length, 2)
     assert.equal(writes[0], prompt)
     verifyCopy(writes[1])
+    assert(!writes[1].includes(initialEnding))
   }
   await verifyAnswer()
   // Exercise the real DSH sprite, not the component placeholders of the
@@ -371,7 +422,7 @@ try {
   const retry = requests[1]
   const previous = retry.findIndex((m) => m.role === 'assistant' && JSON.stringify(m).includes(intro))
   assert(previous >= 0, 'Expected the initial answer in the repair context')
-  assert.match(JSON.stringify(retry.slice(previous + 1)), /图形校验/)
+  assert.match(JSON.stringify(retry.slice(previous + 1)), /图形校验.*仅返回该图/)
   await page.reload()
   await verifyAnswer()
   console.log(
@@ -479,15 +530,29 @@ try {
   await box.fill(failedPrompt)
   await box.press('Enter')
   await copy.nth(4).waitFor()
-  await page.locator('[data-chat-turn="5"] .vr-invalid:visible').nth(1).waitFor()
+  const failed = page.locator('[data-turn-tail="5"] .vr-reply-switch')
+  const invalid = page.locator('[data-chat-turn="5"] .vr-invalid')
+  await failed.waitFor()
+  assert.equal(await invalid.count(), 2)
+  assert.equal(await invalid.filter({ visible: true }).count(), 1)
+  assert.equal(await failed.innerText(), '2 / 2')
+  await failed.getByRole('button', { name: '上一次回答' }).press('Enter')
+  assert.equal(await failed.innerText(), '1 / 2')
+  assert(await invalid.first().isVisible())
+  assert(!(await invalid.last().isVisible()))
+  assert.equal(await versions.innerText(), '2 / 2')
+  assert.equal(await page.locator('.vr-reply-switch').count(), 2)
+  assert(
+    await failed
+      .getByRole('button', { name: '下一次回答' })
+      .evaluate((el) => el === document.activeElement),
+  )
+  await page.keyboard.press('Enter')
+  assert(await invalid.last().isVisible())
   assert.equal(failures, 2)
-  assert.equal(await page.locator('[data-chat-turn="5"][data-vr-folded]').count(), 0)
-  // On long replays the first turn stays deferred until it approaches the viewport.
-  const original = page.locator('[data-chat-turn="1"]')
-  await original.locator('.vr-slot').last().scrollIntoViewIfNeeded()
-  await original.locator('.vr-repair-toggle').waitFor()
-  assert.equal(await page.locator('.vr-repair-toggle').count(), 1)
-  console.log('PASS DSH failed replacement retains the original without a second retry')
+  console.log(
+    'PASS DSH independent reply switches, failed retry, no third request, no pager on normal replies',
+  )
 
   // The original is answered. An identical question on another turn must
   // start unattempted and remain bound to its own prompt after a detour.
@@ -507,6 +572,26 @@ try {
     options: ['10', '11', '12'],
   })
   console.log('PASS DSH identical quizzes stay independent and earlier grading quotes its own prompt')
+  await box.fill(checkPrompt)
+  await box.press('Enter')
+  const checked = page.locator('[data-turn-tail]').last()
+  for (let i = 0; i < 2; i++) {
+    if (i) await page.reload()
+    await page.getByText(correction, {exact:true}).waitFor()
+    const button = checked.locator('[data-clock="end"] button[aria-label="复制"]').last()
+    await button.waitFor()
+    await page.locator('.vr-heading:visible').filter({hasText:'温度记录'}).waitFor()
+    assert.equal(await checked.locator('.vr-reply-switch').count(), 0)
+    await page.evaluate(() => {
+      window.copyWrites.length = 0
+    })
+    await button.click()
+    await page.waitForFunction(() =>
+      window.copyWrites.some((x) => x.includes('温度记录') && x.includes('更正')),
+    )
+    assert.equal(checks, 2)
+  }
+  console.log('PASS DSH local correction retains original chart, copy and replay')
   await box.click()
   await page.keyboard.press('ControlOrMeta+Alt+Comma')
   await page.getByRole('button', { name: '可视化偏好', exact: true }).click()
@@ -526,6 +611,7 @@ try {
   assert.deepEqual(await metrics.allTextContents(), values)
   console.log('PASS DSH current chat counts and progress are stable on refresh', values)
 } finally {
+  retryStream.resolve()
   finish.resolve()
   await browser.close()
   server.close()

@@ -130,16 +130,16 @@ export function registerAccess(ctx, root, current) {
   ctx.on('system-prompt/assemble', async (_, { scope, toolStep }, next) => {
     const a = await next()
     if (!presets.includes(presetOf(scope))) return a
-    const disabled = optional.filter((name) =>
+    const disabled = (name) =>
       toolStep?.declarations
         ? !toolStep.declarations.some((t) => t.name === name)
-        : !ctx.tools?.get?.(name, scope),
-    )
+        : !ctx.tools?.get?.(name, scope)
+    const hidden = optional.filter(disabled).map((name) => 'tool:' + name)
+    // DSH registers the computer-use manual separately from its tool.
+    if (disabled('cua') && disabled('run_code')) hidden.push('computer-use:dsh-cua')
     return {
       ...a,
-      sections: a.sections.map((s) =>
-        disabled.some((n) => s.name === 'tool:' + n) ? { ...s, text: '' } : s,
-      ),
+      sections: a.sections.map((s) => (hidden.includes(s.name) ? { ...s, text: '' } : s)),
     }
   })
   return { guarded, request: guarded ? request : () => new Response(null, { status: 503 }) }

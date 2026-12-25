@@ -313,7 +313,7 @@ function lesson(spec, p, state, frame, fallback) {
     sequence = linearSteps(p, structureState(p, state).ops)
   } else if (p.kind === 'trace') sequence = p.steps
   if (!sequence) return
-  function describe({ values, note, key, hole, op, badge, executed }, i) {
+  function describe({ values, note, key, hole, op, badge, executed, code }, i) {
     const text = p.names
       ? values.map((v, k) => p.names[k] + ' = ' + v).join(local('，', ', '))
       : '[' + values.join(', ') + ']'
@@ -326,6 +326,7 @@ function lesson(spec, p, state, frame, fallback) {
       key != null && 'key = ' + key,
       hole != null && local('待写下标 ', 'Next write index ') + hole,
       note,
+      spec.static && sorts.includes(p.kind) && code,
       executed < i &&
         local('已执行 ', 'Completed ') +
           executed +

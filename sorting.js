@@ -1,6 +1,6 @@
 import { cardinal } from './timeline.js'
 import { sortNames, sorts } from './lessons.js'
-import { sortRun, sortTotal, validSortInput, verifiedSort } from './engine/steps.js'
+import { sortMetrics, sortRun, sortTotal, validSortInput, verifiedSort } from './engine/steps.js'
 
 // A hint may contain counts and indices calculated by the plugin, never
 // user text, element values, titles or code. Do not reuse it on follow-ups.
@@ -29,6 +29,10 @@ const variants = {
 }
 function variant(text, kind) {
   return /降序|从大到小|倒序排|自定义|\bdescending\b/i.test(text) || variants[kind]?.test(text)
+}
+
+export function differentSort(text, kind) {
+  return variant(text, kind) || namedSorts(text).some((name) => name !== kind)
 }
 
 // Quantify properties over completed operations, never over animation frames.
@@ -60,7 +64,7 @@ function frequencies(kind, passes) {
   }))
 }
 function facts(run, en = false) {
-  const passes = run.stages.filter((s) => s.phase === 'pass')
+  const { passes, side } = sortMetrics(run)
   const details = []
   if (passes.length && passes.length <= 12) {
     for (const [key, name, english] of [
@@ -78,6 +82,18 @@ function facts(run, en = false) {
             passes.map((s) => s[key]).join(en ? ', ' : '、'),
         )
   }
+  if (side && passes.length)
+    details.push(
+      en
+        ? 'Sorted region grows from the ' + side
+        : '有序区从' + (side === 'left' ? '左' : '右') + '端扩大',
+    )
+  if (run.kind === 'insertion' && passes.length)
+    details.push(
+      en
+        ? 'Count the stopping key comparison unless at the left boundary'
+        : '未到左边界时，比较次数含停止后移的那一次',
+    )
   if (passes.length && (run.kind === 'merge' || run.kind === 'quick')) {
     const merge = run.kind === 'merge'
     const root = merge ? passes.at(-1) : passes[0]
@@ -202,8 +218,7 @@ export function sortTitle(spec, p) {
   if (!c) return spec.title
   const run = verifiedSort(spec, p)
   if (!run || c.unit !== run.unit || (spec.static && c.count === run.count)) return spec.title
-  if (variant(spec.title, run.kind) || namedSorts(spec.title).some((kind) => kind !== run.kind))
-    return spec.title
+  if (differentSort(spec.title, run.kind)) return spec.title
   // A playable card can change input after rendering. Its count belongs
   // to the current run, not a fixed heading for the original example.
   const prefix = c.prefix.replace(/[\s：:·—-]+$/, '')
@@ -238,7 +253,7 @@ export function sortConflict(prose, cards) {
   }
   if (inputs.size !== 1) return
   const [run] = inputs.values()
-  if (variant(prose, run.kind) || namedSorts(prose).some((kind) => kind !== run.kind)) return
+  if (differentSort(prose, run.kind)) return
   const totals = claims.filter((c) => c.unit === run.unit)
   if (totals.length && totals.every((c) => c.count === totals[0].count) && totals[0].count !== run.count)
     return (
@@ -287,7 +302,7 @@ function splitDisagrees(input, expected, drawings) {
   }
   return false
 }
-export function stepConflict(prose, cards, drawings, en, scene) {
+export function stepConflict(prose, cards, drawings, en, scene, onCorrection) {
   const sortsInAnswer = cards.filter((c) => c.numbers)
   if (
     !sortsInAnswer.length ||
@@ -349,6 +364,31 @@ export function stepConflict(prose, cards, drawings, en, scene) {
       const parts = lists(line)
       if (parts.length === 2 && same(parts.flat(), input) && parts[0].length !== expected)
         return mismatch()
+    }
+    // Only a full, explicitly temporary array in a single numbered pass.
+    // Subarrays and alternative representations cannot be compared safely.
+    const refs = [...line.matchAll(/第\s*(\d+)\s*[趟轮]|\bpass\s*(\d+)/gi)]
+    if (refs.length === 1 && !merge && kind !== 'quick' && kind !== 'heap') {
+      const n = Number(refs[0][1] || refs[0][2])
+      const stage = passes[n - 1]
+      const snapshot =
+        /(?:数组暂时(?:变成|为|变为)|临时数组(?:为|是)|temporary array(?: is)?)\s*[:：=]?\s*(\[[+\-.\deE,，、\s]+\])/i.exec(
+          line,
+        )
+      if (stage && snapshot && snapshot.index > refs[0].index) {
+        const [values] = lists(snapshot[1])
+        if (
+          values?.length === input.length &&
+          !run.frames.slice(stage.from, stage.to + 1).some((f) => same(f.values, values))
+        ) {
+          onCorrection?.()
+          return en
+            ? 'The stated temporary array does not occur in pass ' +
+                n +
+                '. Only give the verified pass result'
+            : '第 ' + n + ' 趟的临时数组与回放不符，撤回该临时状态，仅说明已核对的本趟结果'
+        }
+      }
     }
     const match =
       /(?:第\s*(\d+)\s*(趟|轮|次归并|次合并|次分区|次划分|次取顶)|\b(pass|merge|partition|extraction)\s*#?(\d+))\s*(?:结束|完成)?(?:后|的结果|后数组|后的数组|后整个数组|后序列|result|results? in|produces|after)?\s*(?:为|是|得到|is|=|→|:|：)+\s*(\[[+\-.\deE,，、\s]+\])/i.exec(

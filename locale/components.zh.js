@@ -12,6 +12,8 @@ export const hints = {
     '需要排序、筛选或导出 CSV 时选 board，content 如 {"items":[{"kind":"table","columns":["名称","数量"],"rows":[["甲",2],["乙",1]]}]}。最多 12 列 200 行，行列对齐，数字写数值，单位放列名。无需操作的简单表格可直接写 Markdown。',
   board:
     '指标和方案对照用 board，content 如 {"columns":2,"items":[{"kind":"metric","label":"订单","value":15,"unit":"单","detail":"本周"},{"kind":"compare","options":[{"name":"甲","points":["轻便"]},{"name":"乙","points":["耐用"]}]}]}。items 1–12 项可单用或组合。相邻指标并排，columns 1–4。遵循原始数据，不虚构数字。',
+  paths:
+    '因果、顺序或并排对照用 {"title":"过程","type":"drawing","content":{"paths":[["起因","变化","结果"]]}}。每条路径至少两个短标签，多条路径独立排列，共≤48项。自动连线和排版。',
   drawing:
     '节点关系和流程优先用 drawing，自动布局无需坐标。content 如 {"direction":"LR","nodes":[{"id":"a","label":"收到请求","shape":"pill"},{"id":"b","label":"有效？","shape":"diamond","color":"amber"}],"edges":[["a","b","校验"]]}。direction 选 TB 或 LR。节点 shape 选 box/pill/diamond/circle/data/database，可选 vertical:true 竖排、color 选 teal/blue/green/amber/red/purple/slate。edges 可省略，每条 [起点id,终点id,可选标签]。',
   plan: '分阶段计划或待办清单用 lesson，content 如 {"kind":"plan","stages":[{"name":"第一周","tasks":["阅读","练习"]}]}。最多 12 阶段、60 个任务。可本地勾选，不代替真实日历或提醒。',
@@ -44,7 +46,7 @@ export const hints = {
   curve:
     '曲线用 function，expr 用 Math.sin(x)、x**2 等，显式乘号。每条曲线写 name 和 expr。x 是显示区间，y 可省略，固定比较用静态图并保留基准。核对显示区间内的周期数、端点与参数为零时的特例。无需生成采样点。',
   chart:
-    '若要画已知或可算出的数值，优先用 chart。按时间或顺序变化用 line，类别对比用 bar，占比用 pie，也支持 radar。横向条形图用 bar 并在 content 中设 "orientation":"horizontal"，竖向用 "vertical"，省略时自适应。例 {"title":"测量值变化","type":"chart","static":true,"content":{"kind":"line","labels":["0 s","1 s","2 s"],"series":[{"name":"位移","data":[-2,0,3]}],"unit":"m"}}。替换为题中数据，每组读数与标签一一对应，保留起点、负数和零。scatter 用 [x,y] 点对，省略 labels。需查点或切换系列时可交互。按表达式作图用 function。SVG 适合特殊示意，必须画全主体，不能只画标题、坐标轴和参考线或用正文代替数据。数据不足时说明缺项，不编造。',
+    '若要画已知或可算出的数值，优先用 chart。按时间或顺序变化用 line，类别对比用 bar，占比用 pie，也支持 radar。横向条形图用 bar 并在 content 中设 "orientation":"horizontal"，竖向用 "vertical"，省略时自适应。例 {"title":"测量值变化","type":"chart","static":true,"content":{"kind":"line","labels":["0 s","1 s","2 s"],"series":[["位移",[-2,0,3]]],"unit":"m"}}。替换为题中数据，每组读数与标签一一对应，保留起点、负数和零。正文沿用图中原值，核对首尾、分母和差值范围，仅显示时舍入。scatter 用 [x,y] 点对，省略 labels。需查点或切换系列时可交互。按表达式作图用 function。SVG 适合特殊示意，必须画全主体，不能只画标题、坐标轴和参考线或用正文代替数据。数据不足时说明缺项，不编造。',
   decisionTree:
     '判定树优先用 diagram，标题含“决策树”或“判定树”。Mermaid 可竖排 flowchart TD 或横排 flowchart LR。条件用圆角矩形，分支标取值，短结果用圆形，如 A("天气") -->|晴| B(("出行"))。每个叶子单独用一个 ID，相同结果也不合并。程序流程图仍用菱形判断。',
   diagram:
@@ -91,9 +93,9 @@ export const hints = {
   snapshots:
     '静态状态对照例 {"title":"关键变化","type":"lesson","static":true,"content":{"kind":"trace","steps":[{"note":"操作前","values":[1,2]},{"note":"操作后","values":[1,3],"focus":1}]}}。最多12行、每行12格，focus 是可选的零基下标。无 names 时，空序列写 "values":[] 并省略 focus。',
   bankerPlan:
-    '分段配图，通常 4–6 幅。资源快照用静态图对照，推演可用交互 trace。分别展示资源及剩余需求、请求与试分配流程、安全检查过程、可通过与必须等待的分支实例。沿用同一套进程、资源和数值，未给数据时明确为教学示例，检验试分配与回滚。',
+    '资源快照用静态图对照，推演可用交互 trace。分别展示资源及剩余需求、请求与试分配流程、安全检查过程、可通过与必须等待的分支实例。沿用同一套进程、资源和数值，未给数据时明确为教学示例，检验试分配与回滚。',
   processPlan:
-    '按内容组合多幅互补图。优先用独立静态图展示初始状态、关键操作前后、停止分支和结果验证。需要跟踪状态时用可回放的交互图，独立过程可分别演示。播放器不设 static。核对操作对象和标记。',
+    '对照各阶段用静态总览，观察操作用交互播放器，按需择一。无需另画同一过程的快照或流程图。播放器省略 static。',
   sameArray: '需要逐步观察时沿用同一数组，省略 static。',
   curvePlan:
     '总览可用静态图保留基准。探索参数如何改变曲线时用交互图。独立因素可分图调节，联动关系可放在同图。核对初值、坐标和读数，静态图不提示拖动。',
@@ -102,8 +104,7 @@ export const hints = {
   softwarePlan: '分别展示核心关系、易混局部和完整案例；角色和命名跨图保持一致。',
   dailyPlan:
     '安排和方案可用静态图并排对照。勾选任务、调整权重或收支可各自使用交互组件。只用有依据的数据，标明估算与假设。',
-  generalPlan:
-    '分段展示整体关系、核心细节、实例与易错情形。结构用 diagram，数量用 chart，变化可对照静态快照或交互探索。多图使用同一套名称、单位和基准。',
+  generalPlan: '按要点选择合适的内置图卡。多图使用同一套名称、单位和基准。',
   nsStudy:
     '讲盒图时把不同符号和变体分开画短图，紧接对应伪代码或语言语句，解释如何读图。不加虚构的进入和离开步骤。从简单构件过渡到完整实例，沿用同一组输入核对路径及边界。',
   curveStudy:
@@ -113,6 +114,11 @@ export const hints = {
   softwareStudy: '分开画符号、局部关系和完整案例，明确线型、方向及两端角色。',
   staticOnly: '遵循本轮静态要求，用固定图解，不给出交互操作指引。',
   explore: '按用户要求提供交互，形式和数量以用户为准。适合对照的部分也可配静态图。',
+  singleFigure:
+    '单一问题通常一张图说明，保留全部所求和必要标注。默认自动布局，省略装饰和多余控件。必须手绘时只画关键关系，用短标签和共用样式。明确要求优先。',
+  multiFigure:
+    '多目标按独立问题分图，共用数据和控件。手绘用简短图元和共用样式，保留必要细节。遵循指定数量。',
+  simpleInteraction: '控件只对应需要改变的量，不逐帧编写可计算的过程。',
   simple: '配图保持简单，除非用户另有要求。',
   limited: '严格遵循本轮范围和数量要求，不另加无关配图。',
   automatic:

@@ -5,7 +5,8 @@ import { parseInline } from './ui/inline.js'
 import { diagnosis } from './ui/diagnostics.js'
 import { isId } from './spec.js'
 import { sortConflict, stepConflict } from './sorting.js'
-import { runConflict } from './run-counts.js'
+import { figureFacts, runConflict } from './run-counts.js'
+import { factConflict } from './consistency.js'
 import { missingPlot } from './engine/plot-check.js'
 
 // Ignore examples inside other Markdown fences, quoted transcripts and reasoning.
@@ -92,7 +93,7 @@ export async function checkDiagrams(sources, signal, diagnostic) {
   })
 }
 
-export async function problems(text, signal, english = false, scene, lookup, diagnostic) {
+export async function problems(text, signal, english = false, scene, lookup, diagnostic, onCorrection) {
   const say = (zh, en) => (english ? en : zh)
   // The audit budget is independent of the much smaller resend budget.
   if (signal?.aborted || (!text.includes('dsh-vis') && !scene?.checklist)) return []
@@ -111,8 +112,9 @@ export async function problems(text, signal, english = false, scene, lookup, dia
           ' This plot appears to contain only labels or guides. Plot the actual data, preferably a line chart with one value per label for ordered observations. If inputs are missing, omit the empty plot and identify the missing inputs. Do not guess',
         ),
     )
-  const { blocks, prose, stepText } = answerParts(text)
-  const lessons = [],
+  const { blocks, prose, stepText, incomplete } = answerParts(text)
+  const figures = [],
+    lessons = [],
     drawings = []
   let liveTasks = false,
     staticTasks = false
@@ -164,6 +166,7 @@ export async function problems(text, signal, english = false, scene, lookup, dia
     }
     try {
       const spec = parseInline(raw)
+      figures.push(spec)
       if (spec.type === 'diagram' || spec.type === 'drawing') drawings.push(spec)
       if (spec.type === 'lesson') {
         lessons.push(spec)
@@ -229,11 +232,18 @@ export async function problems(text, signal, english = false, scene, lookup, dia
         ),
       )
     }
-    const mismatch = stepConflict(stepText, lessons, drawings, english, scene)
+    const mismatch = stepConflict(stepText, lessons, drawings, english, scene, onCorrection)
     if (mismatch) return [mismatch]
+    const records =
+      !incomplete &&
+      text.length <= 16000 &&
+      blocks.length <= 6 &&
+      !figures.some((f) => f.description?.includes('VR-201'))
+        ? figures.map(figureFacts)
+        : []
     const conflict =
       sortConflict(prose, lessons) ||
-      (blocks.length === 1 && lessons.length === 1 && runConflict(prose, lessons[0]))
+      (blocks.length === 1 && lessons.length === 1 && runConflict(prose, lessons[0], records[0]))
     if (conflict)
       errors.push(
         say(
@@ -241,6 +251,13 @@ export async function problems(text, signal, english = false, scene, lookup, dia
           'Check totals against the supplied operations. Exclude the initial state and count actual events.',
         ),
       )
+    if (!errors.length) {
+      const fact = factConflict(prose, records, english)
+      if (fact) {
+        errors.push(fact)
+        onCorrection?.()
+      }
+    }
   }
   return errors
 }
@@ -367,6 +384,7 @@ export function registerRepair(ctx, active, current, lookup, diagnostic) {
         if (!answer) return
         const { text, missed } = answer
         const english = scene.english
+        let correction = false
         const errors = await problems(
           text,
           signal,
@@ -374,6 +392,9 @@ export function registerRepair(ctx, active, current, lookup, diagnostic) {
           scene,
           lookup && ((id) => lookup(id, session.id)),
           diagnostic,
+          () => {
+            correction = true
+          },
         )
         if (missed && !errors.length)
           errors.push(
@@ -382,16 +403,34 @@ export function registerRepair(ctx, active, current, lookup, diagnostic) {
               : '尚未交付可用图卡。请直接在正文的 dsh-visual 围栏中给出完整内置图卡 JSON。资料不足则说明缺项，禁止编造',
           )
         if (!errors.length || !eligible() || lastAnswer(session, turn, scene)?.text !== text) return
-        // Some hosts show both steps, others only the closing one. Always
-        // request a complete answer so the client can fold the first step.
-        if (text.length > 16000 || visualBlocks(text).length > 6 || errors.length > 3) {
+        const blocks = visualBlocks(text, true)
+        if (text.length > 16000 || blocks.length > 6 || errors.length > 3) {
           diagnostic?.('repair-local')
           return
         }
+        // Only a parse failure has a unique replaceable slot. Count mismatches,
+        // missing figures and semantic errors can also require changes to prose.
+        const single =
+          errors.length === 1 &&
+          blocks.some((raw) => {
+            if (!raw.startsWith('{')) return false
+            try {
+              parseInline(raw)
+              return false
+            } catch {
+              return true
+            }
+          })
         attempted.set(session, turn)
         const source = {
           form: 'notice',
-          summary: english ? 'Correcting an invalid visual' : '图形校验未通过，正在修正',
+          summary: correction
+            ? english
+              ? 'Checking figure values'
+              : '核对图卡数据'
+            : english
+              ? 'Correcting an invalid visual'
+              : '图形校验未通过，正在修正',
           ...(session.header?.version >= 4 ? { kind: 'plugin:' + plugin } : { kind: 'plugin', plugin }),
         }
         if (typeof agent.steer !== 'function') return
@@ -402,13 +441,29 @@ export function registerRepair(ctx, active, current, lookup, diagnostic) {
           content: [
             {
               type: 'text',
-              text: english
-                ? 'Visual validation failed. ' +
-                  errors.join('. ') +
-                  '. Resend the complete final answer, correcting only the failed explanations or dsh-visual fences. Preserve inputs, correct diagrams and prose. No tools or discussion of repairs.'
-                : '图形校验未通过。' +
-                  errors.join('。') +
-                  '。请完整重发当前最终回答，只修正出错的讲解或 dsh-visual 围栏，保留原题数据、正确的讲解和图。不要调用工具或解释修复过程。',
+              text: correction
+                ? english
+                  ? 'Check the original inputs. For the initial card, ' +
+                    errors[0] +
+                    '. Append one sentence starting with “Correction:” identifying and correcting the conflicting claim. If the inputs differ, flag that difference. No full reply, figures or tools.'
+                  : '请对照原题。图卡按初始数据复算为「' +
+                    errors[0] +
+                    '」。只补充一句以“更正：”开头的说明，指出并纠正冲突的表述。若图卡输入与原题不同，指出输入差异。不要重发全文、重画或调用工具。'
+                : single
+                  ? english
+                    ? 'Visual validation failed. ' +
+                      errors[0] +
+                      '. Return only the corrected dsh-visual fence for that figure, using the original data. No prose, other figures or tools.'
+                    : '图形校验未通过。' +
+                      errors[0] +
+                      '。仅返回该图修正后的一个完整 dsh-visual 围栏，沿用原题数据，不重复正文或其他图，不调用工具。'
+                  : english
+                    ? 'Visual validation failed. ' +
+                      errors.join('. ') +
+                      '. Resend the complete final answer, correcting only the failed explanations or dsh-visual fences. Preserve inputs, correct diagrams and prose. No tools or discussion of repairs.'
+                    : '图形校验未通过。' +
+                      errors.join('。') +
+                      '。请完整重发当前最终回答，只修正出错的讲解或 dsh-visual 围栏，保留原题数据、正确的讲解和图。不要调用工具或解释修复过程。',
             },
           ],
         })

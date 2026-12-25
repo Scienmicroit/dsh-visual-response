@@ -2,6 +2,30 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizeDrawing, checkDrawing } from '../drawing.js'
 
+test('short paths keep distinct occurrences and never bridge independent processes', () => {
+  const { nodes, edges } = normalizeDrawing({
+    paths: [
+      ['a', 'b', 'a'],
+      ['a', 'c'],
+    ],
+  })
+  assert.deepEqual(
+    nodes.map((n) => n.label),
+    ['a', 'b', 'a', 'a', 'c'],
+  )
+  assert.deepEqual(
+    edges.map((e) => [e.from, e.to]),
+    [
+      ['0', '1'],
+      ['1', '2'],
+      ['3', '4'],
+    ],
+  )
+  for (const paths of [[], [['a']], ['foo'], [['x', null]], [[1, 2]], [Array(49).fill('x')]])
+    assert.throws(() => checkDrawing({ paths }))
+  assert.throws(() => checkDrawing({ paths: [['x', 'y']], edges: [] }))
+})
+
 test('drawing validates graph budgets, prevents empty output and keeps inert ids separate', () => {
   const nodes = [
     { id: '__proto__', label: '初始\n状态' },

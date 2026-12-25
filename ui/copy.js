@@ -27,7 +27,7 @@ function selectedText(range) {
   const fragment = range.cloneContents()
   fragment
     .querySelectorAll(
-      'button,input,textarea,select,script,style,iframe,[hidden],[data-vr-folded],[data-vr-quiz-hidden],[aria-hidden=true],.vr-tool,.vr-source,.vr-progress',
+      'button,input,textarea,select,script,style,iframe,[hidden],[data-vr-folded],.vr-reply-switch,[data-vr-quiz-hidden],[aria-hidden=true],.vr-tool,.vr-source,.vr-progress',
     )
     .forEach((n) => n.remove())
   for (const n of fragment.querySelectorAll('br,p,div,h1,h2,h3,h4,h5,h6,li,pre,tr,blockquote'))
@@ -124,6 +124,41 @@ export function answerParts(text, missing = '') {
   return tokens
 }
 
+export function replyParts(blocks, missing) {
+  return answerParts(
+    (blocks || [])
+      .filter((b) => b.kind === 'text')
+      .map((b) => b.text)
+      .join(''),
+    missing,
+  )
+}
+
+// Only splice a standalone, valid replacement into one unambiguous failed slot.
+// A full second answer still uses the regular reply switch.
+export function repairParts(previous, tokens) {
+  if (!previous) return
+  const parts = tokens.filter((p) => typeof p !== 'string' || p.trim())
+  if (parts.length !== 1 || !parts[0].raw?.startsWith('{')) return
+  const original = replyParts(previous)
+  const failed = original.filter((part) => {
+    if (!part.raw?.startsWith('{')) return false
+    try {
+      parseInline(part.raw)
+      return false
+    } catch {
+      return true
+    }
+  })
+  if (failed.length !== 1) return
+  try {
+    parseInline(parts[0].raw)
+  } catch {
+    return null
+  }
+  return { raw: parts[0].raw, tokens: original.map((p) => (p === failed[0] ? parts[0] : p)) }
+}
+
 export function unavailable(raw) {
   if (raw.length <= maxInlineLength && raw.startsWith('{')) {
     try {
@@ -172,8 +207,7 @@ export async function answerText(tokens, scope, keys, loadRecord, tail) {
       !entry.key ||
       (isId(entry.key)
         ? !keys.includes(owner) && !tail?.contains(slot)
-        : !owner || owner !== keys.at(-1)) ||
-      slot.closest('[data-vr-original]')
+        : !owner || owner !== keys.at(-1))
     )
       continue
     if (!visible.has(entry.key)) visible.set(entry.key, [])
@@ -207,10 +241,10 @@ export async function answerText(tokens, scope, keys, loadRecord, tail) {
 
 // DSH's turnTail slot is adjacent to its native actions. Leave other turns,
 // user messages, tool previews and code-block copy buttons entirely alone.
-export function bindAnswerCopy(marker, turn, tokens, scope, keys, loadRecord, feedback) {
+export function bindAnswerCopy(marker, turn, tokens, scope, keys, loadRecord, feedback, previous) {
   const tail = marker.closest('[data-turn-tail]')
-  if (!tail || tail.dataset.turnTail !== String(turn) || !tokens.some((p) => typeof p !== 'string'))
-    return
+  if (!tail || tail.dataset.turnTail !== String(turn)) return
+  const patch = repairParts(previous, tokens)
   let timer
   const click = async (e) => {
     const button = tail.querySelector(':scope > [data-clock="end"] button[aria-label]')
@@ -219,10 +253,19 @@ export function bindAnswerCopy(marker, turn, tokens, scope, keys, loadRecord, fe
       !/^(复制|Copy|コピー|Copiar|Copier|Kopieren|Копировать)$/i.test(button.getAttribute('aria-label'))
     )
       return
+    const original =
+      previous && tail.querySelector('.vr-reply-switch[data-vr-attempt="1"]:not([hidden])')
+    if (!original && !tokens.some((p) => typeof p !== 'string')) return
     e.preventDefault()
     e.stopPropagation()
     clearTimeout(timer)
-    const text = await answerText(tokens, scope, keys, loadRecord, tail)
+    const text = await answerText(
+      original ? replyParts(previous) : (patch?.tokens ?? tokens),
+      scope,
+      original || patch ? keys.slice(0, -1) : keys,
+      loadRecord,
+      tail,
+    )
     if (!marker.isConnected) return
     try {
       await navigator.clipboard.writeText(text)

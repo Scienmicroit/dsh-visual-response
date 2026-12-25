@@ -177,7 +177,9 @@ export function apply(ctx) {
     guarded: false,
     request: () => new Response(null, { status: 503 }),
   })
-  feature('learning', () => registerAdaptive(ctx, tool, learning, active))
+  feature('learning', () =>
+    registerAdaptive(ctx, tool, learning, (scope) => active(scope) && !current(scope)?.writing),
+  )
   feature('repair', () => registerRepair(ctx, active, current, store.get, diagnostic))
   let revision = 0
   const invalidate = () => {

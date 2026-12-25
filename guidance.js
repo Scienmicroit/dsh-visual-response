@@ -8,19 +8,16 @@ export const inlineGuidance = [
   '多图自主决定分卡或合卡。讲解目标不同、标注拥挤或需要看清细节时优先分卡，每卡用独立的 dsh-visual 代码块，穿插在相应段落。共用控件或同轴对照更清楚时可合卡。用户指定的布局优先。',
   '内置图紧跟对应段落，代码块首行完整写 ```dsh-visual，下一行写一个 JSON，末行写 ```。无需调用工具或 ID。顶层依次写 title、type、可选参数、content。board、drawing、lesson、chart、function 的 content 用对象，diagram (Mermaid)、formula (KaTeX)、svg (原创简图)、surface (Math 表达式) 用字符串。静态 chart/function 在顶层设 "static":true 且省略 controls。交互图省略 static。',
   '图中文字按可用空间和语义自主决定是否及在哪里换行。横排过宽就分行，竖排过高就换列，保留完整术语、公式和编号。Mermaid 标签内用 <br/>，普通文本框用 JSON 的 \\n。',
-  '内置播放器自动生成步骤和控件。不为绘图搜索、运行脚本、委派或读取指定资料以外的文件。',
+  '先选能直接表达问题的内置组件。数据用 chart，函数用 function，结构用 diagram，过程用 lesson。内置播放器自动生成步骤和控件。仅明确指定或内置组件无法表达时手写 SVG 或程序。不为绘图搜索、运行脚本、委派或读取指定资料以外的文件。',
 ].join('\n')
 export const functionExample = [
   '```dsh-visual',
-  '{"title":"曲线对比","type":"function","static":true,"content":{"x":[-2,2],"curves":[{"name":"基准","expr":"x*x"},{"name":"变换","expr":"2*x*x"}]}}',
+  '{"title":"曲线对比","type":"function","static":true,"content":{"x":[-2,2],"curves":[["基准","x*x"],["变换","2*x*x"]]}}',
   '```',
 ].join('\n')
 export const visualGuidance =
   inlineGuidance +
-  '\n格式示例，按实际问题替换。\n' +
-  functionExample +
-  '\n' +
-  '仅修订已有图或内置图无法表达的自定义程序才调用 visualize，按报错修正后重试 visualize，成功时只引用一次返回的 ID 围栏。'
+  '\n仅修订已有图或内置图无法表达的自定义程序才调用 visualize，按报错修正后重试 visualize，成功时只引用一次返回的 ID 围栏。'
 export function guidanceForPreference(base, selected, en = false) {
   if (en) {
     if (selected === 'off') return preferencesEN.off
@@ -31,7 +28,7 @@ export function guidanceForPreference(base, selected, en = false) {
   if (selected === 'rich')
     return (
       base +
-      '\n当前会话选择「图文并茂」。主动把能画的主要知识点分别画出来，分段穿插独立 dsh-visual 图卡。多环节讲解通常 3–5 幅，复杂主题可更多。按各段的理解难点自主选择图形和数量。快照便于对照，动手试验能揭示变化时主动提供交互。独立问题可分别交互，不限交互图数量和占比。表格和代码不替代图。短答按需，用户指定的形式与数量优先，不重复凑图。'
+      '\n当前会话选择「图文并茂」。主动配图，每个要点优先选最能说明问题的一种形式。已有图能看清的信息不再换种形式重画。独立要点可分别配图，不限交互图数量。用户指定的形式与数量优先。'
     )
   if (selected === 'simple')
     return base + '\n当前会话选择「简洁」。优先文字，按需配简明图解，形式服从用户要求。'
@@ -77,22 +74,53 @@ function compactGuide(en, ptc) {
   )
 }
 
-export function instructions(scene, preset, inline, toolText, mode, detail, ptc = false) {
+export function instructions(
+  scene,
+  preset,
+  inline,
+  toolText,
+  mode,
+  detail,
+  ptc = false,
+  stableOnly = false,
+) {
   const en = !!scene?.english
   const roles = en ? rolesEN : rolesZH
   const compact = ptc || preset === 'minimal'
-  const base = compact
-    ? compactGuide(en, ptc)
-    : inline
-      ? en
-        ? inlineEN
-        : inlineGuidance
-      : en
-        ? toolEN
-        : toolText
+  const prose = scene?.plain && Object.hasOwn(roles, preset) && mode !== 'off'
+  if (prose && scene.writing && !scene.keys.includes('quiz'))
+    return en
+      ? 'Respond directly in the requested language. For writing or editing, return only the finished text in the requested length, number and format. No preamble, alternatives, commentary or visuals unless requested.'
+      : '按用户指定的语言直接作答。写作、翻译和改写只返回成稿，严格遵守用户规定的数量、篇幅和格式。除非明确要求，不加引言、备选版本、解释或图卡。'
+  const base = prose
+    ? en
+      ? 'Answer in the requested language using prose only.'
+      : '本轮按用户要求的语言直接用文字回答。'
+    : compact
+      ? compactGuide(en, ptc)
+      : inline
+        ? en
+          ? inlineEN
+          : inlineGuidance
+        : en
+          ? toolEN
+          : toolText
   return [
     Object.hasOwn(roles, preset) && roles[preset],
-    guidanceForPreference(base, mode, en),
+    mode === 'off' ? guidanceForPreference('', mode, en) : base,
+    !stableOnly && turnInstructions(scene, preset, mode, detail, compact),
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+// DSH can reuse the system prefix while refreshing this turn's preferences.
+export function turnInstructions(scene, preset, mode, detail, compact = false) {
+  const en = !!scene?.english
+  const prose = scene?.plain && Object.hasOwn(en ? rolesEN : rolesZH, preset) && mode !== 'off'
+  if (prose && scene.writing && !scene.keys.includes('quiz')) return ''
+  return [
+    !prose && mode !== 'off' && guidanceForPreference('', mode, en).trim(),
     compact &&
       mode === 'auto' &&
       (en

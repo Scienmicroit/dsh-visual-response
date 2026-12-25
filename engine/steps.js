@@ -115,7 +115,13 @@ export function sortRun(kind, input) {
         j,
         key,
       )
-      close('pass', local('插入 ', 'Insert ') + key, { shifts: i - j, destination: j })
+      // Each shift follows a successful key comparison. A nonempty prefix
+      // also requires the final failed comparison, unlike an index boundary.
+      close('pass', local('插入 ', 'Insert ') + key, {
+        shifts: i - j,
+        comparisons: i - j + Number(j > 0),
+        destination: j,
+      })
     }
   } else if (kind === 'selection') {
     start(
@@ -512,12 +518,44 @@ export function sortTotal(run) {
   return local('共 ' + run.count + ' ' + run.unit, run.count + ' ' + name + ' total')
 }
 
+export function sortMetrics(run) {
+  const passes = run.stages.filter((s) => s.phase === 'pass')
+  const totals = { passes: run.count }
+  for (const key of ['shifts', 'comparisons', 'swaps']) {
+    if (passes.length && passes.every((s) => Number.isInteger(s[key])))
+      totals[key] = passes.reduce((n, s) => n + s[key], 0)
+  }
+  const side = { insertion: 'left', selection: 'left', bubble: 'right' }[run.kind]
+  return { passes, totals, side }
+}
+
 function overview(run) {
+  const { side } = sortMetrics(run)
   return run.stages
     .filter((s) => s.phase !== 'complete')
-    .map(({ phase, from, values, note }) => ({
+    .map(({ phase, from, values, note, comparisons, shifts, swaps, pass }) => ({
+      sorted:
+        side &&
+        (pass === run.count
+          ? values.length
+          : side === 'right'
+            ? -pass
+            : pass + Number(run.kind === 'insertion')),
       badge: phase === 'initial' ? local('初始', 'Initial') : sortStage(run.kind, run.frames, from),
       note,
+      code:
+        phase === 'initial' && side && run.count
+          ? side === 'left'
+            ? local('左侧有序区逐趟扩大', 'Sorted prefix grows')
+            : local('右侧有序区逐趟扩大', 'Sorted suffix grows')
+          : Number.isInteger(comparisons)
+            ? [
+                local('比较 ', 'Comparisons ') + comparisons,
+                shifts === undefined
+                  ? local('交换 ', 'Swaps ') + swaps
+                  : local('后移 ', 'Shifts ') + shifts,
+              ].join(' · ')
+            : undefined,
       values,
     }))
 }

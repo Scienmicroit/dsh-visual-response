@@ -48,6 +48,70 @@ function fieldsOnly(obj, keys, prefix, msg) {
   }
 }
 
+// Only operate on freshly parsed JSON. Never choose between conflicting values.
+function alias(obj, from, to, path) {
+  if (!obj || !Object.hasOwn(obj, from)) return false
+  check(
+    !Object.hasOwn(obj, to) || JSON.stringify(obj[to]) === JSON.stringify(obj[from]),
+    'Conflicting ' + from + ' and ' + to,
+    path + '.' + to,
+  )
+  obj[to] = obj[from]
+  delete obj[from]
+  return true
+}
+
+function normalizeSeries(plot, chart) {
+  let changed = false
+  if (chart) {
+    for (const key of ['chartType', 'type']) {
+      if (key === 'type' && !chartKinds.includes(plot?.type)) continue
+      if (alias(plot, key, 'kind', 'content')) changed = true
+    }
+    if (alias(plot, 'categories', 'labels', 'content')) changed = true
+    // Normalize one unambiguous vector, then apply all ordinary chart limits.
+    if (['pie', 'line', 'bar', 'radar'].includes(plot?.kind)) {
+      const pairs =
+        plot.kind === 'pie' &&
+        !Object.hasOwn(plot, 'labels') &&
+        Array.isArray(plot.series) &&
+        plot.series.length > 0 &&
+        plot.series.length <= 3000 &&
+        plot.series.every(
+          (r) => Array.isArray(r) && r.length === 2 && typeof r[0] === 'string' && number(r[1]),
+        )
+      if (pairs) {
+        check(!Object.hasOwn(plot, 'values'), 'Conflicting values and series', 'content.series')
+        plot.labels = plot.series.map((r) => r[0])
+        plot.values = plot.series.map((r) => r[1])
+        delete plot.series
+      }
+      if (Array.isArray(plot.labels) && Array.isArray(plot.values) && plot.values.every(number)) {
+        check(!Object.hasOwn(plot, 'series'), 'Conflicting values and series', 'content.series')
+        plot.series = [{ name: local('数值', 'Value'), data: plot.values }]
+        delete plot.values
+        changed = true
+      }
+    }
+  }
+  const key = chart ? 'series' : 'curves'
+  const rows = plot?.[key]
+  if (Array.isArray(rows) && rows.length <= (chart ? 16 : 8)) {
+    for (const [i, row] of rows.entries()) {
+      const path = 'content.' + key + '[' + i + ']'
+      if (Array.isArray(row) && row.length === 2) {
+        rows[i] = { name: row[0], [chart ? 'data' : 'expr']: row[1] }
+        changed = true
+        continue
+      }
+      if (alias(row, 'label', 'name', path)) changed = true
+      if (chart ? alias(row, 'values', 'data', path) : alias(row, 'expression', 'expr', path))
+        changed = true
+    }
+  }
+  return changed
+}
+
 // Some model replies put zoom options next to detail. Only move known
 // fields on the freshly parsed content, then apply the usual validation.
 function functionDetail(spec, plot) {
@@ -450,6 +514,11 @@ export function validate(v) {
   }
   if (v.type === 'chart' || v.type === 'function') {
     const p = JSON.parse(v.content)
+    if (normalizeSeries(p, v.type === 'chart')) {
+      const content = JSON.stringify(p)
+      check(string(content, 64000), 'Normalized content exceeds 64000 characters')
+      v = { ...v, content }
+    }
     if (v.type === 'chart') {
       check(
         chartKinds.includes(p.kind) &&

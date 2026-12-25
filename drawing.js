@@ -90,6 +90,30 @@ function structure(p, language) {
 }
 export function normalizeDrawing(p, language) {
   if (p?.kind === 'group' || p?.kind === 'ipo') return structure(p, language)
+  // Each path is independent. Equal labels can occur at different stages.
+  if (object(p) && Object.hasOwn(p, 'paths')) {
+    const nodes = [],
+      edges = []
+    const invalid = () => {
+      throw Error(
+        local(
+          'paths 需要独立的文本序列，每组至少两项，合计不超过 48 项。',
+          'Use separate paths of at least two labels each, up to 48 labels total.',
+        ),
+      )
+    }
+    if (!known(p, ['paths', 'direction']) || !Array.isArray(p.paths) || !p.paths.length) invalid()
+    for (const path of p.paths) {
+      if (!Array.isArray(path) || path.length < 2 || nodes.length + path.length > 48) invalid()
+      for (const [i, text] of path.entries()) {
+        if (!label(text, 240)) invalid()
+        const id = nodes.length
+        nodes.push({ id, label: text })
+        if (i) edges.push([id - 1, id])
+      }
+    }
+    p = { direction: p.direction, nodes, edges }
+  }
   if (
     !object(p) ||
     !known(p, ['direction', 'nodes', 'edges']) ||

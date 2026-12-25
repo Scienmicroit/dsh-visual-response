@@ -1,3 +1,4 @@
+import { sceneFor, sceneText } from '../scenes.js'
 import { sorts } from '../lessons.js'
 import { validate } from '../spec.js'
 import { createTool } from '../index.js'
@@ -6,6 +7,21 @@ import assert from 'node:assert/strict'
 import { parseInline, inlineSpec, draftSpec, savedPlot, unusedControls } from '../ui/inline.js'
 import { evaluate, variables } from '../engine/vm.js'
 import { examples, tangent } from './examples.js'
+test('series and curve shorthand pass through the full plot validators', () => {
+  const chart = (row) =>
+    inlineSpec({
+      type: 'chart',
+      title: 'Sales',
+      content: { kind: 'bar', labels: ['A', 'B'], series: [row] },
+    })
+  assert.deepEqual(chart(['sales', [0, -1]]), chart({ name: 'sales', data: [0, -1] }))
+  assert.throws(() => chart(['sales', [2]]))
+  assert.throws(() => chart(['sales', [1, 2], true]))
+  const curve = (expr) =>
+    inlineSpec({ type: 'function', title: 'Curve', content: { curves: [['A', expr]] } })
+  assert.equal(JSON.parse(curve('x^2').content).curves[0].expr, 'Math.pow(x,2)')
+  assert.throws(() => curve('process.exit()'))
+})
 test('check bindings across all curves and surface axes, preserve dynamic or unknown programs', () => {
   const controls = ['a', 'aa', 'sin', 'e', 'pi'].map((key) => ({
     key,
@@ -237,12 +253,14 @@ test('streaming preview never fills in partial data or executes program text', (
   assert.equal(draftSpec(svg.replace('svg', 'interactive').slice(0, -3)), undefined)
 })
 
-test('the live prompt leads with teaching, shows a static comparison by default', () => {
+test('only the curve context carries the static comparison example', () => {
   const { guidance, description } = createTool({})
   assert.match(guidance.text, /先在正文/)
   assert.doesNotMatch(guidance.text, /所需图都准备好后/)
   assert.match(description, /without calling this tool/)
-  const spec = parseInline(guidance.text.split('```dsh-visual\n')[1].split('\n```')[0])
+  assert.doesNotMatch(guidance.text, /曲线对比/)
+  const example = sceneText(sceneFor('对比两个函数的图像'))
+  const spec = parseInline(example.split('```dsh-visual\n')[1].split('\n```')[0])
   assert.equal(spec.type, 'function')
   assert.equal(spec.static, true)
   assert.equal(spec.controls, undefined)

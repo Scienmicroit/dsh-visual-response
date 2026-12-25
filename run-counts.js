@@ -3,10 +3,13 @@ import { systems, replacement, schedulers } from './systems.js'
 import { systemFrames, systemState } from './engine/systems.js'
 import { graphTrace, linearSteps, structureState, treeTrace } from './engine/traversal.js'
 import { cardinal } from './timeline.js'
+import { verifiedSort, sortMetrics } from './engine/steps.js'
+import { budgetBalance, everydayState } from './everyday.js'
+import { chartFacts } from './table.js'
 
 // Input here is a single, already validated lesson. Derive facts from the
 // same simulation as the player. Never infer a count from a list of pictures.
-function facts(p) {
+function operationTotals(p) {
   if (p.kind === 'tree' || p.kind === 'graph') {
     const { order, start } = structureState(p)
     const visits = p.kind === 'tree' ? treeTrace(p.nodes, order).visits : graphTrace(p, order, start)
@@ -35,6 +38,26 @@ function facts(p) {
         ...(p.kind === 'pv' ? { semaphore: end.value } : { size: end.values.length }),
       }
   }
+}
+
+// Audit only validated inputs in their original state, never subsequent edits.
+export function figureFacts(spec) {
+  if (!['chart', 'lesson'].includes(spec.type)) return
+  const p = JSON.parse(spec.content)
+  let result
+  if (spec.type === 'chart') result = chartFacts(p)
+  else if (p.kind === 'budget') {
+    const { amounts } = everydayState(p, {})
+    result = { totals: { income: amounts[0], ...budgetBalance(amounts) } }
+  } else if (p.kind === 'plan') {
+    result = { totals: { stages: p.stages.length, tasks: everydayState(p, {}).done.length } }
+  } else {
+    const run = verifiedSort(spec, p)
+    if (run) return { kind: run.kind, ...sortMetrics(run) }
+    const totals = operationTotals(p)
+    if (totals) result = { totals }
+  }
+  if (result) return { kind: p.kind, unit: p.unit, labels: p.labels, ...result }
 }
 
 // Require an explicit whole-run statement. In particular "第 3 次" and
@@ -67,11 +90,11 @@ const patterns = Object.fromEntries(
   ]),
 )
 
-export function runConflict(prose, spec) {
+export function runConflict(prose, spec, record) {
   if (!/共|合计|总计|总数|总次数|完成时刻|实际执行|最终/.test(prose + '\n' + spec.title)) return
   const p = JSON.parse(spec.content)
-  const totals = facts(p)
-  if (!totals) return
+  const totals = (record ?? figureFacts(spec))?.totals
+  if (!totals || !Object.keys(totals).every((key) => Object.hasOwn(rules, key))) return
   const policies = p.kind === 'paging' ? replacement : p.kind === 'schedule' ? schedulers : []
   if (
     policies.some(

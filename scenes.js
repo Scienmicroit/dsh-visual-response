@@ -79,6 +79,17 @@ export function everydayTopic(text) {
 }
 const follow =
   /^(继续|再|这个|为什么|还是|上一|那|这一步|没懂|我不懂|换个|解释一下|上图|这张图|其中|它的|请继续|能不能再|(?:continue|why|this step|try again|explain (?:this|that|it)|I (?:still )?don['’]t understand)\b)/i
+// A request for a particular result need not introduce the whole topic.
+export function detailedRequest(q) {
+  return /详解|详细|系统讲|从简到难|由浅入深|循序渐进|从易到难|由易到难|分步骤|全过程|多个|深入|多张|完整|综合分析|严格推导|\b(?:in detail|detailed|thoroughly|in depth|step[ -]by[ -]step|full walkthrough|comprehensive|multiple diagrams?)\b/i.test(
+    q,
+  )
+}
+export function specificResult(q) {
+  return /多少|几次|几轮|哪[个项种条]|分别为|各是|是什么样|如何变化|每(?:一)?(?:轮|趟|步|次)|\b(?:how (?:much|many)|which (?:one|of|is)|what (?:happens|changes)|each (?:round|pass|step))\b/i.test(
+    q,
+  )
+}
 // Ordinary teaching requests need no special keywords about depth or drawing.
 export function conceptRequest(q) {
   return (
@@ -116,11 +127,30 @@ export function sceneFor(text, previous, image = false) {
     .slice(0, 2400)
     .split(/\n(?:以下是当前画面数据|Current view for reference only|\x60{3}|>)/)[0]
     .trim()
+  const writing =
+    !image &&
+    /润色|改写|翻译|校对|改成.{0,10}(?:一[句段封条]|语气|措辞)|写.{0,6}(?:邮件|短信|通知|文案|致辞)|^(?:你好|谢谢|早上好|晚安|hi|hello|thanks)[！!。.\s]*$|\b(?:proofread|rewrite|rephrase|translate|draft (?:a|an) (?:message|email|letter))\b/i.test(
+      q,
+    ) &&
+    !/图|绘制|可视化|演示|交互|清单|生成表格|\b(?:visuali[sz]e|charts?|diagrams?|plots?|draw|svg|interactive|checklists?)\b/i.test(
+      q,
+    )
   const plain =
+    writing ||
     /(?:不要|不用|不需要|无需|禁止)(?:任何|再|额外|给我|生成|使用|添加|插入|输出|提供|显示|绘制|加|带|放|用|做|画){0,3}(?:配图|画图|图表|图形|图片|可视化|图(?!文))|纯文字|只用文字|\b(?:(?:plain[ -])?text[ -]only|only (?:plain )?text|(?:no|without|avoid|skip|omit|do not|don['’]t|no need to) (?:(?:include|add|draw|use|show|generate|give me|any|a|an|the) ){0,3}(?:visuals?|visuali[sz]ations?|charts?|drawings?|figures?|diagrams?|illustrations?|plots?|graphs?|images?))\b/i.test(
       q,
     )
   let keys = Object.keys(library).filter((k) => library[k].test(q))
+  // A numeric comparison can be requested without naming a chart.
+  if (
+    !keys.length &&
+    !plain &&
+    /增长|增幅|增量|涨跌|下降|减少|变动|变化|增减|比较|对比|差距|贡献|走势|同比|环比|\b(?:compar(?:e|ison)|growth|increas\w*|decreas\w*|decline|contribution|changes?)\b/i.test(
+      q,
+    ) &&
+    /\d+(?:\.\d+)?\s*[%％]?\s*[,，、;；]\s*[-+]?\d/.test(q)
+  )
+    keys.push('chart')
   const tasks =
     taskList(q) ||
     (previous?.keys?.includes('plan') &&
@@ -230,6 +260,7 @@ export function sceneFor(text, previous, image = false) {
         ? sortGuide(text, language.english)
         : '',
     plain,
+    writing,
     // Store intent flags only. Never feed arbitrary user text into a repair notice.
     sourceRequest:
       /源码|源代码|代码块|代码示例|(?:给|写|生成|输出|提供|返回|保存|导出).{0,12}(?:代码|文件|脚本)|\b(?:code|source|markup|snippet|script|file|save as|export to)\b/i.test(
@@ -299,9 +330,11 @@ export function sceneFor(text, previous, image = false) {
         q,
       ),
     complex:
-      /详解|详细|系统讲|分步骤|全过程|多个|深入|多张|完整|图文并茂|\b(?:in detail|detailed|thoroughly|in depth|step[ -]by[ -]step|full walkthrough|comprehensive)\b/i.test(
+      detailedRequest(q) ||
+      /图文并茂|(?:[两二三四五六七八九十几]|[2-9]|\d{2,})[张幅]|分别画|不限数量|不(?:要)?限制|\b(?:two|three|several|[2-9]) (?:charts?|figures?|diagrams?)\b/i.test(
         q,
       ),
+    specific: specificResult(q),
   }
 }
 // Supplements are scoped to this one turn. They never alter the remembered
@@ -314,13 +347,17 @@ function complements(scene, mode) {
     scene.limited ||
     scene.focused ||
     mode === 'simple' ||
+    (!material &&
+      !scene.complex &&
+      !scene.explore &&
+      (scene.specific || scene.sortGuide || (keys.length === 1 && has('chart')))) ||
     has('custom', 'revision', 'quiz', 'plan', 'decision', 'budget')
   )
     return []
   const process = has('ns', 'trace', 'system', 'sort', 'structures', 'banker') || mechanism
   if (!teach && !material && !process && !compare && !complex) return []
   const hints = []
-  if (!has('svg', 'brace') && (material || has('ns', 'software') || !keys.length)) hints.push(h.svg)
+  if (!has('svg', 'brace') && (material || has('ns', 'software'))) hints.push(h.svg)
   if (
     !fixed &&
     (process || material) &&
@@ -329,8 +366,7 @@ function complements(scene, mode) {
     hints.push(h.trace)
   if (has('trace', 'structures', 'system', 'banker') && !has('sort') && mode !== 'rich' && !fixed)
     hints.push(h.snapshots)
-  if (!fixed && !scene.noQuiz && (teach || material || compare || complex || mechanism))
-    hints.push(h.quiz)
+  if (!fixed && !scene.noQuiz && (material || (teach && complex))) hints.push(h.quiz)
   if (hints.length && !fixed) hints.push(h.combine + (hints.includes(h.quiz) ? h.selfCheck : ''))
   return hints
 }
@@ -361,7 +397,13 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
   const { keys } = scene
   // An attachment may be the entire question. Offer the numeric schema before
   // the generic SVG example without guessing the subject of the next turn.
-  const topics = scene.material && !keys.length ? ['chart'] : keys
+  const paths =
+    !keys.length &&
+    !scene.material &&
+    !scene.focused &&
+    !scene.explore &&
+    (scene.mechanism || scene.compare)
+  const topics = scene.material && !keys.length ? ['chart'] : paths ? ['paths'] : keys
   const hints = topics
     .filter((k) => !scene.fixed || !['quiz', 'trace', 'structures', 'system'].includes(k))
     .map((k) => h[k])
@@ -387,7 +429,7 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
   )
     hints.push(h.actions)
   if (scene.multiQuiz && !scene.fixed && keys.includes('quiz')) hints.push(h.quizSet)
-  if (learning) hints.push(...complements(scene, mode))
+  if (learning && !paths) hints.push(...complements(scene, mode))
   if (
     !scene.fixed &&
     !scene.limited &&
@@ -409,7 +451,7 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
     if (!scene.fixed) hints.push(h.links)
   }
   if (keys.includes('system')) hints.push(h.events)
-  if (inline && keys.includes('curve')) hints.push(scene.english ? exampleEN : functionExample)
+  if (!compact && keys.includes('curve')) hints.push(scene.english ? exampleEN : functionExample)
   if (keys.includes('curve') && !scene.fixed) {
     hints.push(compact ? sliderExample(scene) : h.slider)
   }
@@ -427,8 +469,7 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
     (scene.compare ||
       scene.material ||
       scene.complex ||
-      (mode === 'rich' && hints.length) ||
-      (learning && hints.length > 1))
+      (keys.length > 1 && (mode === 'rich' || learning)))
   ) {
     hints.push(h.palette)
   }
@@ -443,7 +484,7 @@ function richPlan(keys, h) {
     keys.includes('system') ||
     keys.includes('trace')
   )
-    return [h.processPlan, keys.includes('sort') ? h.sameArray : h.snapshots, h.diagram].join('\n')
+    return keys.includes('sort') ? h.processPlan + h.sameArray : h.processPlan
   if (keys.includes('curve')) return h.curvePlan
   if (keys.includes('ns')) return h.nsPlan
   if (keys.includes('software')) return h.softwarePlan
@@ -496,13 +537,25 @@ export function illustration(scene, mode, learning) {
   const h = hintsFor(scene)
   const plan = figurePlan(scene, mode, learning)
   if (
-    !learning ||
-    !scene?.material ||
+    !scene ||
     scene.plain ||
     mode === 'off' ||
     scene.keys.some((k) => ['revision', 'custom', 'quiz'].includes(k))
   )
     return plan
+  if (
+    !scene.material &&
+    !scene.focused &&
+    !scene.checklist &&
+    (scene.keys.length || scene.mechanism || scene.compare || scene.requestedFigure || scene.explore)
+  ) {
+    // These are planning defaults. Never cut a valid response or discard a requested panel.
+    const scale = scene.complex || scene.keys.length > 1 ? h.multiFigure : h.singleFigure
+    return [plan, scene.limited ? h.limited : scale, scene.explore && h.simpleInteraction]
+      .filter((line, i, a) => line && a.indexOf(line) === i)
+      .join('\n')
+  }
+  if (!learning || !scene.material) return plan
   const source = scene.image ? h.image : h.source
   const read = source + h.read
   if (scene.focused || scene.limited || scene.explore || mode === 'simple')

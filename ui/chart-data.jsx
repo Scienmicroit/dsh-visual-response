@@ -3,15 +3,18 @@ import {
   IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { chartTable, clipboardRows } from '../table.js'
+import { chartFacts, chartTable, clipboardRows } from '../table.js'
 import { t, useLanguage } from './locale.js'
 
 export function ChartData({ spec, download, close }) {
   const language = useLanguage()
-  const { columns, rows } = useMemo(
-    () => chartTable(JSON.parse(spec.content), language === 'en'),
-    [spec, language],
-  )
+  const en = language === 'en'
+  const { columns, rows, stats, pie } = useMemo(() => {
+    const p = JSON.parse(spec.content)
+    return { ...chartTable(p, en), stats: chartFacts(p)?.series, pie: p.kind === 'pie' }
+  }, [spec, en])
+  const format = (x) => (Number.isFinite(x) ? String(Number(x.toPrecision(12))) : '—')
+  const percent = (x) => (Number.isFinite(x) ? format(+x.toFixed(2)) + '%' : '—')
   const [page, setPage] = useState(0)
   const [message, setMessage] = useState('')
   const scroller = useRef()
@@ -63,6 +66,7 @@ export function ChartData({ spec, download, close }) {
                   {column}
                 </th>
               ))}
+              {pie && <th scope="col">{en ? 'Share' : '占比'}</th>}
             </tr>
           </thead>
           <tbody>
@@ -71,9 +75,27 @@ export function ChartData({ spec, download, close }) {
                 {row.map((value, j) => (
                   <td key={j}>{value}</td>
                 ))}
+                {pie && <td>{percent(stats[start + i].share)}</td>}
               </tr>
             ))}
           </tbody>
+          {stats && !pie && rows.length > 1 && (
+            <tfoot>
+              {[
+                ['min', en ? 'Minimum' : '最小值'],
+                ['max', en ? 'Maximum' : '最大值'],
+                ['delta', en ? 'Last − first' : '末项 − 首项'],
+                ['rate', en ? 'Change from first' : '相对首项变化率'],
+              ].map(([key, label]) => (
+                <tr key={key}>
+                  <td>{label}</td>
+                  {stats.map((s, j) => (
+                    <td key={j}>{key === 'rate' ? percent(s.rate) : format(s[key])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tfoot>
+          )}
         </table>
       </div>
       <div>

@@ -293,3 +293,77 @@ test('model chooses semantic breaks, syntax scoped to the selected renderer', ()
   }
   assert.doesNotMatch(guidanceForPreference(inlineGuidance, 'off'), /换行/)
 })
+
+test('prose, numeric comparisons and built-in runs only get relevant instructions', async () => {
+  const { instructions } = await import('../guidance.js')
+  for (const q of ['把这封信改成一句客气的请求', 'Please rephrase this message.', '谢谢！']) {
+    const s = sceneFor(q)
+    assert(s.plain && ordinary(s))
+    assert.doesNotMatch(instructions(s, 'visual-chat', true, '', 'rich', 'normal'), /dsh-visual|SVG/)
+    assert.match(
+      instructions(s, 'visual-learning', true, '', 'rich', 'detailed'),
+      /只返回成稿|only the finished text/,
+    )
+    assert.equal(sceneText(s), '')
+  }
+  assert(!sceneFor('润色这张图的标题').plain)
+  for (const q of ['温度为 2、-1、6，变化多少？', 'Compare growth for 12, 14, 17 and 21.']) {
+    const s = sceneFor(q)
+    assert(ordinary(s))
+    const hint = sceneText(s, true, true, 'rich')
+    assert.match(hint, /"type":"chart"/)
+    assert.doesNotMatch(hint, /"type":"svg"|"kind":"quiz"/)
+  }
+  const run = sceneFor('冒泡排序 [9, 6, 2] 的过程')
+  assert.doesNotMatch(illustration(run, 'rich', true), /flowchart|sequenceDiagram/)
+  assert.doesNotMatch(guidanceForPreference(inlineGuidance, 'rich'), /3–5/)
+})
+
+test('suppress only unavailable computer-use instructions in the visual presets', async () => {
+  const { registerAccess } = await import('../access.js')
+  let assemble
+  registerAccess(
+    {
+      get: (id) => id === 'agentPresets' && { presetForSession: (s) => s.id },
+      tools: { guard() {} },
+      effect() {},
+      on: (name, fn) => {
+        if (name === 'system-prompt/assemble') assemble = fn
+      },
+    },
+    '',
+    () => ({}),
+  )
+  const next = async () => ({
+    sections: ['computer-use:dsh-cua', 'policy'].map((name) => ({ name, text: name })),
+  })
+  for (const id of ['visual-learning', 'visual-chat', 'chat']) {
+    for (const name of ['cua', 'run_code', 'visualize']) {
+      const { sections } = await assemble(
+        {},
+        { scope: { session: { id } }, toolStep: { declarations: [{ name }] } },
+        next,
+      )
+      assert.equal(!sections[0].text, name === 'visualize' && id !== 'chat')
+      assert.equal(sections[1].text, 'policy')
+    }
+  }
+})
+
+test('single goals get a small diagram protocol, multiple goals and user controls stay explicit', () => {
+  for (const q of ['为什么吹风会加快蒸发？请配图', 'Why do echoes occur? Draw a diagram.']) {
+    const scene = sceneFor(q)
+    for (const learn of [false, true]) {
+      const hint = sceneText(scene, true, learn, 'rich')
+      assert.match(hint, /"paths"/)
+      assert.doesNotMatch(hint, /"svg"|"trace"|"quiz"|palette/)
+      const raw = hint.slice(hint.indexOf('{'), hint.lastIndexOf('}') + 1)
+      assert.equal(parseInline(raw).type, 'drawing')
+      assert.match(illustration(scene, 'rich', learn), /一张图|one clear figure/)
+    }
+  }
+  assert.match(illustration(sceneFor('请用两张图说明为什么出现极光'), 'rich', true), /指定数量/)
+  assert.match(illustration(sceneFor('用滑块交互演示弹簧的振动'), 'rich', true), /控件只对应/)
+  assert.doesNotMatch(sceneText(sceneFor('每一轮排序结果是什么样？'), true, true, 'rich'), /"quiz"/)
+  assert.equal(illustration(sceneFor('请用纯文字解释为什么会下雨'), 'rich', true), '')
+})

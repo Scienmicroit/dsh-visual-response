@@ -1,7 +1,7 @@
 import { turnScenes, ordinary, sceneText, illustration } from './scenes.js'
 import { appearances } from './spec.js'
 import { currentPreset } from './adaptive.js'
-import { instructions, turnLanguage } from './guidance.js'
+import { instructions, turnInstructions, turnLanguage } from './guidance.js'
 import { createHash } from 'node:crypto'
 import { readSetting, writeSetting } from './settings-file.js'
 import { join } from 'node:path'
@@ -154,6 +154,7 @@ export function registerVisual(ctx, tool, prefs) {
     getAll: (scope) => (offersTool(scope) ? [tool] : []),
   })
   const presetOf = (scope) => currentPreset(ctx, scope?.session?.id, scope)
+  let split = false
   function guidance(scope, preset) {
     const { mode, detail } = setting(scope)
     const path = route(scope)
@@ -166,6 +167,7 @@ export function registerVisual(ctx, tool, prefs) {
       mode,
       detail,
       path === 'ptc',
+      split && supportsInline(preset),
     )
   }
   function components(scope, preset) {
@@ -181,7 +183,8 @@ export function registerVisual(ctx, tool, prefs) {
       sceneText(scene, path === 'inline', learning, mode, compact),
       illustration(scene, mode, learning),
       turnLanguage(scene, mode),
-      appearance &&
+      !scene.plain &&
+        appearance &&
         appearance !== 'default' &&
         (appearance === 'auto'
           ? scene.english
@@ -207,13 +210,19 @@ export function registerVisual(ctx, tool, prefs) {
   // Keep the complete minimal persona intact. DSH delivers operational
   // settings through a separate context even with optional contexts off.
   if (typeof ctx.systemPrompt?.context === 'function')
-    register('systemPrompt.context', ctx.systemPrompt, 'context', {
+    split = register('systemPrompt.context', ctx.systemPrompt, 'context', {
       name: 'dsh-visual-response.preferences',
       order,
       required: true,
       interpolate: false,
       text: ({ scope }) => {
-        if (presetOf(scope) !== 'minimal') return ''
+        const preset = presetOf(scope)
+        if (supportsInline(preset)) {
+          const { mode, detail } = setting(scope)
+          if (mode !== 'off' && !route(scope)) return ''
+          return turnInstructions(current(scope), preset, mode, detail)
+        }
+        if (preset !== 'minimal') return ''
         const text = guidance(scope, 'minimal')
         return text && [text, components(scope, 'minimal')].filter(Boolean).join('\n')
       },

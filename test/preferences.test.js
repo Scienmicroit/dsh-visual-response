@@ -158,3 +158,38 @@ test('tool accepts single figures only and existing grouped records stay readabl
   ])
     assert.throws(() => storedFigures(group(items)))
 })
+
+test('visual presets reuse stable instructions while grading, depth and scope change per turn', () => {
+  let claim,
+    section,
+    source,
+    detail = 'normal',
+    mode = 'rich'
+  const parts = []
+  const ctx = {
+    get: () => ({ presetForSession: (s) => s.id }),
+    on: (_, fn) => (claim = fn),
+    tools: { include: (r) => (source = r), get: (...args) => source.get(...args) },
+    systemPrompt: { section: (s) => (section = s), context: (c) => parts.push(c) },
+  }
+  registerVisual(ctx, createTool({}), { get: () => ({ mode, detail }) })
+  const scope = { session: { id: 'visual-learning' } }
+  const ask = (text) => {
+    claim({ agent: scope, message: { source: { kind: 'user' }, content: [{ type: 'text', text }] } })
+    return [section.text({ scope }), parts.map((c) => c.text({ scope })).join('\n')]
+  }
+  const [base, a] = ask('请画折线图')
+  assert.match(a, /图文并茂[\s\S]*适中/)
+  assert.doesNotMatch(base, /适中|图文并茂」|单选题用/)
+  detail = 'brief'
+  mode = 'simple'
+  const [again, b] = ask('给我一道选择题')
+  assert.equal(again, base)
+  assert.match(b, /简短/)
+  assert.match(b, /答案只放 answer/)
+  assert.doesNotMatch(b, /测量值变化|适中/)
+  assert.match(ask('我选择C选项，请你判定我的答案')[1], /按选项顺序/)
+  assert.doesNotMatch(ask('绘制预算')[1], /按选项顺序/)
+  mode = 'off'
+  assert.doesNotMatch(ask('请画折线图').join(''), /测量值变化|类型为|单选题用/)
+})
