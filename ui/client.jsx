@@ -12,6 +12,7 @@ import { insertDraft } from './draft.js'
 import { diagnosis } from './diagnostics.js'
 import { layoutIssues, layoutDetail } from './feedback.js'
 import { pngBlob } from './export.js'
+import { svgBlob } from '../engine/vector.js'
 import { inlineHeight, maxFrameWidth } from '../engine/budget.js'
 import { slide, slideStart, watchControl } from '../engine/viewport.js'
 import { zoomDigits } from './zoom-digits.js'
@@ -60,8 +61,17 @@ import {
   repairParts,
   unavailable,
 } from './copy.js'
-import { submitChoice, quizReference } from './quiz-submit.js'
-import { quizPolicy, watchQuizAnswers } from './quiz-answers.js'
+import { submitChoices } from './quiz-submit.js'
+import { joinQuiz } from './quiz-turn.js'
+import {
+  failedQuiz,
+  quizGroup,
+  quizPolicy,
+  quizSource,
+  watchQuizAnswers,
+  watchPractice,
+  practiceTurn,
+} from './quiz-answers.js'
 import { figureText } from './copy-text.js'
 import { attachMotion } from './motion.js'
 import { observeVisibility, watchFrame } from './visibility.js'
@@ -272,6 +282,17 @@ function useQuizGuard(slot, policy) {
   }, [slot, policy])
 }
 
+const renderModes = new Set([
+  'SVG',
+  'Canvas',
+  'WebGL',
+  'KaTeX',
+  'HTML',
+  'HTML + SVG',
+  'Canvas + HTML',
+  'Canvas + HTML + SVG',
+])
+
 function duration(ms) {
   return Number.isFinite(ms) ? (ms < 1 ? '<1' : Math.round(ms)) + ' ms' : t('unobserved')
 }
@@ -367,6 +388,8 @@ function Card({
   }, [mounted, progress, draft, copyKey, scope, error])
   const nonce = useMemo(token, [attempt, dark, id, mounted, key, progress, language])
   const [exporting, setExporting] = useState('')
+  const [mode, setMode] = useState('')
+  const vector = mode === 'SVG'
   const pendingExport = useRef()
   function finishExport() {
     clearTimeout(pendingExport.current?.timer)
@@ -418,6 +441,7 @@ function Card({
   }, [])
   React.useLayoutEffect(() => {
     finishExport()
+    setMode('')
     visible.current = ''
     setDataOpen(false)
     setIssues([])
@@ -447,7 +471,7 @@ function Card({
     )
     writer.current = persistence
     window.addEventListener('pagehide', persistence.flush)
-    let steps
+    let steps, quiz
     const onMessage = (e) => {
       if (e.source !== frame.current?.contentWindow || e.data?.token !== nonce) return
       const { event, data } = e.data
@@ -480,35 +504,15 @@ function Card({
         data.scale <= data.max
       )
         setZoom(data)
-      if (event === 'quizChoice' && chat && !draft && !temporary && !readOnly) {
-        const anchor = slot.current
-        const node = anchor.closest('[data-chat-node-key]')
-        const canSend =
-          anchor.isConnected &&
-          node?.dataset.chatNodeKey === owner &&
-          !anchor.closest('[data-message-bubble]') &&
-          !document.hidden
-        const submit = canSend
-          ? (callbacks.current.submitQuiz?.(
-              key,
-              lesson,
-              data,
-              () => notify(t('saveFailed')),
-              quizReference(anchor, mounted.language),
-            ) ?? null)
-          : null
-        Promise.resolve(submit).then((choice) => {
-          if (e.source !== frame.current?.contentWindow) return
-          send('quizReceipt', choice)
-          if (choice !== null && dialog.current.hasAttribute('data-modal')) motion.current?.close()
-        })
-      }
+      if (chat && ['quizChoice', 'quizPick', 'quizSubmit'].includes(event)) quiz?.act(event, data)
       if (event === 'grade' && !draft && !temporary && !readOnly)
         callbacks.current.grade?.(mounted, data, key)
       if (event === 'state' && !draft && data?.state) {
-        const { visible: labels, moving, ...snapshot } = data
+        const { visible: labels, moving, renderMode, ...snapshot } = data
+        setMode(renderModes.has(renderMode) ? renderMode : '')
         visible.current = typeof labels === 'string' ? labels.slice(0, 16000) : ''
         progress.current = snapshot
+        quiz?.state(snapshot.state)
         if (data.total && !steps) {
           steps = watchSteps(slot.current, mounted, (index, modified) => {
             setSource(false)
@@ -531,7 +535,7 @@ function Card({
         const text =
           action === true
             ? question(record, progress.current, data)
-            : actionPrompt(action, record, progress.current, data)
+            : actionPrompt(action, record, progress.current, policy ? undefined : data)
         if (dialog.current.hasAttribute('data-modal')) motion.current?.close()
         const outcome = callbacks.current.insert?.(text, key || slot.current)
         askDraft(outcome === 'confirm' ? text : '')
@@ -543,12 +547,33 @@ function Card({
         }
       }
       if (event === 'ready') {
+        if (policy && !temporary && !readOnly && !quiz) {
+          quiz = joinQuiz({
+            slot: slot.current,
+            scope,
+            owner,
+            key,
+            quiz: lesson,
+            chat,
+            language: mounted.language,
+            update: (status) => send('quizStatus', status),
+            submit: (...args) => callbacks.current.submitQuiz?.(...args),
+            warn: () => notify(t('saveFailed')),
+            close: () => {
+              if (dialog.current.hasAttribute('data-modal')) motion.current?.close()
+            },
+          })
+          quiz?.state(progress.current?.state)
+          if (chat && !quiz) send('quizStatus', null)
+        }
         monitor.finish()
         retried.current = false
         setReady(true)
         fail('')
       }
       if (event === 'failure') {
+        quiz?.dispose()
+        quiz = null
         monitor.finish()
         fail(String(data))
       }
@@ -569,11 +594,12 @@ function Card({
         finishExport()
         try {
           if (event === 'png') save(pngBlob(data), basename + '.png')
+          else if (event === 'svg') save(svgBlob(data), basename + '.svg')
           else if (event === 'html' && data?.state && JSON.stringify(data).length <= 64000)
             exportHTML(data)
           else throw Error('Export failed')
         } catch {
-          notify(t(job.kind === 'png' ? 'imageFail' : 'htmlFail'))
+          notify(t(job.kind === 'html' ? 'htmlFail' : 'imageFail'))
         }
       }
     }
@@ -585,6 +611,7 @@ function Card({
       persistence.flush()
       monitor.dispose()
       steps?.dispose()
+      quiz?.dispose()
       window.removeEventListener('message', onMessage)
     }
   }, [nonce])
@@ -709,6 +736,7 @@ function Card({
       ref={slot}
       className="vr-slot"
       data-vr-quiz={policy || undefined}
+      data-vr-member={policy && !temporary && !readOnly && !error && submitQuiz && key ? '' : undefined}
       data-figure={compact || undefined}
       style={{ maxWidth }}
     >
@@ -767,6 +795,11 @@ function Card({
                 <button type="button" onClick={() => startExport('png')}>
                   PNG
                 </button>
+                {vector && (
+                  <button type="button" onClick={() => startExport('svg')}>
+                    SVG
+                  </button>
+                )}
                 <button type="button" onClick={() => startExport('html')}>
                   HTML
                 </button>
@@ -843,6 +876,11 @@ function Card({
             <strong>
               {mounted.type} · v{version} · {fault || (ready ? t('drawn') : t('rendering'))}
             </strong>
+            {ready && !fault && mode && (
+              <div>
+                {t('renderMode')} {mode} · {t(vector ? 'svgAvailable' : 'svgUnavailable')}
+              </div>
+            )}
             <div>
               {t('generationTime')} {duration(generationMs)} · {t('loadTime')} {duration(loadMs)} ·{' '}
               {t('renderTime')} {ready || fault ? duration(renderMs) : t('rendering')}
@@ -909,7 +947,7 @@ function Card({
             <pre className="vr-source" tabIndex="0">
               {JSON.stringify({ ...record, spec: { ...spec, content: undefined } }, null, 2) +
                 '\n\n' +
-                spec.content}
+                (policy ? quizSource(lesson, progress.current?.state) : spec.content)}
             </pre>
           )}
         </div>
@@ -1098,7 +1136,7 @@ function RepairDraft({ insert, reference, feedback, layout, plot = false, eviden
 }
 function Fallback({ scope, copyKey, text, children, spec }) {
   const ref = useRef()
-  const policy = quizPolicy(spec)
+  const policy = quizPolicy(spec) || (copyKey && failedQuiz(copyKey) ? 'end' : undefined)
   useQuizGuard(ref, policy)
   useEffect(() => registerCopy(ref.current, copyKey, scope, () => text), [copyKey, scope, text])
   return (
@@ -1126,7 +1164,7 @@ function useOnApproach(immediate = false) {
       '480px 0px',
     )
   }, [active])
-  return [ref, active]
+  return [ref, active, activate]
 }
 
 function Pending({ anchor, spec }) {
@@ -1140,6 +1178,7 @@ function Pending({ anchor, spec }) {
       ref={anchor}
       className="vr-slot vr-pending"
       data-vr-parsed={spec ? '' : undefined}
+      data-vr-member={!spec?.static && quizPolicy(spec) ? '' : undefined}
       style={style}
       aria-busy="true"
     >
@@ -1148,7 +1187,14 @@ function Pending({ anchor, spec }) {
   )
 }
 function Visual({ id, insert, scope, grade, submitQuiz, generationMs }) {
-  const [anchor, active] = useOnApproach()
+  const [anchor, active, activate] = useOnApproach()
+  React.useLayoutEffect(() => {
+    if (active) return
+    const node = anchor.current
+    const loadRecord = () => activate(true)
+    node.addEventListener('vr-load-record', loadRecord)
+    return () => node.removeEventListener('vr-load-record', loadRecord)
+  }, [active])
   const [path, setPath] = useState([id])
   const current = path.at(-1)
   const [pending, wait] = useState(false)
@@ -1427,7 +1473,9 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
     return (
       <div
         style={{ display: 'contents' }}
+        data-vr-streaming={streaming ? '' : undefined}
         data-vr-fence={fenceFingerprint(raw)}
+        data-vr-group={quizGroup(spec)}
         data-vr-source={progressKey(scope, null, spec)}
       >
         <Inline
@@ -1442,23 +1490,30 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
       </div>
     )
   if (streaming && raw.length <= maxInlineLength) return <Progress raw={raw} />
-  if (!result && raw.length <= maxInlineLength) return children
+  const redact = failedQuiz(raw)
+  if (!result && !redact && raw.length <= maxInlineLength) return children
+  const error = result?.error || (redact ? t('json') : 'VR-110 · ' + t('oversize'))
   return (
     <RepairSlot scope={scope} insert={insert} grade={grade} submitQuiz={submitQuiz}>
       <Fallback scope={scope} copyKey={raw} text={unavailable(raw)}>
         <RepairDraft
           insert={insert}
           reference={JSON.stringify(unavailable(raw).split('\n')[0].slice(0, 96))}
-          evidence={result?.evidence || 'VR-110 · ' + t('oversize')}
+          evidence={result?.evidence || error}
         />
-        <details className="vr-invalid">
-          <summary>
-            {result?.expression ? t('expression') : t('parse')} ·{' '}
-            {result?.error || 'VR-110 · ' + t('oversize')}
-            {t('openSource')}
-          </summary>
-          <pre>{raw.slice(0, maxInlineLength)}</pre>
-        </details>
+        {redact ? (
+          <div className="vr-invalid">
+            {t('parse')} · {error}
+          </div>
+        ) : (
+          <details className="vr-invalid">
+            <summary>
+              {result?.expression ? t('expression') : t('parse')} · {error}
+              {t('openSource')}
+            </summary>
+            <pre>{raw.slice(0, maxInlineLength)}</pre>
+          </details>
+        )}
       </Fallback>
     </RepairSlot>
   )
@@ -1504,6 +1559,10 @@ function Tool({ block, phase, insert, scope, grade, submitQuiz }) {
 function LiveRepair({ useChat }) {
   const anchor = useRef()
   const turn = useChat((s) => s.timeline?.turnOrder?.at(-1))
+  const practice = useChat((s) => !s.timeline?.turns?.get(turn)?.end && practiceTurn(s, turn))
+  React.useLayoutEffect(() => {
+    if (practice) return watchPractice(anchor.current, turn, true)
+  }, [turn, practice])
   const pair = useChat((s) => repairPair(s, turn, true))
   const patch = useChat((s) => {
     if (!pair) return false
@@ -1521,7 +1580,7 @@ function LiveRepair({ useChat }) {
         'stream',
       )
   }, [turn, pair, patch])
-  return pair ? <span ref={anchor} hidden /> : null
+  return pair || practice ? <span ref={anchor} hidden /> : null
 }
 
 function Input(props) {
@@ -1633,6 +1692,10 @@ function Tail({ useChat, turn, insert, scope, grade, submitQuiz }) {
     ),
   )
   const marker = useRef()
+  const practice = useChat((s) => practiceTurn(s, turn.turn))
+  React.useLayoutEffect(() => {
+    if (practice) return watchPractice(marker.current, turn.turn, false)
+  }, [turn.turn, practice, blocks, keys])
   const [status, feedback] = useState('')
   const tokens = useMemo(
     () =>
@@ -1650,9 +1713,10 @@ function Tail({ useChat, turn, insert, scope, grade, submitQuiz }) {
       async (id) => (await load('record?id=' + id, AbortSignal.timeout(3000), scope)).json(),
       feedback,
       previous,
+      practice,
     )
-  }, [turn.turn, tokens, scope, keys, previous, original])
-  if (!previous && !tokens.some((t) => typeof t !== 'string')) return null
+  }, [turn.turn, tokens, scope, keys, previous, original, practice])
+  if (!practice && !previous && !tokens.some((t) => typeof t !== 'string')) return null
   return (
     <>
       {missing &&
@@ -1704,8 +1768,8 @@ export const plugin = {
       const binding = ctx.sessions?.binding(scope)
       return {
         scope,
-        submitQuiz(key, lesson, choice, warn, reference) {
-          return submitChoice(ctx.sessions, binding, scope, key, lesson, choice, warn, reference)
+        submitQuiz(items, warn, reference) {
+          return submitChoices(ctx.sessions, binding, scope, items, warn, reference)
         },
         grade(spec, data, key) {
           const session = ctx.sessions?.list?.getSnapshot()?.byId[scope]

@@ -1,5 +1,5 @@
 import { local } from '../locale/language.js'
-import { validate, chartKinds, lessonKinds } from '../spec.js'
+import { validate, chartKinds, lessonKinds, unwrapQuiz } from '../spec.js'
 import { ExpressionError, plotPowers } from '../math.js'
 
 // The fence carries data only. Custom programs and versioned edits remain
@@ -288,21 +288,26 @@ export function parseInline(raw) {
     typeof input.content.source === 'string'
   )
     input = { ...input, content: input.content.source }
-  if (input?.type === 'lesson') {
-    const lesson = typeof input.content === 'string' ? JSON.parse(input.content) : input.content
-    // A pair of generic comments cannot be mapped safely onto e.g. four
-    // choices. Keep the common explanation and validate the rest as usual.
-    if (
-      lesson?.kind === 'quiz' &&
-      Array.isArray(lesson.options) &&
-      Array.isArray(lesson.feedback) &&
-      lesson.feedback.length !== lesson.options.length &&
-      lesson.feedback.length <= 8 &&
-      lesson.feedback.every((x) => typeof x === 'string' && x.length <= 500)
-    ) {
-      delete lesson.feedback
-      input.content = lesson
-    }
+  if (['lesson', 'quiz', 'quizSet'].includes(input?.type)) {
+    const rawLesson = typeof input.content === 'string' ? JSON.parse(input.content) : input.content
+    const lesson = input.type === 'lesson' ? unwrapQuiz(rawLesson) : rawLesson
+    // Optional feedback with no entry for the right answer is ambiguous.
+    // Keep the full explanation and never guess the option mapping.
+    const questions =
+      lesson?.kind === 'quizSet' ? lesson.questions : lesson?.kind === 'quiz' ? [lesson] : []
+    if (Array.isArray(questions) && questions.length <= 12)
+      for (const q of questions) {
+        if (
+          Array.isArray(q?.options) &&
+          Array.isArray(q.feedback) &&
+          q.feedback.length !== q.options.length &&
+          q.feedback.length <= 8 &&
+          q.feedback.every((x) => typeof x === 'string' && x.length <= 500)
+        ) {
+          delete q.feedback
+          input.content = lesson
+        }
+      }
   }
   try {
     return inlineSpec(input)
@@ -317,7 +322,8 @@ export function parseInline(raw) {
       !Array.isArray(list) ||
       list.length < 2 ||
       list.length > (field === 'series' ? 16 : 8) ||
-      p.kind === 'pie'
+      (field === 'series' &&
+        (p.stacked || !['line', 'bar', 'radar', 'scatter'].includes(p.kind ?? p.chartType ?? p.type)))
     )
       throw error
     const omitted = []

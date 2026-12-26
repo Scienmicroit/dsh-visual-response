@@ -102,7 +102,7 @@ const budget = {
       { type: 'chart', static: true },
     ) +
     '餐饮按 30 天算，每天约 37 元。如果食堂价格较低，月末可以把结余转入应急金。',
-  selector: 'canvas',
+  selector: '#root svg',
 }
 const quiz = {
   title: '信号量练习',

@@ -282,6 +282,30 @@ try {
     'PASS horizontal endpoint labels on signed bars and columns, narrow, hidden, restored and PNG',
   )
   await freshCard()
+  for (const orientation of ['horizontal', 'vertical']) {
+    const p = {
+      ...bars,
+      stacked: true,
+      orientation,
+      labels: ['A', 'B'],
+      series: [
+        { name: 'X', data: [4, 3] },
+        { name: 'Y', data: [2, 5] },
+      ],
+    }
+    await page.evaluate((p) => window.graph('chart', p, {}, true), p)
+    const { bars: segments } = await page.evaluate(() => window.barEnds())
+    const [along, across, length] =
+      orientation === 'horizontal' ? ['x', 'y', 'width'] : ['y', 'x', 'height']
+    for (let i = 0; i < 2; i++) {
+      const a = segments[i].shape,
+        b = segments[i + 2].shape
+      assert.equal(a[across], b[across])
+      assert(Math.abs(a[along] + a[length] - b[along]) < 1)
+    }
+  }
+  // Static and interactive cards have separate event handlers and frames.
+  await freshCard()
   const horizontal = { ...bars, orientation: 'horizontal' }
   await page.evaluate((p) => window.graph('chart', p, {}, false), horizontal)
   await checkEnds('horizontal')

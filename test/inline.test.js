@@ -123,6 +123,15 @@ test('inline quiz keeps the explanation without guessing how to map incomplete f
   assert.deepEqual(data.feedback, ['正确', '易错点'])
   const full = { ...quiz, feedback: ['小于 4', '', '小于 4', '小于 4'] }
   assert.deepEqual(JSON.parse(parseInline(JSON.stringify({ ...spec, content: full })).content), full)
+  for (const set of [
+    { kind: 'quizSet', questions: [data, full] },
+    { kind: 'quiz', steps: [data, full] },
+  ]) {
+    const raw = JSON.stringify({ ...spec, content: set })
+    assert.deepEqual(JSON.parse(parseInline(raw).content).questions, [quiz, full])
+    assert.throws(() => parseInline(raw.replace('"answer":1', '"answer":4')))
+    assert.throws(() => parseInline(raw.replace('"正确"', 'null')))
+  }
   for (const patch of [
     { answer: 4 },
     { why: '' },

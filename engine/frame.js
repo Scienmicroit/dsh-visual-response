@@ -7,6 +7,7 @@ import { auditLayout } from './svg-audit.js'
 import { fitSvgBounds } from './svg-bounds.js'
 import { namedColors } from './palette.js'
 import { layoutGuard } from './layout.js'
+import { vectorRoot, vectorSnapshot, maxVectorLength } from './vector.js'
 import { render, png } from 'renderer'
 import { ExpressionError, restoreDetail } from '../math.js'
 import { progress } from '../timeline.js'
@@ -65,8 +66,18 @@ const inputs = new Map()
 const send = (event, data, request) => parent.postMessage({ token, event, data, request }, '*')
 if (spec.type === 'board' && !draft && !standalone && !spec.static && parent !== window)
   ctx.exportCSV = (csv) => send('csv', csv)
-if (lesson?.kind === 'quiz' && lesson.grading === 'chat' && !draft && !standalone && parent !== window)
-  ctx.sendChoice = (i) => send('quizChoice', i)
+if (
+  lesson?.kind === 'quiz' &&
+  lesson.grading === 'chat' &&
+  !draft &&
+  !spec.static &&
+  !standalone &&
+  parent !== window
+) {
+  ctx.group = { waiting: true }
+  ctx.sendChoice = (i) => send(ctx.group.batch ? 'quizPick' : 'quizChoice', i)
+  ctx.submitQuiz = () => send('quizSubmit')
+}
 ctx.grade = (correct, frame = ctx.frame) => {
   if (!draft && parent !== window) send('grade', { correct, frame })
 }
@@ -137,12 +148,10 @@ function fitPage() {
     panelScale,
   )
 
-  // Canvas renderers have no intrinsic height. Give the plot its own drawing
-  // area and add the actual height of its controls, including wrapped labels.
+  // Fixed-height plots need room for controls, including wrapped labels.
   let contentHeight = spec.height || 376
   if (intrinsic || zoomWidth) {
-    // Canvas pixels may still reflect the previous ResizeObserver callback.
-    // Use the layout box for those renderers, including during a fast return.
+    // Use the layout box while a plot is waiting for its resize callback.
     const w = Math.max(1, intrinsic ? root.scrollWidth : root.clientWidth)
     const h = Math.max(1, intrinsic ? root.scrollHeight : root.clientHeight)
     const naturalScale = Math.min(1, width / w)
@@ -166,7 +175,7 @@ function fitPage() {
       )
     }
   }
-  // Canvas figures skip intrinsic sizing when returning to the conversation.
+  // Fixed-height plots skip intrinsic sizing when returning to the conversation.
   const region = zoomWidth
     ? spec.title
     : stage.classList.contains('scrollable')
@@ -255,6 +264,17 @@ function visibleText() {
   }
   return (result.join(' · ') || ctx.summary || '').slice(0, 16000)
 }
+// A card can change its contents between steps. Ignore SVG control icons.
+function renderMode() {
+  if (spec.type === 'surface') return 'WebGL'
+  if (spec.type === 'formula') return 'KaTeX'
+  if (vectorRoot(root)) return 'SVG'
+  const canvas = root.querySelector('canvas')
+  if (canvas && !root.querySelector('.inspect-toolbar, .math-details')) return 'Canvas'
+  const html = root.querySelector('svg:not(.vr-glyph)') ? 'HTML + SVG' : 'HTML'
+  return canvas ? 'Canvas + ' + html : html
+}
+
 // Drawing stays synchronous. Only skip redundant text walks during autoplay.
 let lastPublished = -Infinity,
   scrubbing = false
@@ -264,6 +284,7 @@ function publish() {
   if (playing && performance.now() - lastPublished < 200) return
   lastPublished = performance.now()
   send('state', {
+    renderMode: renderMode(),
     moving: playing || scrubbing,
     state: ctx.state,
     frame: ctx.frame,
@@ -547,15 +568,18 @@ if (total) {
 window.addEventListener('message', async (e) => {
   if (e.source !== parent || e.data?.token !== token) return
   if (e.data.event === 'viewport') return magnifier?.command(e.data.data)
-  if (e.data.event === 'quizReceipt' && ctx.sendChoice && ctx.sending) {
-    const i = e.data.data
-    ctx.sending = false
-    ctx.sendFailed = !Number.isInteger(i) || i < 0 || i >= lesson.options.length
-    if (!ctx.sendFailed) {
-      ctx.state.choice = i
+  if (e.data.event === 'quizStatus' && ctx.sendChoice) {
+    const status = e.data.data
+    const focused = root.querySelector('.quiz button:focus')
+    const index = focused && [...root.querySelectorAll('.quiz button')].indexOf(focused)
+    ctx.group = status
+    if (!status) ctx.sendChoice = undefined
+    if (Number.isInteger(status?.sent) && status.sent >= 0 && status.sent < lesson.options.length) {
+      ctx.state.choice = status.sent
       delete ctx.state.hintOpen
     }
     draw()
+    if (focused) root.querySelectorAll('.quiz button')[index]?.focus({ preventScroll: true })
     return
   }
   // The initial notification may have been missed while restoring a tab.
@@ -610,7 +634,7 @@ window.addEventListener('message', async (e) => {
   )
     ctx.jump?.(e.data.data)
   if (e.data.event === 'pause') pause()
-  if (e.data.event === 'png' || e.data.event === 'html') {
+  if (['png', 'svg', 'html'].includes(e.data.event)) {
     const { event, data: request } = e.data
     pause()
     const deadline = performance.now() + 8000
@@ -623,6 +647,10 @@ window.addEventListener('message', async (e) => {
       if (event === 'html') {
         const state = { state: ctx.state, frame: ctx.frame, total, speed, view: ctx.view }
         send('html', state, request)
+      } else if (event === 'svg') {
+        const result = vectorSnapshot(vectorRoot(root))
+        if (result.length > maxVectorLength) throw Error('SVG size')
+        send('svg', result, request)
       } else {
         const result = await png()
         if (typeof result !== 'string' || result.length > 22369650) throw Error('PNG size')

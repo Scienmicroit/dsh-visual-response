@@ -135,5 +135,12 @@ test('scatter fits both dimensions and category plots preserve real outliers', (
     assert(r.y[1] > 1e9)
   }
   assert.deepEqual(chartRanges({ kind: 'bar', y: [-5, -1], series: [{ data: [-3, -1] }] }).y, [-5, 0])
+  const stacked = chartRanges({
+    kind: 'bar',
+    stacked: true,
+    y: [-5, 5],
+    series: [{ data: [5, -4] }, { data: [3, -2] }, { data: [-1, 1] }],
+  })
+  assert(stacked.y[0] <= -6 && stacked.y[1] >= 8)
   for (const kind of ['pie', 'radar']) assert.deepEqual(chartRanges({ ...p, kind }), {})
 })

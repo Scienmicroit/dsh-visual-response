@@ -2,7 +2,14 @@ import { local } from '../locale/language.js'
 import { isId, storedFigures } from '../spec.js'
 import { parseInline, maxInlineLength } from './inline.js'
 import { progressKey, readProgress, inlineScope, fenceIndex } from './progress.js'
-import { omitQuizAnswers, quizPolicy } from './quiz-answers.js'
+import {
+  quizGroup,
+  correction,
+  failedQuiz,
+  omitQuizAnswers,
+  quizPolicy,
+  practiceParts,
+} from './quiz-answers.js'
 import { figureText } from './copy-text.js'
 
 // Do not retain detached frames or build a global history of a user's answers.
@@ -27,7 +34,7 @@ function selectedText(range) {
   const fragment = range.cloneContents()
   fragment
     .querySelectorAll(
-      'button,input,textarea,select,script,style,iframe,[hidden],[data-vr-folded],.vr-reply-switch,[data-vr-quiz-hidden],[aria-hidden=true],.vr-tool,.vr-source,.vr-progress',
+      'button,input,textarea,select,script,style,iframe,[hidden],[data-vr-folded],.vr-reply-switch,[data-vr-quiz-hidden],[data-vr-practice-hidden],[aria-hidden=true],.vr-tool,.vr-source,.vr-progress',
     )
     .forEach((n) => n.remove())
   for (const n of fragment.querySelectorAll('br,p,div,h1,h2,h3,h4,h5,h6,li,pre,tr,blockquote'))
@@ -111,7 +118,7 @@ export function answerParts(text, missing = '') {
         .slice(open.at + 1, i)
         .join('\n')
         .trim()
-      if (isId(raw) || raw.startsWith('{') || raw.length > maxInlineLength) {
+      if (isId(raw) || raw.startsWith('{') || raw.length > maxInlineLength || failedQuiz(raw)) {
         if (start < open.at) tokens.push(lines.slice(start, open.at).join('\n'))
         tokens.push({ raw })
         start = i + 1
@@ -160,6 +167,11 @@ export function repairParts(previous, tokens) {
 }
 
 export function unavailable(raw) {
+  if (failedQuiz(raw))
+    return local(
+      '题卡未能加载，为避免提前显示答案，已隐藏源码。',
+      'Quiz unavailable. Source hidden to avoid revealing answers.',
+    )
   if (raw.length <= maxInlineLength && raw.startsWith('{')) {
     try {
       const { title, description } = JSON.parse(raw)
@@ -174,7 +186,7 @@ export function unavailable(raw) {
 async function offlineText(raw, scope, loadRecord) {
   function describe(spec, id, owner = scope) {
     const progress = readProgress(progressKey(owner, id, spec))
-    return { text: figureText(spec, progress), policy: quizPolicy(spec) }
+    return { text: figureText(spec, progress), policy: quizPolicy(spec), group: quizGroup(spec) }
   }
   try {
     if (!isId(raw)) return describe(parseInline(raw))
@@ -192,7 +204,7 @@ async function offlineText(raw, scope, loadRecord) {
     }
     return describe(record.spec, raw)
   } catch {
-    return { text: unavailable(raw) }
+    return { text: unavailable(raw), policy: failedQuiz(raw) ? 'end' : undefined }
   }
 }
 export async function answerText(tokens, scope, keys, loadRecord, tail) {
@@ -213,7 +225,12 @@ export async function answerText(tokens, scope, keys, loadRecord, tail) {
     if (!visible.has(entry.key)) visible.set(entry.key, [])
     const list = visible.get(entry.key)
     const index = isId(entry.key) ? list.length : fenceIndex(slot)
-    if (index >= 0) list[index] = { text: current(slot), policy: slot.dataset?.vrQuiz }
+    if (index >= 0)
+      list[index] = {
+        text: current(slot),
+        policy: slot.dataset?.vrQuiz,
+        group: slot.closest('[data-vr-group]')?.dataset?.vrGroup,
+      }
   }
   const occurrences = new Map()
   const reads = new Map()
@@ -232,7 +249,17 @@ export async function answerText(tokens, scope, keys, loadRecord, tail) {
   )
   return result
     .map((part, i) => {
-      if (typeof part !== 'string') return part.text
+      if (typeof part !== 'string') {
+        if (
+          part.group &&
+          result[i + 2]?.group === part.group &&
+          typeof result[i + 1] === 'string' &&
+          correction.test(result[i + 1])
+        )
+          return ''
+        return part.text
+      }
+      if (result[i - 1]?.group && correction.test(part)) return ''
       const policy = result[i - 1]?.policy
       return policy === 'end' ? '' : policy ? omitQuizAnswers(part) : part
     })
@@ -241,7 +268,17 @@ export async function answerText(tokens, scope, keys, loadRecord, tail) {
 
 // DSH's turnTail slot is adjacent to its native actions. Leave other turns,
 // user messages, tool previews and code-block copy buttons entirely alone.
-export function bindAnswerCopy(marker, turn, tokens, scope, keys, loadRecord, feedback, previous) {
+export function bindAnswerCopy(
+  marker,
+  turn,
+  tokens,
+  scope,
+  keys,
+  loadRecord,
+  feedback,
+  previous,
+  practice,
+) {
   const tail = marker.closest('[data-turn-tail]')
   if (!tail || tail.dataset.turnTail !== String(turn)) return
   const patch = repairParts(previous, tokens)
@@ -255,12 +292,13 @@ export function bindAnswerCopy(marker, turn, tokens, scope, keys, loadRecord, fe
       return
     const original =
       previous && tail.querySelector('.vr-reply-switch[data-vr-attempt="1"]:not([hidden])')
-    if (!original && !tokens.some((p) => typeof p !== 'string')) return
+    if (!practice && !original && !tokens.some((p) => typeof p !== 'string')) return
     e.preventDefault()
     e.stopPropagation()
     clearTimeout(timer)
+    const parts = original ? replyParts(previous) : (patch?.tokens ?? tokens)
     const text = await answerText(
-      original ? replyParts(previous) : (patch?.tokens ?? tokens),
+      practice ? practiceParts(parts) : parts,
       scope,
       original || patch ? keys.slice(0, -1) : keys,
       loadRecord,

@@ -46,6 +46,7 @@ export function viewport(stage, root, report) {
     sheet.style.width = w * next + 'px'
     sheet.style.height = h * next + 'px'
     root.style.transform = 'scale(' + next + ')'
+    controller.onScale?.()
   }
   function stop() {
     cancelAnimationFrame(tick)
@@ -133,9 +134,12 @@ export function viewport(stage, root, report) {
   stage.addEventListener('dblclick', (e) => {
     if (mode && scale && !e.target.closest(control)) fitTo('all')
   })
-  return {
+  const controller = {
     get active() {
       return !!mode
+    },
+    get scale() {
+      return shown ?? 1
     },
     show(enabled) {
       if (enabled === this.active) return
@@ -154,6 +158,7 @@ export function viewport(stage, root, report) {
         held = false
         mode = scale = shown = null
         sheet.style.width = sheet.style.height = root.style.transform = ''
+        this.onScale?.()
       }
       this.onChange?.(enabled)
     },
@@ -161,8 +166,9 @@ export function viewport(stage, root, report) {
       if (!mode) return
       if (typeof action === 'boolean') held = action
       if (!scale) return
-      if (action === 'zoomOut') zoom(scale / 1.25, { start: slideStart() })
-      if (action === 'zoomIn') zoom(scale * 1.25, { start: slideStart() })
+      // Step to the next 10% mark, even after a continuous zoom or fit.
+      if (action === 'zoomOut') zoom((Math.ceil(scale * 10) - 1) / 10, { start: slideStart() })
+      if (action === 'zoomIn') zoom((Math.floor(scale * 10) + 1) / 10, { start: slideStart() })
       if (action === 'fitWidth') fitTo('width')
       if (action === 'fitAll') fitTo('all')
       // The slider already reflects this input. Don't echo older positions
@@ -172,4 +178,5 @@ export function viewport(stage, root, report) {
     },
     layout,
   }
+  return controller
 }

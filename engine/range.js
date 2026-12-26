@@ -37,16 +37,22 @@ function expand(bounds, min, max, margin = false) {
   ]
 }
 
-export function chartRanges({ kind, series, x, y }) {
+export function chartRanges({ kind, series, x, y, stacked }) {
   const scatter = kind === 'scatter'
   if (kind === 'pie' || kind === 'radar' || (!y && !(scatter && x))) return {}
   let left = Infinity,
     right = -Infinity,
     bottom = Infinity,
     top = -Infinity
+  // ECharts stacks positive and negative values separately per category.
+  const totals = kind === 'bar' && stacked ? [[], []] : null
   for (const line of series) {
-    for (const point of line.data) {
-      const value = scatter ? point[1] : point
+    for (const [i, point] of line.data.entries()) {
+      let value = scatter ? point[1] : point
+      if (totals) {
+        const side = totals[Number(value < 0)]
+        value = side[i] = (side[i] || 0) + value
+      }
       if (scatter) {
         left = Math.min(left, point[0])
         right = Math.max(right, point[0])

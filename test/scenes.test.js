@@ -7,11 +7,50 @@ import { sceneFor, sceneText, illustration, ordinary, turnScenes } from '../scen
 import { accessSettings, optionalDenied } from '../access.js'
 import { detailGuidance, guidanceForPreference, inlineGuidance } from '../guidance.js'
 import { parseInline } from '../ui/inline.js'
-test('image-only and numeric questions get a usable chart schema without changing the topic', () => {
+
+test('unclassified material leaves the choice of representation open in both presets', () => {
+  for (const q of ['', '解题', '帮我分析这道题', 'Explain this screenshot']) {
+    const scene = sceneFor(q, sceneFor('比较两组数据的柱状图'), true)
+    assert.deepEqual(scene.keys, [])
+    for (const mode of ['simple', 'auto', 'rich']) {
+      for (const learning of [false, true]) {
+        const text = sceneText(scene, true, learning, mode)
+        assert.match(text, scene.english ? /prose, equations/ : /文字、公式/)
+        assert.doesNotMatch(text, /"type"|"kind"|\b(?:chart|bar|svg|trace)\b/i)
+      }
+    }
+    assert.equal(sceneText(scene, true, true, 'off'), '')
+  }
+})
+
+test('optional figures must add value across languages and prompt delivery paths', async () => {
+  const { instructions, visualGuidance } = await import('../guidance.js')
+  for (const [q, rule] of [
+    ['解释一下原理', /整轮可以无图.*公式、表格.*不再重画.*空间关系.*统计图/],
+    ['Explain how this works', /no figures.*formulas, tables.*spatial relationships.*statistical chart/],
+  ]) {
+    const scene = sceneFor(q)
+    for (const preset of ['visual-chat', 'visual-learning', 'minimal', 'ptc']) {
+      const prompt = (mode) =>
+        instructions(
+          scene,
+          preset,
+          preset === 'visual-learning',
+          visualGuidance,
+          mode,
+          'auto',
+          preset === 'ptc',
+        )
+      for (const mode of ['rich', 'auto', 'simple']) assert.match(prompt(mode), rule)
+      assert.doesNotMatch(prompt('off'), rule)
+    }
+  }
+})
+
+test('explicit plots and numeric comparisons keep their chart schema with or without images', () => {
   for (const [q, image] of [
-    ['', true],
-    ['帮我分析这道题', true],
-    ['Explain this screenshot', true],
+    ['把图里的数据画成折线图', true],
+    ['Draw a bar chart using the screenshot', true],
     ['按月比较各地降雨量'],
     ['请画横向条状图'],
     ['Draw a horizontal bar chart'],
@@ -33,7 +72,6 @@ test('image-only and numeric questions get a usable chart schema without changin
     }
     assert.equal(sceneText(scene, true, true, 'off'), '')
   }
-  assert.deepEqual(sceneFor('', undefined, true).keys, [])
   for (const q of ['只用文字分析这张图', '画一个 SVG 标志', '解释正弦函数', '画流程图'])
     assert.doesNotMatch(sceneText(sceneFor(q, undefined, true), true, true), /"type":"chart"/)
 })
@@ -294,6 +332,91 @@ test('model chooses semantic breaks, syntax scoped to the selected renderer', ()
   assert.doesNotMatch(guidanceForPreference(inlineGuidance, 'off'), /换行/)
 })
 
+test('each task selects its own guidance even with the same numbers or a screenshot', () => {
+  for (const [q, goal, match] of [
+    ['温度为 2、-1、6，变化多少？', 'calculate', /列式/],
+    ['Calculate the percentage change from 12 to 18.', 'calculate', /substitution/],
+    ['房租占收入的比例是多少？', 'calculate', /列式/],
+    ['解释为什么这组数据从 2、-1、6 这样变化', 'explain', /关键机制/],
+    ['What is a time series?', 'explain', /relationships/],
+    ['比较三地气温 2、-1、6 的差距', 'compareData', /比较基准/],
+    ['Compare the measurements for each group.', 'compareData', /baselines/],
+    ['三天的气温为 2、-1、6，分析趋势并计算均值', 'trend', /转折/],
+    ['Analyze the trend in attendance.', 'trend', /turning points/],
+  ]) {
+    for (const image of [false, true]) {
+      const scene = sceneFor(q, undefined, image)
+      assert.equal(scene.goal, goal, q)
+      for (const learning of [false, true]) {
+        const text = sceneText(scene, true, learning, 'rich')
+        assert.match(text, match, q)
+        assert.equal(text.includes('"type":"chart"'), ['trend', 'compareData'].includes(goal), q)
+        assert.equal(sceneText(scene, true, learning, 'off'), '')
+      }
+    }
+  }
+  assert.match(sceneText(sceneFor('计算占比并画饼图')), /"type":"chart"/)
+  assert.equal(sceneText(sceneFor('只用文字分析趋势')), '')
+})
+
+test('a numeric calculation can use the compact chart protocol without requesting a plot', () => {
+  for (const q of [
+    '传感器读数为 -1.2、0、4.8，平均值是多少？',
+    'Calculate the change for two teams with scores 10, 12, 18 and 20, 24, 36.',
+  ]) {
+    const scene = sceneFor(q)
+    assert.equal(scene.goal, 'calculate')
+    assert(!scene.keys.includes('chart'))
+    const text = sceneText(scene, true, false, 'rich')
+    assert.match(text, /无需重画|Skip redundant/)
+    const content = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
+    const plot = parseInline(JSON.stringify({ title: 'Test', type: 'chart', content }))
+    assert.equal(JSON.parse(plot.content).series.length, 2)
+    assert.equal(sceneText(scene, true, true, 'off'), '')
+  }
+  for (const q of ['求 4 + 9', '只用文字计算 2、3、4 的平均值', '对 2、3、4 做插入排序，移动多少次？'])
+    assert.doesNotMatch(sceneText(sceneFor(q)), /"series"/)
+})
+
+test('short follow-ups keep the subject without inheriting a presentation choice', () => {
+  for (const q of ['画柱状图', '给出数据看板', '画流程图', 'Draw an SVG', 'Show a data table']) {
+    const previous = sceneFor(q)
+    assert.ok(previous.keys.length, q)
+    for (const next of ['再详细一点', '那为什么？', '继续', 'Why?', 'Continue.']) {
+      const follow = sceneFor(next, previous)
+      assert.deepEqual(follow.keys, [], q)
+      assert.equal(sceneText(follow, true, true, 'rich'), '')
+    }
+    for (const next of ['沿用上图的样式', 'Use the same format.'])
+      assert.deepEqual(sceneFor(next, previous).keys, previous.keys, q)
+  }
+  const first = sceneFor('用柱状图展示各组数据')
+  const second = sceneFor('那平均值是多少？', first)
+  assert.equal(second.goal, 'calculate')
+  assert.doesNotMatch(sceneText(second), /"type":"chart"/)
+  assert.match(sceneText(sceneFor('再分析一下趋势', second)), /"type":"chart"/)
+  assert.match(sceneText(sceneFor('把上图改成折线图', first)), /previousTitle/)
+  assert.deepEqual(sceneFor('再解释这道题', first, true).keys, [])
+  assert.deepEqual(sceneFor('不要沿用上图的样式', first).keys, [])
+  assert.equal(sceneText(sceneFor('只用文字，沿用上图的样式', first)), '')
+  const topic = sceneFor('用流程图讲讲插入排序')
+  const why = sceneFor('为什么？', topic)
+  assert.deepEqual(why.keys, ['sort'])
+  assert.equal(sceneText(why, true, true, 'rich'), '')
+})
+
+test('a chart supplied for reading is not a request to draw the same thing', () => {
+  const previous = sceneFor('画柱状图')
+  for (const q of ['从这张柱状图中计算平均值', 'Calculate the total from the bar chart.']) {
+    const scene = sceneFor(q, previous)
+    assert.equal(scene.goal, 'calculate')
+    assert.equal(scene.requestedFigure, false)
+    assert.doesNotMatch(sceneText(scene, true, true, 'rich'), /"type":"chart"/)
+  }
+  for (const q of ['根据这张柱状图再画折线图', 'Draw a pie chart from the bar chart.'])
+    assert.match(sceneText(sceneFor(q, previous)), /"type":"chart"/)
+})
+
 test('prose, numeric comparisons and built-in runs only get relevant instructions', async () => {
   const { instructions } = await import('../guidance.js')
   for (const q of ['把这封信改成一句客气的请求', 'Please rephrase this message.', '谢谢！']) {
@@ -307,7 +430,7 @@ test('prose, numeric comparisons and built-in runs only get relevant instruction
     assert.equal(sceneText(s), '')
   }
   assert(!sceneFor('润色这张图的标题').plain)
-  for (const q of ['温度为 2、-1、6，变化多少？', 'Compare growth for 12, 14, 17 and 21.']) {
+  for (const q of ['温度为 2、-1、6，分析变化趋势', 'Compare growth for 12, 14, 17 and 21.']) {
     const s = sceneFor(q)
     assert(ordinary(s))
     const hint = sceneText(s, true, true, 'rich')

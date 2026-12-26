@@ -29,7 +29,12 @@ const operations = [
   ],
 ]
 
-function sortClaim(line, record, en) {
+const localCount =
+  /趟|轮|这次|本次|该次|这一步|本步|其中|此时|这时|截至|累计|阶段|本段|插入\d|前\d+次|\b(pass|round|step|stage|so far)\b/i
+const wholeRun =
+  /全程|整个(?:过程|排序)|总(?:比较|交换|后移)次数|\b(?:overall|entire run|grand total)\b/i
+
+function sortClaim(line, record, en, continuedStep) {
   const { side, passes, totals } = record
   if (
     !side ||
@@ -63,13 +68,7 @@ function sortClaim(line, record, en) {
       )
   }
   // A local subtotal is never evidence about the whole run.
-  if (
-    !refs.length &&
-    /趟|轮|这次|本次|该次|这一步|本步|其中|此时|这时|截至|累计|阶段|本段|插入\d|前\d+次|\b(pass|round|step|stage|so far)\b/i.test(
-      line,
-    )
-  )
-    return
+  if (!refs.length && (localCount.test(line) || continuedStep)) return
   const n = refs.length ? cardinal(refs[0][1] || refs[0][2]) : undefined
   if (
     refs.length
@@ -336,7 +335,12 @@ export function factConflict(prose, records, en = false) {
     record = pairs[0]
   }
   if (record.passes && differentSort(prose, record.kind)) return
-  for (const sentence of prose.split(/(?<=[。！？!?])|\.(?=\s|$)|[；;\n]/)) {
+  let stepScope = false
+  for (const part of prose.split(/(?<=[。！？!?；;\n])|\.(?=\s|$)/)) {
+    const sentence = part.replace(/[；;]$/, '')
+    // A subtotal after a semicolon can still refer to the preceding step.
+    const continuedStep = stepScope && !wholeRun.test(sentence)
+    stepScope = !!record.passes && part !== sentence && (continuedStep || localCount.test(sentence))
     if (
       sentence.length > 400 ||
       uncertain.test(sentence) ||
@@ -350,7 +354,12 @@ export function factConflict(prose, records, en = false) {
     if (!line) continue
     const compact = line.replace(/\s/g, '')
     if (record.passes) {
-      const error = sortClaim(/[趟轮]|总计|共|有序区/.test(line) ? compact : line, record, en)
+      const error = sortClaim(
+        /[趟轮]|总计|共|有序区/.test(line) ? compact : line,
+        record,
+        en,
+        continuedStep,
+      )
       if (error) return error
     } else if (record.series) {
       for (const clause of compact.split(/[，,]/)) {

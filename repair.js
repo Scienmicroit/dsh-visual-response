@@ -93,7 +93,16 @@ export async function checkDiagrams(sources, signal, diagnostic) {
   })
 }
 
-export async function problems(text, signal, english = false, scene, lookup, diagnostic, onCorrection) {
+export async function problems(
+  text,
+  signal,
+  english = false,
+  scene,
+  lookup,
+  diagnostic,
+  onCorrection,
+  onInvalid,
+) {
   const say = (zh, en) => (english ? en : zh)
   // The audit budget is independent of the much smaller resend budget.
   if (signal?.aborted || (!text.includes('dsh-vis') && !scene?.checklist)) return []
@@ -194,6 +203,7 @@ export async function problems(text, signal, english = false, scene, lookup, dia
     } catch (e) {
       // No interpolated source, exception snippets or tool arguments in notices.
       const hint = diagnosis(e, english, true)
+      if (raw.startsWith('{')) onInvalid?.(i)
       errors.push(index + ' ' + hint)
     }
   }
@@ -384,7 +394,8 @@ export function registerRepair(ctx, active, current, lookup, diagnostic) {
         if (!answer) return
         const { text, missed } = answer
         const english = scene.english
-        let correction = false
+        let correction = false,
+          invalidIndex
         const errors = await problems(
           text,
           signal,
@@ -394,6 +405,9 @@ export function registerRepair(ctx, active, current, lookup, diagnostic) {
           diagnostic,
           () => {
             correction = true
+          },
+          (i) => {
+            invalidIndex = i
           },
         )
         if (missed && !errors.length)
@@ -410,17 +424,7 @@ export function registerRepair(ctx, active, current, lookup, diagnostic) {
         }
         // Only a parse failure has a unique replaceable slot. Count mismatches,
         // missing figures and semantic errors can also require changes to prose.
-        const single =
-          errors.length === 1 &&
-          blocks.some((raw) => {
-            if (!raw.startsWith('{')) return false
-            try {
-              parseInline(raw)
-              return false
-            } catch {
-              return true
-            }
-          })
+        const single = errors.length === 1 && invalidIndex !== undefined && invalidIndex < blocks.length
         attempted.set(session, turn)
         const source = {
           form: 'notice',

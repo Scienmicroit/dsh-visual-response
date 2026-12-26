@@ -57,7 +57,7 @@ export async function budgetCards({ page, frame, records, show }) {
       ],
     }),
   })
-  await frame.locator('canvas').first().waitFor()
+  await frame.locator('#root svg').first().waitFor()
   assert.equal(await frame.locator('html').getAttribute('data-appearance'), 'textbook')
   await add({
     title: '有限尺寸',

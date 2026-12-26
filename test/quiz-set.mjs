@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict'
 
 export async function quizSet({ page, frame, stream, naturalHeight, card }) {
+  const visible = await page.evaluate(async () => {
+    const flow = document.createElement('div')
+    flow.dataset.chatFlow = ''
+    flow.innerHTML =
+      '<div data-chat-flow-kind="assistant-step" data-chat-group-part="response" data-chat-turn="5"><div data-slot="conversation.chat.node"><p>请回复如 1B 2C</p><p>Reply with answers (a format like 1A, 2B, 3C works).</p><p>1. Q?</p><p>A. first</p><p>B. second</p></div></div>'
+    document.body.append(flow)
+    const step = flow.firstElementChild
+    const dispose = window.watchPractice(step, 5, true)
+    step.firstElementChild.insertAdjacentHTML(
+      'beforeend',
+      '<h2>Answers and reasoning</h2><h3>Q1: A</h3><p>Secret</p><div data-slot="conversation.chat.markdown.fence">secret figure</div>',
+    )
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const visible = step.innerText
+    dispose()
+    flow.innerHTML =
+      '<div data-chat-node-key="r"><div><div data-slot><div data-vr-group="x">Old</div></div></div><p>Wait, typo. Secret</p><div><div data-slot><div data-vr-group="x">New</div></div></div></div>'
+    const release = window.watchQuizAnswers(flow.querySelector('[data-vr-group]'), 'end')
+    if (flow.innerText.trim() !== 'New') throw Error('Quiz revision: ' + flow.innerText)
+    release()
+    flow.remove()
+    return visible
+  })
+  assert.match(visible, /first.*second/s)
+  assert.doesNotMatch(visible, /1B|format like|secret|reasoning|Q1:/i)
   const questions = [
     {
       question: '执行结束时，x 的值是多少？',
@@ -75,8 +100,9 @@ export async function quizSet({ page, frame, stream, naturalHeight, card }) {
   await card.screenshot({ path: '.local/shots/quiz-set.png' })
   await card.getByRole('button', { name: '追问', exact: true }).click()
   const text = await card.getByLabel('追问内容').inputValue()
-  assert.match(text, /第 2 题/)
-  assert.doesNotMatch(text, /第一次判断|正确答案|零次|我的选择/)
+  assert.match(text, /错题题号 2/)
+  assert.match(text, /第 2 题.*我的选择 A\. 一次.*答错.*正确选项 B\. 零次/)
+  assert.doesNotMatch(text, /第一次判断/)
   await card.getByRole('button', { name: '关闭', exact: true }).click()
   await remount()
   await frame.getByText('得分 2 / 3').waitFor()
@@ -130,5 +156,62 @@ export async function quizSet({ page, frame, stream, naturalHeight, card }) {
     delete window.setGrades
   })
   await page.setViewportSize(size)
+  for (const layout of ['vertical', 'horizontal', 'paged']) {
+    await stream(
+      JSON.stringify({
+        title: 'Layout ' + layout,
+        type: 'lesson',
+        content: { layout, steps: questions.slice(0, 2) },
+      }),
+      false,
+    )
+    const paged = layout === 'paged'
+    const list = frame.locator('.qset-list' + (paged ? ':not(.vertical,.horizontal)' : '.' + layout))
+    const checkLayout = async () => {
+      const titles = list.locator('.qset-title')
+      assert.equal(await titles.count(), paged ? 1 : 2)
+      assert.equal(await frame.getByRole('button', { name: '下一题' }).count(), paged ? 1 : 0)
+      if (paged) return
+      const a = await titles.nth(0).boundingBox(),
+        b = await titles.nth(1).boundingBox()
+      assert(layout === 'vertical' ? b.y > a.y : b.x > a.x)
+    }
+    await list.waitFor()
+    await checkLayout()
+    await radio(0).click()
+    await click('统一交卷')
+    await frame.locator('.qset-warning').waitFor()
+    const second = frame.locator('input[name="choice-1"]').first()
+    assert(await second.evaluate((n) => n === document.activeElement))
+    await second.click()
+    await click('第 1 题，已答')
+    assert.equal(await frame.locator('input:checked').count(), paged ? 1 : 2)
+    assert.equal(await frame.locator('.qset-details').count(), 0)
+    await click('统一交卷')
+    await frame.getByText('得分 1 / 2').waitFor()
+    await checkLayout()
+    const missed = list.locator('#question-1')
+    assert(await missed.evaluate((n) => n === document.activeElement))
+    const bounds = await missed.boundingBox()
+    assert(bounds.y >= 0 && bounds.y + bounds.height <= size.height)
+    assert.equal(await list.locator('.qset-details').count(), paged ? 1 : 2)
+    for (const i of [1, 0]) {
+      if (paged && !i) await click('上一题')
+      const details = list.locator('#question-' + i + ' ~ .qset-details')
+      assert.equal(await details.locator('strong').innerText(), i ? '答错了' : '答对了')
+      assert((await details.innerText()).includes(questions[i].why))
+    }
+    await click('错题重练')
+    await frame.getByText('已答 0 / 1').waitFor()
+  }
+  await stream(
+    '{"type":"lesson","title":"SECRET","content":{"kind":"quiz","answer":3,"why":"SECRET"',
+    false,
+  )
+  await page.getByText(/已隐藏源码/).waitFor()
+  assert.equal(await page.locator('.vr-invalid pre').count(), 0)
+  assert.doesNotMatch(await page.locator('.vr-fallback').innerText(), /SECRET|"answer"/)
+  await stream(raw, false)
+  await frame.getByText('已答 0 / 3').waitFor()
   console.log('PASS quizSet grading, missing answers, review, retry, restore, reset and private summary')
 }

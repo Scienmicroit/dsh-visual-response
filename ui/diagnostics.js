@@ -77,5 +77,25 @@ export function diagnosis(error, english, forModel = false) {
   const n = issueCode(error)
   const [path, zh, en] = issues[n]
   const at = forModel && error.unknownField ? path : error.visualPath || path
+  if (n === 103 && at === 'content.kind')
+    return (
+      'VR-103 · content.kind · ' +
+      (english
+        ? 'Set kind inside chart content to bar, line, pie, radar or scatter. Keep the original data. Do not switch to SVG.'
+        : '请在 chart 的 content 内填写 kind，可选 bar、line、pie、radar、scatter。保留原始数据，不改用 SVG。')
+    )
+  if (n === 103 && at === 'content.stacked')
+    return (
+      'VR-103 · content.stacked · ' +
+      (english ? 'Only bar accepts stacked:true.' : '仅 bar 支持 stacked:true。')
+    )
+  if (forModel && (n === 103 || n === 112))
+    return [
+      'VR-' + n,
+      at,
+      english
+        ? 'Keep chart and content.kind. Use labels and series of [name,values] with one value per label. No missing or invented data, no SVG.'
+        : '保留 chart 和 content.kind。series 各组用 [名称,数值数组]，与 labels 一一对应。勿漏项、编造或改用 SVG。',
+    ].join(' · ')
   return ['VR-' + n, at, english ? en : zh].join(' · ')
 }

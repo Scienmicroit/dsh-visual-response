@@ -86,6 +86,7 @@ export function figureWidth(spec, lesson) {
   }
   if (lesson?.kind === 'quiz' || lesson?.kind === 'quizSet') {
     const questions = lesson.kind === 'quiz' ? [lesson] : lesson.questions
+    if (lesson.layout === 'horizontal') return Math.min(824, 286 * questions.length)
     const text = questions.flatMap((q) => [q.question, ...q.options])
     return Math.max(488, Math.min(680, longest(text) + 88), questions.some((q) => q.diagram) ? 584 : 0)
   }

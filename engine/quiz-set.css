@@ -43,6 +43,21 @@
   outline: 2px solid currentColor;
   outline-offset: 1px;
 }
+.qset-list,
+.qset-item {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  align-content: start;
+}
+.qset-list.horizontal {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+.qset-list:is(.vertical, .horizontal) .qset-item {
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
 .qset-title {
   margin: 4px 0 0;
   font-size: 16px;

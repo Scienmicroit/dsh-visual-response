@@ -12,7 +12,8 @@ import {
   TitleComponent,
 } from 'echarts/components'
 import { LabelLayout } from 'echarts/features'
-import { CanvasRenderer } from 'echarts/renderers'
+import { CanvasRenderer, SVGRenderer } from 'echarts/renderers'
+import { rasterize } from './snapshot.js'
 ec.use([
   LineChart,
   BarChart,
@@ -26,9 +27,48 @@ ec.use([
   RadarComponent,
   TitleComponent,
   CanvasRenderer,
+  SVGRenderer,
   LabelLayout,
 ])
 let chart, fitBars, syncView
+
+// Count across series. Dense lines share a path, bars and slices also carry labels.
+function renderer(spec, draft, p) {
+  if (draft || (spec.type === 'function' && !spec.static)) return 'canvas'
+  const points = p.series.reduce((sum, line) => sum + line.data.length, 0)
+  const limit = p.kind === 'line' ? 2000 : ['bar', 'pie'].includes(p.kind) ? 500 : 1000
+  return points <= limit ? 'svg' : 'canvas'
+}
+
+// Keep the chart, axes and input coordinates intact. Only resize the backing
+// buffers after a gesture settles, with a 4-megapixel budget per enlarged layer.
+function sharpenCanvas(viewport) {
+  const painter = chart.getZr().painter
+  const base = painter.dpr
+  let pending
+  function redraw() {
+    const w = chart.getWidth()
+    const h = chart.getHeight()
+    const ratio = Math.max(
+      base,
+      Math.min(base * viewport.scale, 4096 / Math.max(w, h), Math.sqrt(4194304 / (w * h))),
+    )
+    if (ratio === painter.dpr || !w || !h) return
+    painter.dpr = ratio
+    painter.eachBuiltinLayer((layer) => {
+      layer.dpr = ratio
+      layer.resize(w, h)
+      layer.initContext()
+    })
+    painter.refresh({ paintAll: true, refreshHover: true })
+  }
+  viewport.onScale = () => {
+    clearTimeout(pending)
+    if (viewport.active) pending = setTimeout(redraw, 120)
+    else redraw()
+  }
+}
+
 // Keep labels horizontal at the signed end of each bar. Derive both axes
 // from the original options on every resize, including after a hidden frame.
 function barLayout(option, fg, orientation, fixed, apply) {
@@ -129,14 +169,14 @@ function barLayout(option, fg, orientation, fixed, apply) {
     for (const s of series) {
       s.barCategoryGap =
         horizontal && labels && (h - grid.top - grid.bottom) / numbers.length < 19 ? '8%' : undefined
-      s.itemStyle.borderRadius = horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]
+      s.itemStyle.borderRadius = s.stack ? 0 : horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]
       // Let the renderer cull actual collisions, not entire data sets.
-      s.labelLayout = numbers.length > capacity ? { hideOverlap: true } : undefined
+      s.labelLayout = s.stack || numbers.length > capacity ? { hideOverlap: true } : undefined
       s.label = {
         show: labels,
-        position: 'outside',
+        position: s.stack ? 'inside' : 'outside',
         rotate: 0,
-        color: fg,
+        ...(!s.stack && { color: fg }),
         formatter: ({ value }) => numberLabel(value),
       }
     }
@@ -145,15 +185,16 @@ function barLayout(option, fg, orientation, fixed, apply) {
   }
 }
 export function plot(
-  { root, dark, spec, view, changed, resized, viewport, colorFor = () => undefined },
+  { root, dark, spec, draft, view, changed, resized, viewport, colorFor = () => undefined },
   p,
 ) {
   const fixed = spec.static === true
   if (!chart) {
     chart = ec.init(root, null, {
-      renderer: 'canvas',
+      renderer: renderer(spec, draft, p),
       devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
     })
+    if (viewport && chart.getZr().painter.getType() === 'canvas') sharpenCanvas(viewport)
     if (!fixed) {
       chart.on('datazoom', () => {
         const { start, end } = chart.getOption().dataZoom[0]
@@ -169,6 +210,7 @@ export function plot(
     }
     new ResizeObserver(() => {
       chart.resize()
+      if (viewport?.active) viewport.onScale?.()
       const previous = view.visibleX
       syncView?.()
       if (previous && view.visibleX && view.visibleX.some((x, i) => x !== previous[i])) changed()
@@ -236,6 +278,7 @@ export function plot(
       ...(p.kind !== 'bar' && seriesMark(p.kind, i, p.series.length, spec.type === 'function')),
       name: l.name,
       type: p.kind,
+      ...(p.kind === 'bar' && p.stacked === true && p.series.length > 1 ? { stack: 'total' } : {}),
       data: l.data,
       ...(spec.type === 'function' ? { lineStyle: { width: 1.5 } } : {}),
       showSymbol: l.data.length < 32,
@@ -348,6 +391,9 @@ export function plot(
   syncView()
 }
 export function png() {
+  if (chart.getZr().painter.getType() === 'svg') {
+    return rasterize(chart.renderToSVGString({ useViewBox: true }), chart.getWidth(), chart.getHeight())
+  }
   return chart.getDataURL({
     pixelRatio: Math.min(2, 4096 / chart.getWidth(), 4096 / chart.getHeight()),
     backgroundColor: getComputedStyle(document.body).backgroundColor,

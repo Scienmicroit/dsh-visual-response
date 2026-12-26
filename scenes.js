@@ -1,3 +1,4 @@
+import { quizIntent, quizFlags } from './quiz-intent.js'
 import { hints as en } from './locale/components.en.js'
 import { hints as zh } from './locale/components.zh.js'
 import { exampleEN } from './locale/prompts.js'
@@ -52,10 +53,10 @@ const library = {
   curve:
     /正弦|余弦|三角函数|振幅|角频率|函数图|函数的图|抛物线|sin\s*[（(x]|cos\s*[（(x]|y\s*[=＝]|曲线|波形|绘制函数|(?:无限|无穷|高频)[振震]荡|[振震]荡函数|渐近线|拐点|函数.{0,6}(?:草图|放大|重合|局部)|\bf\s*\(x\)|\b(?:sine|cosine|sinusoidal|amplitude|angular frequency|parabola|function (?:plot|graph)|plot the function|oscillati(?:on|ons|ng)|asymptotes?|inflection point)\b/i,
   chart:
-    /折线|柱状|柱形图|直方图|条形图|条状图|数据图|趋势|分布图|饼图|占比|散点|雷达图|数据对比|数据分析|统计图|时间序列|时序数据|累计.{0,8}(?:变化|曲线|收益|流量|现金流)|(?:按|逐|各)(?:年|月|周|日|季|期).{0,12}(?:变化|对比|比较|数值|数据)|\b(?:(?:bar|line|pie|radar|doughnut|donut|scatter|column)[ -]?(?:charts?|plots?|graphs?)|histograms?|scatter diagrams?|data analysis|trends?|time series|cumulative (?:values?|totals?|change|cash flows?)|(?:changes?|values?|measurements?) over time)\b/i,
+    /折线|柱状|柱形图|直方图|条形图|条状图|数据图|趋势图|走势图|分布图|饼图|占比图|散点|雷达图|统计图|\b(?:(?:bar|line|pie|radar|doughnut|donut|scatter|column)[ -]?(?:charts?|plots?|graphs?)|histograms?|scatter diagrams?)\b/i,
   diagram:
     /流程图|时序图|顺序图|关系图|状态图|架构图|网络图|流程示意|握手|协议交互|报文交换|请求.{0,4}响应|通信过程|收发过程|消息传递|\b(?:mermaid|flow ?chart|(?:sequence|timing|state|network|architecture) ?diagrams?|(?:tcp|three[ -]way) handshake)\b/i,
-  quiz: /出.{0,12}题|再来一[道题]|考我一[道题]|再考我|给我一[道题]|练习题|小测(?!量)|测验|选择题|考考我|自测|统一判卷|统一交卷|错题重练|(?:[二两三四五六七八九十几多]|\d+)道题|\b(?:quiz(?:zes)?|(?:another|one more)(?: harder| easier)? (?:question|problem)|practice (?:questions?|problems?|exercises?)|multiple[ -]choice questions?|test me|self[ -]test)\b/i,
+  quiz: quizIntent,
   custom: /自定义交互|交互程序|手写动画|动画代码|沙盘|小游戏|custom interactive/i,
   revision:
     /修改.{0,10}图|(?:刚才|这|上面|上个|前面).{0,6}图.{0,10}(?:修改|改|加|删|调|换)|上一张|原图|改成|改为|把.{0,10}图.{0,6}改|重画|修订|调整.{0,6}(参数|范围|滑块)|\b(?:edit|adjust|revise|modify|change|redraw|update|recolor) (?:the |this |that )?(?:(?:previous|last|above) )?(?:chart|graph|figure|plot|diagram|axis|slider|scale|range|color)s?\b/i,
@@ -79,6 +80,27 @@ export function everydayTopic(text) {
 }
 const follow =
   /^(继续|再|这个|为什么|还是|上一|那|这一步|没懂|我不懂|换个|解释一下|上图|这张图|其中|它的|请继续|能不能再|(?:continue|why|this step|try again|explain (?:this|that|it)|I (?:still )?don['’]t understand)\b)/i
+// A previous format is not a topic. Only carry subject identifiers across
+// ordinary follow-ups. An explicit request can reuse a format as well.
+const followTopics = new Set([
+  'plan',
+  'decision',
+  'budget',
+  'sort',
+  'structures',
+  'trace',
+  'ns',
+  'software',
+  'banker',
+  'system',
+  'calculus',
+  'chord',
+  'incline',
+  'algebra',
+  'curve',
+])
+const reuseFormat =
+  /(?:沿用|照着?|继续用|按|用).{0,8}(?:同样|相同|上图|刚才|之前|上次|原来).{0,6}(?:图形|图表|画法|样式|形式|格式|图型|图种)|\b(?:use|keep|reuse|with|in) (?:the )?(?:same|previous) (?:chart|plot|graph|diagram|format|style|layout)\b/i
 // A request for a particular result need not introduce the whole topic.
 export function detailedRequest(q) {
   return /详解|详细|系统讲|从简到难|由浅入深|循序渐进|从易到难|由易到难|分步骤|全过程|多个|深入|多张|完整|综合分析|严格推导|\b(?:in detail|detailed|thoroughly|in depth|step[ -]by[ -]step|full walkthrough|comprehensive|multiple diagrams?)\b/i.test(
@@ -108,6 +130,56 @@ export function newConcept(q) {
       q,
     )
   )
+}
+
+// Infer the task separately from the subject. Numbers, percentages and words
+// like "change" also occur in derivations and causal questions.
+function figureGoal(q) {
+  if (
+    /(?:分析|比较|对比|展示|观察).{0,12}(?:趋势|走势)|\b(?:analy[sz]e|compare|show|identify)\b.{0,40}\btrends?\b/i.test(
+      q,
+    )
+  )
+    return 'trend'
+  if (
+    /为什么|为何|原因|原理|含义|机制|怎么理解|如何理解|什么是|何为|\b(?:why|how come|mechanism|principle|meaning|explain how|what (?:is|are) (?:an?|the concept of))\b/i.test(
+      q,
+    )
+  )
+    return 'explain'
+  const trend =
+    /趋势|走势|时间序列|时序数据|累计.{0,8}(?:变化|曲线|收益|流量|现金流)|(?:按|逐|各)(?:年|月|周|日|季|期).{0,12}(?:变化|数值|数据)|\b(?:trends?|time series|cumulative (?:values?|totals?|change|cash flows?)|(?:changes?|values?|measurements?) over time)\b/i.test(
+      q,
+    )
+  const compare =
+    /比较|对比|对照|相比|差距|贡献|\b(?:compar(?:e|ing|ison)|contrast|versus|vs|contributions?)\b/i.test(
+      q,
+    )
+  const data =
+    /数据|数值|读数|指标|各组|各地|各类|各项|(?:按|逐|各)(?:年|月|周|日|季|期)|\b(?:data|values?|measurements?|metrics?|groups?|readings?)\b|\d\s*[%％]?\s*(?:[,，、;；]|和|与|到|and|vs\.?|to)\s*[-+]?\d/i.test(
+      q,
+    )
+  const calculate =
+    /计算(?!机)|算出|算一下|求解|求出|(?:^|请|再|帮我)求(?!助|职|购)|多少|几倍|百分之几|怎么算|\b(?:calculate|compute|evaluate|how much|how many|what percent(?:age)?|solve for)\b/i.test(
+      q,
+    )
+  if (trend && !calculate) return 'trend'
+  if (calculate) return 'calculate'
+  if (compare && data) return 'compareData'
+  if (
+    data &&
+    /增长|增幅|增量|涨跌|下降|减少|变动|变化|增减|同比|环比|\b(?:growth|increas\w*|decreas\w*|decline|changes?)\b/i.test(
+      q,
+    )
+  )
+    return 'trend'
+  if (
+    /数据分析|各占|(?:比较|对比|展示|画|各项).{0,12}占比|\b(?:data analysis|breakdown|shares? of each)\b/i.test(
+      q,
+    )
+  )
+    return 'compareData'
+  return conceptRequest(q) ? 'explain' : ''
 }
 
 export function userInput(content = []) {
@@ -141,14 +213,22 @@ export function sceneFor(text, previous, image = false) {
       q,
     )
   let keys = Object.keys(library).filter((k) => library[k].test(q))
-  // A numeric comparison can be requested without naming a chart.
-  if (
-    !keys.length &&
-    !plain &&
-    /增长|增幅|增量|涨跌|下降|减少|变动|变化|增减|比较|对比|差距|贡献|走势|同比|环比|\b(?:compar(?:e|ison)|growth|increas\w*|decreas\w*|decline|contribution|changes?)\b/i.test(
+  // A chart can be the input to a question rather than a requested output.
+  const readChart =
+    keys.includes('chart') &&
+    /(?:这张|上面|根据|从|读懂|解读).{0,14}图|图[中里上]|图的读数|\b(?:this|above|previous|from the|in the) (?:\w+ )?(?:chart|plot|graph)\b/i.test(
       q,
     ) &&
-    /\d+(?:\.\d+)?\s*[%％]?\s*[,，、;；]\s*[-+]?\d/.test(q)
+    !keys.includes('revision') &&
+    !/画|绘|做一|生成|可视化|用.{0,8}图(?:展示|表示)|\b(?:draw|create|make|render|visuali[sz]e|plot the)\b/i.test(
+      q,
+    )
+  if (readChart) keys = keys.filter((key) => key !== 'chart')
+  const goal = plain || keys.includes('chart') ? '' : figureGoal(q)
+  if (
+    !readChart &&
+    (goal === 'trend' || goal === 'compareData') &&
+    (!keys.length || keys.includes('budget') || (goal === 'trend' && keys.includes('curve')))
   )
     keys.push('chart')
   const tasks =
@@ -157,33 +237,16 @@ export function sceneFor(text, previous, image = false) {
       q.length < 100 &&
       /勾选|打勾|打钩|check (?:them|it) off|tick (?:them|it) off/i.test(q))
   if (tasks) keys = ['plan', ...keys.filter((k) => k !== 'plan')]
-  // A budget card uses total spending, whereas the question may require a
-  // share of income. Make the standard chart available for either language.
+  // A breakdown has several parts. A single requested percentage need not
+  // prime a chart even when the text mentions money.
   if (
+    !readChart &&
     keys.includes('budget') &&
     !keys.includes('chart') &&
-    /各占|占.{0,8}(?:多少|比例|百分之)|百分比|\b(?:shares?|percent(?:age)?s?|proportions?|breakdown|fractions?)\b/i.test(
-      q,
-    )
+    /各占|各项.{0,8}占比|\b(?:shares?|percentages?|proportions?)\b.{0,24}\beach\b/i.test(q)
   )
     keys.push('chart')
-  const existingExercise =
-    keys.includes('quiz') &&
-    (image ||
-      /这道|题中|题里|这题|题目|讲解|解释|解答|怎么做|怎么选|\b(?:solve|answer|explain|review) (?:this|the|that)\b/i.test(
-        q,
-      )) &&
-    !/(?:出|给我|来|编|生成|设计).{0,6}(?:一道|两道|几道|练习题|小测|测验|选择题|自测)|考考我|\b(?:quiz me|test me|give me|create|write|make|generate)\b/i.test(
-      q,
-    )
-  const gradingReply =
-    /^(?:我选择[A-H]选项，请你判定我的答案|I choose option [A-H]\. Please grade my answer\.)$/.test(q)
-  const noQuiz =
-    gradingReply ||
-    existingExercise ||
-    /(?:不必|不要|不用|无需|别|不需要|禁止).{0,5}(?:做题|练习|考我|出题|小测|测验|自测|选择题|quiz)|\b(?:no|without|skip|avoid|omit|do not|don['’]t|no need to) (?:(?:give me|add|include|ask|create|generate|any|a|an|the) ){0,3}(?:quiz(?:zes)?|tests?|exercises?|practice|questions?|test me|multiple[ -]choice)\b/i.test(
-      q,
-    )
+  const { gradingReply, noQuiz } = quizFlags(q, image)
   if (noQuiz) keys = keys.filter((k) => k !== 'quiz')
   if (
     (keys.includes('ns') || keys.includes('brace')) &&
@@ -193,16 +256,23 @@ export function sceneFor(text, previous, image = false) {
   )
     keys = keys.filter((k) => k !== 'software')
   if (keys.includes('sort') && /拓扑排序/.test(q)) keys = keys.filter((k) => k !== 'sort')
-  if (
-    !keys.length &&
-    !image &&
-    !newConcept(q) &&
-    !/换个话题|另一个问题|新的话题|不相关|\b(?:new topic|unrelated|another question)\b/i.test(q) &&
-    follow.test(q) &&
-    q.length < 80 &&
-    previous
-  )
-    keys = previous.keys.filter((k) => k !== 'revision' && k !== 'quiz')
+  if (!keys.length && !plain && !readChart && previous?.keys?.length) {
+    if (
+      !previous.plain &&
+      reuseFormat.test(q) &&
+      !/(?:不要|不用|无需|别|不再|avoid|never|do not|don['’]t).{0,12}(?:用|按|照|use|keep)/i.test(q)
+    )
+      keys = previous.keys.filter((k) => !['revision', 'custom', 'quiz'].includes(k))
+    else if (
+      !image &&
+      goal !== 'calculate' &&
+      !newConcept(q) &&
+      !/换个话题|另一个问题|新的话题|不相关|\b(?:new topic|unrelated|another question)\b/i.test(q) &&
+      follow.test(q) &&
+      q.length < 80
+    )
+      keys = previous.keys.filter((k) => followTopics.has(k))
+  }
   // Never discard an opt-out at the end of a long message or after a code
   // fence. A quoted opt-out can only reduce the capabilities for this turn.
   const noWeb =
@@ -238,6 +308,14 @@ export function sceneFor(text, previous, image = false) {
         q,
       ))
   return {
+    goal,
+    // Give data-heavy calculations an optional compact format without turning
+    // them into explicit chart requests or carrying the format into follow-ups.
+    numericTable:
+      goal === 'calculate' &&
+      !keys.length &&
+      !readChart &&
+      /\d(?:\s*[%％]?\s*[,，、;；\t|]\s*[-+−]?\d+(?:\.\d+)?){2}/.test(q),
     checklist:
       !!tasks &&
       !plain &&
@@ -267,6 +345,7 @@ export function sceneFor(text, previous, image = false) {
         q,
       ),
     requestedFigure:
+      !readChart &&
       /(?:绘制|画出|画个|画一|画张|可视化|做个|做一|生成|展示|给出).{0,30}(?:图|表格|演示|动画|卡片)|(?:请|帮我|给我)画|^(?:画|绘制)|\b(?:draw|plot|visuali[sz]e|graph|chart)\b/i.test(
         q,
       ),
@@ -310,7 +389,7 @@ export function sceneFor(text, previous, image = false) {
       ),
     multiQuiz:
       !noQuiz &&
-      /(?:[二两三四五六七八九十几多]|\d{1,2})\s*(?:道|个|组)(?:单选|选择|习|练习)?题|测验|一套|一组|题组|统一交卷|统一判卷|错题重练|\b(?:quiz set|(?:[2-9]|1[0-2]|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several)[ -](?:practice |multiple[ -]choice )?(?:questions|exercises|problems|quizzes|question quiz))\b/i.test(
+      /(?:[二两三四五六七八九十几多]|\d{1,2})\s*(?:道|个|组).{0,24}?题|测验|一套|一组|题组|统一交卷|统一判卷|错题重练|\b(?:quiz set|(?:[2-9]|1[0-2]|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several)[ -](?:[a-z]+[ -]){0,4}(?:questions|exercises|problems|items|quizzes|question (?:multiple[ -]choice )?quiz))\b/i.test(
         q,
       ),
     noQuiz,
@@ -346,11 +425,10 @@ function complements(scene, mode) {
   if (
     scene.limited ||
     scene.focused ||
+    scene.goal === 'calculate' ||
+    (keys.length === 1 && has('chart')) ||
     mode === 'simple' ||
-    (!material &&
-      !scene.complex &&
-      !scene.explore &&
-      (scene.specific || scene.sortGuide || (keys.length === 1 && has('chart')))) ||
+    (!material && !scene.complex && !scene.explore && (scene.specific || scene.sortGuide)) ||
     has('custom', 'revision', 'quiz', 'plan', 'decision', 'budget')
   )
     return []
@@ -394,19 +472,28 @@ function sliderExample(scene) {
 export function sceneText(scene, inline = false, learning = false, mode = 'auto', compact = false) {
   const h = hintsFor(scene)
   if (!scene || scene.plain || mode === 'off') return ''
+  if (scene.focused && !scene.material) return ''
   const { keys } = scene
-  // An attachment may be the entire question. Offer the numeric schema before
-  // the generic SVG example without guessing the subject of the next turn.
-  const paths =
-    !keys.length &&
-    !scene.material &&
+  // Only the model sees the attachment. Avoid priming it with an arbitrary
+  // chart, drawing or player example when the caption gives us no topic.
+  const goal =
     !scene.focused &&
     !scene.explore &&
+    !scene.requestedFigure &&
+    !keys.some((k) => ['quiz', 'revision', 'custom'].includes(k)) &&
+    h[scene.goal]
+  if (scene.material && !keys.length) return [h.material, goal].filter(Boolean).join('\n')
+  const paths =
+    !keys.length &&
+    !scene.focused &&
+    !scene.explore &&
+    scene.goal !== 'calculate' &&
     (scene.mechanism || scene.compare)
-  const topics = scene.material && !keys.length ? ['chart'] : paths ? ['paths'] : keys
+  const topics = paths ? ['paths'] : keys
   const hints = topics
     .filter((k) => !scene.fixed || !['quiz', 'trace', 'structures', 'system'].includes(k))
     .map((k) => h[k])
+  if (goal) hints.unshift(scene.numericTable ? h.numericTable : goal)
   if (keys.includes('brace') && !keys.includes('svg')) hints.push(h.svg)
   if (keys.includes('sort')) {
     hints.push(h.sortTitle)
@@ -462,6 +549,7 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
   )
     hints.push(h.fixed)
   if (
+    topics.length &&
     mode !== 'simple' &&
     !scene.limited &&
     !scene.focused &&
@@ -477,7 +565,7 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
 }
 
 function richPlan(keys, h) {
-  if (keys.includes('banker')) return [h.bankerPlan, h.diagram, h.chart, h.snapshots].join('\n')
+  if (keys.includes('banker')) return [h.bankerPlan, h.diagram, h.snapshots].join('\n')
   if (
     keys.includes('sort') ||
     keys.includes('structures') ||

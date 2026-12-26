@@ -116,7 +116,7 @@ try {
           window.hiddenSeries = e.data.data.view.hidden
       })
     })
-    const chart = frame.locator('canvas').first()
+    const chart = frame.locator('#root svg').first()
     const widthPx = await chart.evaluate((el) => el.clientWidth)
     await chart.click({ position: { x: widthPx / 2 - 26, y: 18 } })
     await page.waitForFunction(() => window.hiddenSeries?.length === 1)

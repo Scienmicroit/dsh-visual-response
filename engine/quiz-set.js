@@ -2,6 +2,7 @@ import { controlIcon } from './control-icon.js'
 import { local } from '../locale/language.js'
 import { box, el } from './view.js'
 import { nsView } from './ns.js'
+import { picked, quizState } from './quiz-state.js'
 import css from './quiz-set.css'
 
 document.head.appendChild(document.createElement('style')).textContent = css
@@ -15,13 +16,14 @@ function button(label, run, cls = '') {
 
 // Keep original question indices even when practising a subset. Recompute
 // every score from the lesson and selections, never trust a saved grade.
-export function setupSet({ lesson: { questions }, state }, restored = {}) {
+export function setupSet({ lesson, state }, restored = {}) {
+  const { questions } = lesson
   const all = questions.map((_, i) => i)
-  state.answers = questions.map(({ options }, i) => {
+  state.answers = questions.map((q, i) => {
     const pick = restored.answers?.[i]
-    return Number.isInteger(pick) && pick >= 0 && pick < options.length ? pick : null
+    return picked(q, pick) ? pick : null
   })
-  state.submitted = restored.submitted === true && !state.answers.includes(null)
+  state.submitted = quizState(lesson, restored).reveal
   const retry = restored.retry
   if (
     !state.submitted &&
@@ -40,12 +42,13 @@ export function setupSet({ lesson: { questions }, state }, restored = {}) {
 export function setView(ctx) {
   const {
     state,
-    lesson: { questions },
+    lesson: { questions, layout },
   } = ctx
   const { current, answers, submitted } = state
   const q = questions[current]
   const all = questions.map((_, i) => i)
   const active = state.retry || all
+  const together = layout === 'vertical' || layout === 'horizontal'
   const position = active.indexOf(current)
   const correct = (i) => answers[i] === questions[i].answer
   const missing = active.filter((i) => answers[i] === null)
@@ -77,7 +80,8 @@ export function setView(ctx) {
     state.current = index
     state.hintOpen = false
     ctx.incomplete = warning
-    update(warning ? '.qset input' : '.qset-title')
+    update(warning ? '[name="choice-' + index + '"]' : '#question-' + index)
+    ctx.root.querySelector('#item-' + index)?.scrollIntoView({ block: 'nearest' })
   }
   function start(indices) {
     state.submitted = false
@@ -133,75 +137,87 @@ export function setView(ctx) {
     notice.setAttribute('role', 'alert')
     sheet.append(notice)
   }
-  const heading = el(
-    'h3',
-    'qset-title',
-    local('第 ', 'Question ') + (current + 1) + local(' 题　', '. ') + q.question,
-  )
-  heading.id = 'question'
-  heading.tabIndex = -1
-  sheet.append(heading)
-  if (q.diagram) sheet.append(nsView(q.diagram))
-  const options = box('qset-options')
-  options.setAttribute('role', submitted ? 'group' : 'radiogroup')
-  options.setAttribute('aria-labelledby', heading.id)
-  for (const [i, text] of q.options.entries()) {
-    const selected = i === answers[current]
-    const row = el(submitted ? 'div' : 'label', 'qset-option')
-    const letter = String.fromCharCode(65 + i)
-    if (!submitted) {
-      const input = el('input', '')
-      input.type = 'radio'
-      input.name = 'choice'
-      input.checked = selected
-      input.onchange = () => {
-        if (!input.checked || state.submitted) return
-        answers[current] = i
-        ctx.incomplete = false
-        update('.qset input:checked')
+  const groupList = box('qset-list' + (together ? ' ' + layout : ''))
+  for (const current of together ? active : [state.current]) {
+    const q = questions[current]
+    const group = box('qset-item')
+    group.id = 'item-' + current
+    const heading = el(
+      'h3',
+      'qset-title',
+      local('第 ', 'Question ') + (current + 1) + local(' 题　', '. ') + q.question,
+    )
+    heading.id = 'question-' + current
+    heading.tabIndex = -1
+    group.append(heading)
+    if (q.diagram) group.append(nsView(q.diagram))
+    const options = box('qset-options')
+    options.setAttribute('role', submitted ? 'group' : 'radiogroup')
+    options.setAttribute('aria-labelledby', heading.id)
+    for (const [i, text] of q.options.entries()) {
+      const selected = i === answers[current]
+      const row = el(submitted ? 'div' : 'label', 'qset-option')
+      const letter = String.fromCharCode(65 + i)
+      if (!submitted) {
+        const input = el('input', '')
+        input.type = 'radio'
+        input.name = 'choice-' + current
+        input.checked = selected
+        input.onchange = () => {
+          if (!input.checked || state.submitted) return
+          if (state.current !== current) state.hintOpen = false
+          state.current = current
+          answers[current] = i
+          ctx.incomplete = false
+          update('[name="choice-' + current + '"]:checked')
+        }
+        row.append(input)
+        if (selected) row.classList.add('qset-picked')
       }
-      row.append(input)
-      if (selected) row.classList.add('qset-picked')
+      row.append(el('span', '', letter + '. ' + text))
+      if (submitted && (selected || i === q.answer)) {
+        row.classList.add(i === q.answer ? 'qset-done' : 'qset-error')
+        const badge = el(
+          'strong',
+          '',
+          selected ? local('你的选择', 'Your answer') : local('正确答案', 'Correct answer'),
+        )
+        if (selected) badge.append(controlIcon(i === q.answer ? 'check' : 'cross'))
+        row.append(badge)
+      }
+      options.append(row)
     }
-    row.append(el('span', '', letter + '. ' + text))
-    if (submitted && (selected || i === q.answer)) {
-      row.classList.add(i === q.answer ? 'qset-done' : 'qset-error')
-      const badge = el(
-        'strong',
-        '',
-        selected ? local('你的选择', 'Your answer') : local('正确答案', 'Correct answer'),
+    group.append(options)
+    if (submitted) {
+      const details = box(
+        'qset-details',
+        el('strong', '', correct(current) ? local('答对了', 'Correct') : local('答错了', 'Incorrect')),
       )
-      if (selected) badge.append(controlIcon(i === q.answer ? 'check' : 'cross'))
-      row.append(badge)
+      const feedback = q.feedback?.[answers[current]]
+      if (feedback && feedback !== q.why) details.append(box('', feedback))
+      details.append(box('', el('b', '', local('解析　', 'Explanation ')), q.why))
+      group.append(details)
+    } else if (q.hint) {
+      const open = state.hintOpen && current === state.current
+      const toggle = button(
+        open ? local('收起提示', 'Hide hint') : local('查看提示', 'Show hint'),
+        () => {
+          state.current = current
+          state.hintOpen = !open
+          update('#question-' + current + ' ~ .qset-hint')
+        },
+        'qset-hint',
+      )
+      toggle.setAttribute('aria-expanded', open)
+      group.append(toggle)
+      if (open) group.append(box('qset-details', q.hint))
     }
-    options.append(row)
-  }
-  sheet.append(options)
-  if (submitted) {
-    const details = box(
-      'qset-details',
-      el('strong', '', correct(current) ? local('答对了', 'Correct') : local('答错了', 'Incorrect')),
-    )
-    const feedback = q.feedback?.[answers[current]]
-    if (feedback && feedback !== q.why) details.append(box('', feedback))
-    details.append(box('', el('b', '', local('解析　', 'Explanation ')), q.why))
-    sheet.append(details)
-  } else if (q.hint) {
-    const toggle = button(
-      state.hintOpen ? local('收起提示', 'Hide hint') : local('查看提示', 'Show hint'),
-      () => {
-        state.hintOpen = !state.hintOpen
-        update('.qset-hint')
-      },
-      'qset-hint',
-    )
-    toggle.setAttribute('aria-expanded', state.hintOpen)
-    sheet.append(toggle)
-    if (state.hintOpen) sheet.append(box('qset-details', q.hint))
-  }
 
+    groupList.append(group)
+  }
+  sheet.append(groupList)
   const actions = box('qset-actions')
-  if (active.length > 1) {
+  if (!together && active.length > 1) {
     const prev = button(local('上一题', 'Previous'), () => visit(active[position - 1]))
     const next = button(local('下一题', 'Next'), () => visit(active[position + 1]))
     prev.disabled = position === 0

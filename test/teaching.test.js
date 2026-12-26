@@ -17,11 +17,11 @@ test('natural learning questions invite illustrated explanations even without a 
   ]) {
     engine.prepare('session', q)
     assert.match(engine.hint('session'), /概念详解/)
-    assert.match(teaching(q), /学习配图·自动.*逐项配图.*静态小图.*交互/)
+    assert.match(teaching(q), /学习配图·自动.*帮助理解.*静态小图.*交互/)
     assert.doesNotMatch(teaching(q, 'auto', false), /学习配图/)
   }
   assert.match(teaching('怎么读 N-S 图中的条件判断？'), /伪代码.*完整实例/)
-  assert.doesNotMatch(teaching('讲一下什么是差分放大器', 'simple'), /逐项配图/)
+  assert.doesNotMatch(teaching('讲一下什么是差分放大器', 'simple'), /学习配图·自动/)
   for (const q of [
     '只给我一个提示，如何理解这个公式',
     '你好',
@@ -31,7 +31,7 @@ test('natural learning questions invite illustrated explanations even without a 
     '我明白了',
     '讲讲超导，不要画图',
   ]) {
-    assert.doesNotMatch(teaching(q), /逐项配图/, q)
+    assert.doesNotMatch(teaching(q), /学习配图·自动/, q)
   }
 })
 

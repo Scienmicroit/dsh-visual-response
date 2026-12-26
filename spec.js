@@ -109,6 +109,22 @@ function normalizeSeries(plot, chart) {
         changed = true
     }
   }
+  // A complete categorical matrix has a lossless default display. Never
+  // infer shares, interpolate a trend, or override a declared chart type.
+  if (
+    chart &&
+    plot &&
+    !Object.hasOwn(plot, 'kind') &&
+    Object.keys(plot).every((k) =>
+      ['labels', 'series', 'unit', 'orientation', 'stacked', 'y'].includes(k),
+    ) &&
+    Array.isArray(plot.labels) &&
+    Array.isArray(rows) &&
+    rows.every((row) => row && Object.keys(row).every((k) => k === 'name' || k === 'data'))
+  ) {
+    plot.kind = 'bar'
+    changed = true
+  }
   return changed
 }
 
@@ -430,7 +446,8 @@ export function validate(v) {
   if (v.type === 'board') boardItems(JSON.parse(v.content))
   if (v.type === 'drawing') checkDrawing(JSON.parse(v.content))
   if (v.type === 'lesson') {
-    const p = lesson
+    const p = unwrapQuiz(lesson)
+    if (p !== lesson) v = { ...v, content: JSON.stringify(p) }
     // Only normalize the outer lesson. Keep quiz payloads, nested diagrams
     // and each individual step subject to their original exact schemas.
     if (stripLessonDisplay(p, v.title)) v = { ...v, content: JSON.stringify(p) }
@@ -520,12 +537,18 @@ export function validate(v) {
       v = { ...v, content }
     }
     if (v.type === 'chart') {
+      check(chartKinds.includes(p.kind), 'Expected chart kind', 'content.kind', 103)
       check(
-        chartKinds.includes(p.kind) &&
-          Array.isArray(p.series) &&
-          p.series.length &&
-          p.series.length <= 16,
-        'Expected chart kind and 1–16 series',
+        Array.isArray(p.series) && p.series.length && p.series.length <= 16,
+        'Expected 1–16 series',
+        'content.series',
+        103,
+      )
+      check(
+        p.stacked === undefined || p.stacked === false || (p.kind === 'bar' && p.stacked === true),
+        'Invalid chart stacking',
+        'content.stacked',
+        103,
       )
       const xy = p.kind === 'scatter'
       check(
@@ -615,6 +638,30 @@ function stripLessonDisplay(p, title) {
     }
   }
   return changed
+}
+
+// Only unwrap a homogeneous set. Never infer missing choices, keys or grading.
+export function unwrapQuiz(p) {
+  if (!p || ![undefined, 'quiz', 'quizSet'].includes(p.kind)) return p
+  const field = ['steps', 'items', 'questions'].find((k) => Array.isArray(p[k]))
+  if (!field || (field === 'questions' && p.kind === 'quizSet')) return p
+  const items = p[field]
+  if (
+    !items.length ||
+    items.length > 12 ||
+    (p.title !== undefined && !string(p.title)) ||
+    !Object.keys(p).every((k) => [field, 'kind', 'title', 'layout'].includes(k)) ||
+    !items.every(
+      (q) =>
+        q &&
+        (q.kind === 'quiz' || q.kind === undefined) &&
+        typeof q.question === 'string' &&
+        Array.isArray(q.options),
+    )
+  )
+    return p
+  if (items.length === 1 && p.layout === undefined) return { kind: 'quiz', ...items[0] }
+  return { kind: 'quizSet', questions: items, layout: p.layout }
 }
 
 function lessonSpec(spec, p = JSON.parse(spec.content)) {
@@ -774,7 +821,11 @@ function lessonSpec(spec, p = JSON.parse(spec.content)) {
       'Expected rectangular matrix',
     )
   } else if (p.kind === 'quizSet') {
-    only('questions')
+    only('questions', 'layout')
+    check(
+      p.layout === undefined || ['horizontal', 'vertical', 'paged'].includes(p.layout),
+      'Invalid quiz layout',
+    )
     check(
       list(p.questions, 12) && p.questions.length >= 2,
       local('联合测验需要 2–12 题', 'A quiz set needs 2–12 questions'),

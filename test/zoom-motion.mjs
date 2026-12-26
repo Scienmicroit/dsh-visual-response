@@ -60,12 +60,18 @@ export async function zoomMotion(page, slider, stage, button, settled) {
     await direct()
     assert.equal(await meter.evaluate((m) => m.getAnimations({ subtree: true }).length), 0)
     assert.equal((await timing()).press[0], '0s')
-    await button('放大').click()
-    await page.waitForFunction(() => document.querySelector('.vr-rail input').valueAsNumber > 0)
+    const step = async (name, percent) => {
+      await button(name).click()
+      await page.waitForFunction(
+        (value) => document.querySelector('.vr-rail input').getAttribute('aria-valuetext') === value,
+        percent.toFixed(1) + '%',
+      )
+    }
+    await step('放大', 30)
     await direct()
-    await slider.press('Home')
+    await step('缩小', 25)
     await direct()
-    assert.equal(await slider.getAttribute('aria-valuetext'), '25.0%')
+    assert(await button('缩小').isDisabled())
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     // Drive several different targets in a single turn, including a width
     // change and a reversal. Every input must have its own new digit motion.
@@ -106,6 +112,14 @@ export async function zoomMotion(page, slider, stage, button, settled) {
       (s) => new DOMMatrixReadOnly(getComputedStyle(s.querySelector('#root')).transform).a,
     )
     assert(Math.abs(actual - 0.999) < 0.001)
+    // Reverse from a fractional slider value, then step during animation.
+    await step('缩小', 90)
+    await step('放大', 100)
+    await step('放大', 110)
+    await step('放大', 120)
+    await step('缩小', 110)
+    await settled()
+    await direct()
     await page.setViewportSize({ width: 380, height: 680 })
     await slider.hover()
     const tip = await meter.boundingBox()

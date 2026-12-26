@@ -1,7 +1,7 @@
 import { local } from '../locale/language.js'
 import { nsView } from './ns.js'
 import { box, el } from './view.js'
-import { quizState } from './quiz-state.js'
+import { picked, quizState } from './quiz-state.js'
 import { prediction } from './predict.js'
 
 function action(text, run, cls = '') {
@@ -123,8 +123,7 @@ export function setupPractice(ctx, restored) {
 // Keep only the current selection and local disclosure state. Neither a
 // hint request nor a replay is a grade or a request to the model.
 export function setupQuiz({ lesson: p, state }, restored) {
-  if (Number.isInteger(restored.choice) && restored.choice >= 0 && restored.choice < p.options.length)
-    state.choice = restored.choice
+  if (picked(p, restored.choice)) state.choice = restored.choice
   if (p.hint && restored.hintOpen === true) state.hintOpen = true
   if (Number.isSafeInteger(restored.tries) && restored.tries > 0) state.tries = restored.tries
 }
@@ -141,28 +140,48 @@ export function quiz(ctx) {
     ctx.root.querySelector(focus)?.focus({ preventScroll: true })
   }
   if (p.diagram) sheet.append(nsView(p.diagram))
-  if (chat) {
-    const status = el(
-      'div',
-      'muted',
-      chosen
-        ? local('已发送选项 ', 'Sent option ') +
-            String.fromCharCode(65 + state.choice) +
-            local('，请在对话中查看判定和解析。', '. See the conversation for the explanation.')
-        : !ctx.sendChoice
-          ? local('请回到原对话作答。', 'Return to the original conversation to answer.')
-          : ctx.sending
-            ? local('正在发送所选项…', 'Sending your choice…')
-            : ctx.sendFailed
-              ? local(
-                  '未能发送，请检查当前会话后重新选择。',
-                  'Could not send. Check this chat and select again.',
-                )
-              : local(
-                  '点击选项会自动发送到当前对话，由 AI 判定并解析。',
-                  'Selecting an option sends it to this chat for AI grading and explanation.',
-                ),
+  const group = ctx.group
+  const locked = chosen || !ctx.sendChoice || group?.waiting || group?.busy
+  function message() {
+    if (chosen)
+      return (
+        local('已发送选项 ', 'Sent option ') +
+        String.fromCharCode(65 + state.choice) +
+        local('，请在对话中查看判定和解析。', '. See the conversation for the explanation.')
+      )
+    if (!ctx.sendChoice)
+      return local('请回到原对话作答。', 'Return to the original conversation to answer.')
+    if (group.waiting)
+      return local('请等本轮题卡生成完毕后再作答。', 'Wait for this reply to finish before answering.')
+    if (group.busy) return local('正在提交…', 'Submitting…')
+    if (group.failed)
+      return group.batch
+        ? local(
+            '提交失败，已保留选择。请检查会话后重新提交。',
+            'Submission failed. Your choices are saved. Check the chat and retry.',
+          )
+        : local(
+            '未能发送，请检查当前会话后重新选择。',
+            'Could not send. Check this chat and select again.',
+          )
+    if (group.batch)
+      return (
+        local('本轮已完成 ', 'Cards completed ') +
+        group.done +
+        ' / ' +
+        group.total +
+        local(
+          ' 张题卡。可修改选择，全部完成后一次提交给 AI 判题。',
+          '. You can change your choices. Submit once for AI grading when all cards are complete.',
+        )
+      )
+    return local(
+      '点击选项会自动发送到当前对话，由 AI 判定并解析。',
+      'Selecting an option sends it to this chat for AI grading and explanation.',
     )
+  }
+  if (chat) {
+    const status = el('div', 'muted', message())
     status.setAttribute('role', 'status')
     status.tabIndex = -1
     choices.append(status)
@@ -173,10 +192,7 @@ export function quiz(ctx) {
     const label = chat && !prefixed ? letter + '. ' + item : item
     const button = action(label, (event) => {
       if (chat) {
-        if (!event.isTrusted || chosen || ctx.sending || !ctx.sendChoice) return
-        ctx.sending = true
-        ctx.sendChoice(i)
-        update('.quiz [role=status]')
+        if (event.isTrusted && !locked) ctx.sendChoice(i)
         return
       }
       if (i === state.choice) return
@@ -185,14 +201,21 @@ export function quiz(ctx) {
       ctx.grade(i === p.answer)
       update('.quiz [aria-pressed=true]')
     })
-    button.setAttribute('aria-pressed', state.choice === i)
-    if (chat) button.disabled = chosen || ctx.sending || !ctx.sendChoice
+    button.setAttribute('aria-pressed', (state.choice ?? group?.pick) === i)
+    if (chat) button.disabled = locked
     else if (state.choice === i) button.className = correct ? 'right' : 'wrong'
     choices.append(button)
   })
   sheet.append(choices)
   const controls = box('quiz-actions')
-  if (p.hint && !chosen && !ctx.sending) {
+  if (chat && group?.batch && !chosen) {
+    const submit = action(local('统一提交 AI 判题', 'Submit all for AI grading'), (event) => {
+      if (event.isTrusted && !submit.disabled) ctx.submitQuiz()
+    })
+    submit.disabled = locked || group.done !== group.total
+    controls.append(submit)
+  }
+  if (p.hint && !chosen && !group?.busy) {
     const toggle = action(
       state.hintOpen ? local('收起提示', 'Hide hint') : local('给我提示', 'Hint'),
       () => {

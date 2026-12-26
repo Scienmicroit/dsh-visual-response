@@ -54,6 +54,10 @@ export async function png(chartImage) {
     '"><foreignObject width="100%" height="100%">' +
     serialized +
     '</foreignObject></svg>'
+  return rasterize(svg, width, height, chartImage)
+}
+
+export async function rasterize(svg, width, height, chartImage) {
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
   await img.decode()
@@ -73,7 +77,7 @@ export async function png(chartImage) {
       0,
       0,
       canvas.width,
-      root.querySelector('.function-primary').offsetHeight * scale,
+      document.querySelector('#root .function-primary').offsetHeight * scale,
     )
   }
   context.drawImage(img, 0, 0, canvas.width, canvas.height)

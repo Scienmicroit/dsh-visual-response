@@ -206,6 +206,22 @@ test('explicit temporary arrays are matched against the entire pass, not just it
   )
   assert.equal(sortOverview('bubble', [3, 2, 1])[1].sorted, -1)
 })
+test('step scope survives semicolons until a new claim or sentence', async () => {
+  for (const text of [
+    '第 2 趟插入一个数；先移动较大的元素；一共后移 1 次。',
+    '这一步从右向左查找；总计比较两次。',
+    'Pass 1 inserts the next key; a total of 1 shift.',
+  ])
+    assert.deepEqual(await audit(sort, text), [])
+  for (const text of [
+    '第 2 趟后移一次；全程共后移 4 次。',
+    '第 2 趟后移一次。总共后移 4 次。',
+    '第 2 趟后移一次；\n总共后移 4 次。',
+  ])
+    assert.match((await audit(sort, text))[0], /全程后移 3/)
+  assert.match((await audit(sort, '第1轮后移1次；第2轮后移2次。'))[0], /第 2 趟后移 1/)
+  assert.match((await audit(paired, '甲的数据如下；甲最高值为40件。'))[0], /36/)
+})
 test('subtotals and uniqueness are distinct from global counts', async () => {
   for (const text of [
     '这一趟共比较 1 次。',

@@ -27,6 +27,7 @@ main{position:relative;height:100%}
 [data-kind=board] main,[data-kind=drawing] main,[data-kind=lesson] main,[data-kind=svg] main,[data-kind=interactive] main,[data-kind=formula] main,[data-kind=diagram] main{display:grid;height:auto;padding:12px}
 .function-detail{container:figure / inline-size}
 main svg{max-width:100%;height:auto;margin:auto;display:block}
+[data-kind=chart] main svg,[data-kind=function] main:not(.function-detail) svg,.function-canvas svg{height:100%;width:100%}
 [data-kind=interactive] svg[viewBox],[data-kind=diagram] main>svg{width:100%}
 [data-kind=svg] main>svg{pointer-events:none}
 [data-action]{cursor:pointer}

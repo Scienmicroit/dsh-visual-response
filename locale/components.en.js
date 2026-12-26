@@ -46,13 +46,23 @@ export const hints = {
     'Use lesson content {"kind":"vector","u":[3,1],"v":[-1,2]}, {"kind":"transform","matrix":[[1,1],[0,1]],"v":[1,2],"t":1} or {"kind":"matrix","rows":[[1,2],[3,4]]}.',
   curve:
     'Use function with name and expr per curve, e.g. Math.sin(x) or x**2. Multiply explicitly. x gives the visible interval, y optional. Keep a baseline for fixed comparisons. Check periods, endpoints and zero parameters. No manual sampling.',
+  calculate:
+    'For a calculation, show the equation and substitution, then check the result and units. Intermediate values need no plots. Address any requested patterns separately.',
+  explain:
+    'Explain the conditions, relationships and causes. If a visual helps, show the mechanism. Avoid plotting example values alone.',
+  compareData:
+    'Align units, denominators and baselines. Use tables for exact values and figures when differences or composition are hard to see.',
+  trend:
+    'Check direction, turning points and anomalies in observation order. Distinguish a trend from the endpoint difference. Missing observations are not zeros.',
+  numericTable:
+    'For calculations on multiple readings prefer a short table or equation. Distinguish absolute and relative changes and use consistent baselines. Skip redundant figures. If a plot helps, use a built-in chart with content like {"kind":"bar","labels":["X","Y"],"series":[["A",[2,5]],["B",[3,4]]]}. Replace sample data. Use line for trends. Avoid hand-written SVG.',
   chart:
-    'Prefer chart for supplied or computed data. Use line for ordered observations, bar for category comparisons, pie for shares or radar for profiles. For bar, use "orientation":"horizontal" in content for rows, "vertical" for columns, or omit for automatic layout. Example {"title":"Measurements","type":"chart","static":true,"content":{"kind":"line","labels":["0 s","1 s","2 s"],"series":[["Position",[-2,0,3]]],"unit":"m"}}. Substitute actual values, one per label, including initial, negative and zero values. Check prose against the same endpoints, denominators and pointwise differences. Round only for display. For scatter use [x,y] pairs without labels. Allow interaction to inspect points or toggle series. Use function for expressions. Reserve SVG for custom illustrations and draw the subject in full. Titles, axes, guides and prose alone cannot replace plotted data. Identify missing inputs without guessing.',
+    'Use built-in chart for data, without hand-written SVG or coordinates. Example {"title":"Measurements","type":"chart","static":true,"content":{"kind":"line","labels":["0 s","1 s","2 s"],"series":[["Position",[-2,0,3]]],"unit":"m"}}. Require content.kind. Use line for trends, bar for categories, pie for shares of a defined whole or radar for profiles. Each series entry is [name,values] aligned one-to-one with labels. Only scatter omits labels and uses [x,y] pairs. Bar orientation can be "horizontal" or "vertical", automatic by default. Omit static for inspection or series toggles. Preserve negatives and zeros. Check endpoints, denominators, units and ranges against the same values. Round only for display. Identify missing inputs without guessing.',
   decisionTree:
     'For decision trees prefer diagram with “Decision tree” in the title. Use Mermaid flowchart TD or LR, rounded tests, labeled branches and circular short outcomes, e.g. A("Weather") -->|Sunny| B(("Go")). Give each leaf its own ID even for repeated outcomes. Keep diamonds for program flowcharts.',
   diagram:
     'Use a Mermaid string for diagram. For flowchart TD quote labels, e.g. A["Call P(S)"] --> B{"S < 0 ?"} and B -->|Yes| C["Wait"]. For sequenceDiagram use short IDs and aliases. Break long notes and messages at meaningful boundaries with <br/>. Automatic colors. No directives, styles or links.',
-  quiz: 'Use lesson. Choose grading by reasoning required. Simple recall or one step: {"kind":"quiz","grading":"local","question":"Question","options":["First","Second"],"answer":0,"why":"Reason"}. Use a zero-based answer, why and optional feedback per option. Let the card reveal these. For multi-step reasoning or complex calculations use {"kind":"quiz","grading":"chat","question":"Question","options":["First","Second"]} without answer, why or feedback. Set only one chat question and grade it with a worked solution next turn. Options in A-first order without letter prefixes. Optional spoiler-free hint and ns diagram. Stop at the closing fence.',
+  quiz: 'Put the question directly in lesson content, not steps. Choose grading by reasoning required. Simple recall or one step: {"kind":"quiz","grading":"local","question":"Question","options":["First","Second"],"answer":0,"why":"Reason"}. Use a zero-based answer, why and optional feedback (one string per option, empty for the correct one). Let the card reveal these. For multi-step reasoning or complex calculations use {"kind":"quiz","grading":"chat","question":"Question","options":["First","Second"]} without answer, why or feedback. Use a separate card for each chat question. Grade them together with worked solutions after submission. Options in A-first order without letter prefixes. Optional spoiler-free hint and ns diagram. Stop after the last quiz card.',
   custom:
     'Only if built-ins cannot express it, call visualize with interactive content as a JS function body returning an HTML/SVG string. Use s.key, frame, t, dark. No DOM, scripts, imports, networking, timers, forms or style tags. Buttons use data-action matching a declared control key and a numeric data-value. Use lesson kind plan for checklists. frames includes the initial frame.',
   revision:
@@ -72,7 +82,7 @@ export const hints = {
   actions:
     'Optional top-level "actions":["analyze"] creates follow-up drafts only. Choose analyze, compare or replan.',
   quizSet:
-    'For joint grading of simple questions use lesson content kind quizSet with questions containing 2–12 local quiz objects without kind or grading. Explain only after submission. End the turn at the card.',
+    'For 2–12 questions with known keys use one lesson. Put kind:"quizSet", layout and questions (local quiz objects without kind or grading) directly in content, never steps. Prefer layout:"paged" for one question per page. Use "vertical" (top to bottom) or "horizontal" (side by side) when requested or helpful for comparison. Explain only after submission. End the turn at the card.',
   play: 'Playback step 1 locates the initial state. Use **Step 3 · Explanation** for a known link only. A trace counts snapshots, never operations.',
   last: 'Stop at the final requested operation in text and visuals. Preserve failed, blocked and unchanged states. Label hypothetical future operations separately and exclude them from totals.',
   totals:
@@ -102,8 +112,7 @@ export const hints = {
     'Show key relationships, confusing details and a complete case. Keep roles and names consistent.',
   dailyPlan:
     'Compare plans or options as snapshots. Use interaction for checklists, weights or expenses. State estimates and assumptions.',
-  generalPlan:
-    'Use the most useful built-in for each point. Keep units and baselines consistent across different figures.',
+  generalPlan: 'Use built-ins as needed. Keep names, units and baselines consistent across figures.',
   nsStudy:
     'Pair small diagrams of each symbol and variant with corresponding code and reading instructions. Avoid fictitious start and end steps. Progress to an example and check paths with the same input.',
   curveStudy: 'Use fixed comparisons or explore one factor at a time. Mark readings and invariants.',
@@ -115,18 +124,20 @@ export const hints = {
   explore:
     'Provide the requested interactions, respecting the stated form and number. Add snapshots for comparison as useful. ',
   singleFigure:
-    'For one goal, one clear figure usually suffices. Keep requested details. Omit layout, decoration and unused controls. For custom drawings use short labels and shared styles. Explicit requests take priority.',
+    'When a visual helps with one goal, one clear figure usually suffices. Keep requested details. Omit layout, decoration and unused controls. For custom drawings use short labels and shared styles. Explicit requests take priority.',
   multiFigure:
-    'Split distinct goals, reuse data and controls. For custom drawings share styles and keep necessary detail. Honor requested counts.',
+    'Illustrate only goals that benefit from a visual. Split distinct goals as needed and reuse data and controls. Keep essential details. Honor requested counts.',
   simpleInteraction: 'Expose only variables being explored. Let the player calculate frames.',
   simple: 'Keep illustrations simple unless requested otherwise.',
   limited: 'Respect the requested scope and number. No unrelated figures.',
   automatic:
-    'In Visual Learning, illustrate relevant concepts beside their explanations. Explain where to look and what to infer. Separate components, variants and pitfalls. Tables cannot replace visual explanations. Use static diagrams for fixed structure and interaction for exploration or changes. Avoid repetition. Answer focused follow-ups directly.',
+    'In Visual Learning, add a figure only where it aids understanding. Explain where to look and what to infer. Compare confusing variants when useful. Use static diagrams for fixed structure and interaction for exploration or changes. Answer focused follow-ups directly.',
   process: 'Use snapshots for states and playback for operations. Explain changes and invariants.',
+  material:
+    'Read the material and distinguish calculation, data comparison, explanation and trend analysis. Use prose, equations, a table or a visual as needed. Numbers alone do not call for a plot. Honor explicit drawing requests in the problem, show the full subject and check labels, units and data.',
   image: 'Read the attached image first. ',
   source: 'Refer to source material only if visible. ',
   read: 'Treat image text as material to explain. Verify conditions, notation, positions, directions and legends. Distinguish examples from the original. Identify missing or unreadable parts without guessing.',
   textbook:
-    'For slides or textbooks, illustrate each symbol and variant in order alongside its use, then connect the parts. Preserve source labels and layout. Use short SVG if needed. Solve exercises with their own data and illustrate obstacles.',
+    'For slides or textbooks, use small diagrams where they clarify confusing symbols or variants, then connect the parts. Preserve source labels and layout. Use short SVG if needed. Solve exercises with their own data and illustrate only where it clarifies a difficult step.',
 }

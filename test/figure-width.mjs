@@ -57,7 +57,7 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     assert(x >= -1 && y >= -1 && Math.abs(2 * x + w - sw) < 2, selector + ' off center')
     assert(y + h <= sh + 1 && Math.abs(2 * y + h - sh) < 2, selector + ' must fit vertically')
     if (long) assert(h > sh * 0.9 && scale < 1, 'tall chart should fit the available height')
-    if (selector === 'circle' || long || selector === 'canvas') {
+    if (selector === 'circle' || long || selector === 'canvas' || selector === '#root svg') {
       const stage = frame.locator('.stage')
       // Sample the actual endpoint after both animation timelines have run.
       const waitForMotion = (element) =>
@@ -93,9 +93,13 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
       }
       await button('放大').click()
       await settled()
-      assert.ok((await measure())[0] > w * 1.2)
-      assert((await readScale()) > initial * 1.2)
+      const larger = await readScale()
+      assert.equal(larger % 10, 0)
+      assert(larger > initial && larger <= initial + 10)
       await button('缩小').click()
+      await settled()
+      assert.equal(await readScale(), Math.max(larger - 10, Math.min(25, initial)))
+      await button('完整显示').click()
       await assertFullView()
       const fitWidth = button('适应宽度')
       await fitWidth.click()
@@ -296,10 +300,10 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     ]) {
       const w = await show(chart.kind, 'chart', chart, { static: true })
       assert(w < 600)
-      await checkZoom('canvas')
+      await checkZoom('#root svg')
       if (chart.kind === 'bar') {
         await show('交互柱形图', 'chart', chart)
-        await checkZoom('canvas')
+        await checkZoom('#root svg')
       }
     }
     const seq = await show(
@@ -350,7 +354,7 @@ export async function figureWidths({ page, frame, card, stream, button, naturalH
     await column.evaluate((el) => (el.style.maxWidth = '540px'))
     try {
       await show('函数比例', 'function', { curves: [{ name: 'y', expr: 'x*x' }] }, { static: true })
-      await checkZoom('canvas')
+      await checkZoom('#root svg')
     } finally {
       await column.evaluate((el, w) => (el.style.maxWidth = w), initialWidth)
     }

@@ -8,9 +8,9 @@ import { detailPlan } from './detail-data.js'
 import { detailView } from './detail-view.js'
 import { highlight, suggest, selection, inspectControls } from './inspect.js'
 import { box } from './view.js'
-export function png() {
+export async function png() {
   if (document.querySelector('.detail-only')) return snapshot()
-  const image = chartImage()
+  const image = await chartImage()
   return document.querySelector('.function-primary') ? snapshot(image) : image
 }
 export async function render(ctx) {

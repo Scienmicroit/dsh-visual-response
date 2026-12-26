@@ -14,13 +14,13 @@
 
 ## Installation
 
-Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.0) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
+Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.1) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
 
-To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.6.0. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
+To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.6.1. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
 
 ```sh
-dsh plugin --profile desktop add dsh-visual-response@1.6.0
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.0.tgz
+dsh plugin --profile desktop add dsh-visual-response@1.6.1
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.1.tgz
 ```
 
 ## Examples
@@ -34,14 +34,14 @@ Open an example below to try the card, or adapt the prompt to your own data in *
 | [Project checklist](https://scienmicroit.github.io/dsh-visual-response/en.html#launch) | We launch our new website on Friday. Make a checklist for before, during and after launch. Show progress as I check off tasks. |
 | [Monthly budget](https://scienmicroit.github.io/dsh-visual-response/en.html#budget) | My income is 8,000 CNY a month. I spend 2,800 on rent, 1,600 on food, 400 on transport and 600 on other expenses. Let me edit the amounts and see the spending breakdown and balance. |
 
-Choose **Follow up** on a card to ask for a change, such as “Show the daily averages for both channels in a grouped bar chart.” Review the draft and send it. You can download a PNG or an offline HTML file to share. Built-in charts also support CSV export.
+Choose **Follow up** on a card to ask for a change, such as “Show the daily averages for both channels in a grouped bar chart.” Review the draft and send it. You can download a PNG or an offline HTML file to share. If the whole figure is vector-based, you can also download an SVG that stays sharp at any zoom level. Built-in charts support CSV export.
 
 In **Visual Learning**, [explore the sine curve](https://scienmicroit.github.io/dsh-visual-response/en.html#sine), [step through insertion sort](https://scienmicroit.github.io/dsh-visual-response/en.html#sort), [predict the next node in a binary tree](https://scienmicroit.github.io/dsh-visual-response/en.html#tree) or [take a queue quiz](https://scienmicroit.github.io/dsh-visual-response/en.html#quiz).
 
-<details>
-<summary>See the learning animation, prompts and quiz cards</summary>
-
 [![Moving the angle slider keeps the point on the unit circle at the same height as the corresponding point on the sine curve.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-en.gif)](https://scienmicroit.github.io/dsh-visual-response/en.html#sine)
+
+<details>
+<summary>See sample prompts, a binary tree walkthrough and a queue quiz</summary>
 
 > **Try asking**　Why does the sine curve look like a wave? Show the unit circle next to the curve and let me change the angle to compare the heights of the two points.
 
@@ -53,25 +53,6 @@ In **Visual Learning**, [explore the sine curve](https://scienmicroit.github.io/
 </details>
 
 The demo site is built independently. Only the sample cards use the plugin’s renderer. They use fixed data and make no model calls. The content and appearance of cards in DSH depend on the model you choose.
-
-## Possible issues in 1.6.0
-
-- **Missing figures** — If the model promises a figure but omits it, the plugin may request one more reply. This consumes additional model usage. The check may trigger unnecessarily or miss an omission. If a figure is still missing, ask for it separately and specify the data to plot.
-- **Themes and tall figures** — Changing the theme leaves existing figures unchanged. Inline cards may use the default style if the model omits the theme. Click a tall static figure’s thumbnail to read it full screen.
-- **Recovery** — Copies take extra space. Older cards and cards without a valid copy may be unrecoverable. If a card opens from a copy, export it while you can. The original file remains unchanged.
-- **Progress** — If a notice says that progress is held in the current window, check local storage and reopen the card to retry saving before closing the window. Unsaved progress can be lost when the window closes.
-
-### Switching back to 1.4.0
-
-**If you cannot resolve the issue, we recommend switching to [1.4.0](https://github.com/Scienmicroit/dsh-visual-response/releases/tag/v1.4.0).** That version lacks figure themes, missing-figure detection and recovery from copies.
-
-1. In 1.6.0, export important cards as offline HTML and back up `$DSH_HOME/dsh-visual-response/` (normally `~/.dsh/dsh-visual-response/`). **Version 1.4.0 cannot read cards with an `appearance` field**, including inline figures and saved records. You can still open the HTML exports or reinstall 1.6.0 and return to the original chat.
-2. If any records are compressed, go to **Settings → Visual preferences → Figure storage and usage**, check usage and select **Restore JSON**. This leaves theme fields in place.
-3. Quit the DSH desktop app, run the following command and reopen DSH.
-
-```sh
-dsh plugin --profile desktop add dsh-visual-response@1.4.0
-```
 
 ## Usage
 
@@ -94,22 +75,30 @@ The button hides when the selected preset's tool permissions or prompt configura
 Both PTC and Minimal support visual preferences and answer detail. The model can embed built-in charts directly. When a tool call is needed, PTC calls `tools.visualize` through `run_code`, while Minimal calls `visualize` directly. Preferences leave DSH tool permissions unchanged.
 
 - **Visual preference** (配图偏好) offers Auto, Rich, Minimal, and Off. Depending on the question, the model can use static diagrams, interactive demos, or both, and split them across multiple cards.
-- **Explanations and figures** adapt to the request. Visual Learning considers the complexity of the question and recent practice. A single goal usually gets one figure. You can request more detail, a specific format, or a different number of figures.
+- **Explanations and figures** adapt to each question. Visual Learning considers complexity and recent practice. Calculations favor equations, explanations highlight relationships, and charts can help compare data or show trends. Even in Rich mode, a clear answer in prose, equations or a table may need no figure. Each follow-up gets a fresh decision. You can ask to reuse the previous format or specify the number of figures, format or level of detail.
 - **Figure theme** under **Settings** → **Visual preferences** offers Default, Academic, Textbook, Infographic and Auto. Auto asks the model to choose. Each new card keeps its theme when you change settings. Inline cards that omit the theme use Default. Explicit colors in custom figures are preserved.
 - **Answer detail** (回答详尽度) controls how much explanation you get, independently of reasoning effort. Use the DSH model menu to adjust reasoning effort.
 - In Visual Chat and Visual Learning, use **Conversation tools** (本会话工具) to adjust web access and read-only file access. DSH permissions still apply.
 - **Switch replies.** When one inline card fails to parse, the plugin first requests just that card. A valid replacement appears in place, keeping the surrounding text and other cards. If an automatic repair produces a second reply, use the arrows below the answer to switch between versions. The second reply appears by default. Copy uses the visible version. Switching does not send another request to the model.
-- Depending on the card, you can play a demo, adjust parameters, copy text, or view the card in full screen. Open **Download** to save a PNG or an offline HTML file. Open **More actions** to view the source, reset the card, or request a repair for just that figure. **Follow up** (追问) updates an untouched draft from the same card. If you have written your own text, choose whether to append or cancel. You send the draft yourself. Offline HTML preserves the interface language and supported card state at export. Check any inputs and quiz responses before sharing.
-- **Reading a figure.** Click a tall static figure’s thumbnail to open it. Line patterns and markers distinguish multiple series. Full screen opens with the entire figure in view at its original aspect ratio. Use **Zoom out**, **Zoom in**, the slider between them, or a trackpad pinch to zoom. Use the wheel to scroll vertically or swipe with two fingers to scroll in any direction. Choose **Fit width** for tall figures. Double-click the figure or choose **Fit all** to see it all again. You can still drag to rotate 3D surfaces.
-- **Card diagnostics.** Open **More actions → Card diagnostics** to see generation, loading and first render times. Generation starts when the first partial card arrives. If you see a layout warning, choose **Show locations** to identify the affected objects. **Repair this figure** prepares a draft for you to review and send.
+- Depending on the card, you can play a demo, adjust parameters, copy text, or view the card in full screen. Open **Download** to save a PNG, an SVG (for fully vector-based figures), or an offline HTML file. Open **More actions** to view the source, reset the card, or request a repair for just that figure. **Follow up** (追问) updates an untouched draft from the same card. If you have written your own text, choose whether to append or cancel. You send the draft yourself. Offline HTML preserves the interface language and supported card state at export. Check any inputs and quiz responses before sharing.
+- **Reading a figure.** Click a tall static figure’s thumbnail to open it. Line patterns and markers distinguish multiple series. Full screen opens with the entire figure in view at its original aspect ratio. The zoom buttons move in steps of 10 percentage points. From 113%, **Zoom in** goes to 120% and **Zoom out** goes to 110%. Drag the slider or pinch on a trackpad for continuous zoom. Use the wheel to scroll vertically or swipe with two fingers to scroll in any direction. Choose **Fit width** for tall figures. Double-click the figure or choose **Fit all** to see it all again. You can still drag to rotate 3D surfaces.
+- **Card diagnostics.** Open **More actions → Card diagnostics** to check how the card is rendered, whether you can export it as SVG, and how long generation, loading and the first render took. Generation starts when the first partial card arrives. If you see a layout warning, choose **Show locations** to identify the affected objects. **Repair this figure** prepares a draft for you to review and send.
 - **Checking data.** On built-in charts, use **More actions** → **View data** to copy original values or **Download** → **CSV** to save all series, including hidden ones. Freehand SVGs have no source table. Layout and missing-data warnings are advisory.
-- **Quizzes.** A simple question shows the answer and explanation in the card after you choose. A complex question tells you before you select that your choice will send a grading request to the current chat. For older questions, the request quotes the question and its options. The model explains the result in a new turn, which uses model tokens. Offline HTML sends nothing. Quiz sets show solutions after submission.
+- **Quizzes.** A single simple question shows feedback in the card. Quiz sets default to one question per page. The model can also arrange questions vertically or side by side, wrapping on narrow screens. Submitting keeps the layout, shows feedback and an explanation below each question, and takes you to the first missed question, if any. A single AI-graded question sends your choice immediately. When one reply contains several quiz cards, you can change your AI-graded answers. Complete all cards, then select **Submit all for AI grading** to send those questions and choices in one message. AI grading uses model tokens. Offline HTML sends nothing. For a quiz set, **Follow up** requests a hint before submission. After submission, it drafts a review with your choices, results and missed question numbers. You decide when to send it.
 
 ## Known limitations
 
-- **Flowcharts.** Two-way decisions branch from the left and right corners of a diamond in vertical charts and from the top and bottom in horizontal charts. In Mermaid flowcharts, branches and joins at ordinary nodes can share a short segment. Count the original connections when calculating the number of edges. Cycles, subgraphs, complex many-to-many connections and individually styled edges keep separate routes.
+### Card generation, display and storage
 
+- **Missing figures.** If the model promises a figure but leaves it out, the plugin may request another reply. The check can miss an omission or trigger unnecessarily. If the figure is still missing, ask for it separately and specify the data to plot.
 - **Model output and validation.** The plugin checks some explicit values, proportions, ranges, directions and operation counts against the initial card data. The data view shows extrema and first-to-last changes for bars and lines, or shares for pie charts. Percentage change is omitted for nonpositive starting values. A clear conflict can trigger a short correction. This shares the one extra request per turn with invalid or missing figures and can cost additional tokens. Ambiguous claims are skipped. Verify the inputs, comparisons across scenarios and freeform drawings yourself.
+- **Themes and tall figures.** Changing the theme leaves existing cards unchanged. Inline cards may use the default style if the model omits the theme. Click the thumbnail of a tall static figure to view it in full screen.
+- **Card recovery.** Recovery copies take up extra space. Older cards and cards without a valid copy may be unrecoverable. If a card opens from a copy, export it promptly. The original file remains unchanged.
+- **Saving progress.** If a notice says your progress is stored only in the current window, check the available local storage and reopen the card to retry saving. Closing the window may discard unsaved progress.
+
+### Charts and simulations
+
+- **Flowcharts.** Two-way decisions branch from the left and right corners of a diamond in vertical charts and from the top and bottom in horizontal charts. In Mermaid flowcharts, branches and joins at ordinary nodes can share a short segment. Count the original connections when calculating the number of edges. Cycles, subgraphs, complex many-to-many connections and individually styled edges keep separate routes.
 - **Checklists and recursion trees.** A plan supports up to 12 stages and 60 tasks in total. Markdown checkboxes are read-only. Older custom checklists can be restored when their tasks and groups are unambiguous. Built-in recursion trees use the same run as playback. Merge sort gives the left half the extra item. Quicksort uses the last element as pivot. Only some explicit steps in free-form diagrams and prose can be checked.
 - **Playback and counts.** The first playback position shows the initial state. Completed operations, visits, and clock cycles start at zero. A failed or blocked attempt can still appear in the history. Sorting demos count passes, partitions, or merges according to the algorithm and show heap construction separately. In a generic trace, the playback index identifies a snapshot. Static excerpts do not automatically number operations.
 - **Simulation scope.** Sorting demos support up to 50 numbers, or 12 in a static overview. Static data structure and system simulations show the final state. Long tables may show only the last few rows. Use the interactive version to inspect intermediate steps.
@@ -117,7 +106,19 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
   - Loading a page into an empty frame counts as a page fault. Only evictions count as replacements. CPU scheduling starts at time zero and includes idle time.
   - The five-stage pipeline assumes in-order, single-issue execution. Write-back (WB) writes before instruction decode (ID) reads in the same cycle. The simulation does not model branch prediction.
 - **Data and math.** Proportions are undefined when the total is zero. Function plots use a finite set of samples and can miss very narrow features or rapid oscillations. A zoomed view is still a numerical approximation. Illustrative sketches may contain errors and are not drawn to scale. Do not use them as exact plots or mathematical proofs.
-- **Rendering and export.** Screen width, available fonts, and rendering limits can affect complex diagrams. 3D surfaces require WebGL. Custom demos run in a restricted QuickJS environment without direct access to the browser or external resources. PNG exports capture only the current view. Offline HTML exports omit DSH conversation features.
+- **Rendering and export.** Screen width, available fonts, and rendering limits can affect complex diagrams. 3D surfaces require WebGL. Custom demos run in a restricted QuickJS environment without direct access to the browser or external resources. Most built-in charts use SVG. The plugin switches to Canvas for large datasets and uses Canvas for adjustable function plots. In full screen, Canvas charts redraw at a higher resolution when you finish zooming in. A memory limit means they can still look blurry at very high zoom levels. PNG and SVG exports capture only the current view. Offline HTML exports omit DSH conversation features.
+
+### Switching back to 1.4.0
+
+If problems with cards persist after an upgrade, you can switch back to [1.4.0](https://github.com/Scienmicroit/dsh-visual-response/releases/tag/v1.4.0). This version lacks figure themes, missing-figure detection and recovery from copies.
+
+1. Export important cards as offline HTML and back up `$DSH_HOME/dsh-visual-response/` (normally `~/.dsh/dsh-visual-response/`). **Version 1.4.0 cannot read cards with an `appearance` field**, including inline figures and saved records. You can still open the HTML exports or reinstall the version you used before downgrading and return to the original chat.
+2. If any records are compressed, go to **Settings → Visual preferences → Figure storage and usage**, check usage and select **Restore JSON**. This leaves theme fields in place.
+3. Quit the DSH desktop app, run the following command and reopen DSH.
+
+```sh
+dsh plugin --profile desktop add dsh-visual-response@1.4.0
+```
 
 ## Data and history
 
@@ -134,7 +135,7 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 
 ## Development and testing
 
-Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.0/test/examples.js) for examples.
+Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.1/test/examples.js) for examples.
 
 ```sh
 npm ci

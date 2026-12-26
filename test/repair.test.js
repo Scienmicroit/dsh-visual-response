@@ -24,6 +24,63 @@ test('repair drafts contain bounded geometry and omit drawing text', () => {
 
 const fence = (raw) => '\n```dsh-visual\n' + raw + '\n```\n'
 const broken = fence('{"title":"do-not-copy","type":"chart","content":{}}')
+test('complete categorical data can render locally, including explicit stacks, without a retry', async () => {
+  const frame = (content) => JSON.stringify({ title: 'Readings', type: 'chart', content })
+  const data = {
+    categories: ['Spring', 'Summer', 'Fall'],
+    series: [{ label: 'East', values: [-3, 0, 1] }, ['West', [2, 4, 5]]],
+  }
+  for (const stacked of [true, false]) {
+    const raw = frame({ ...data, stacked })
+    assert.deepEqual(JSON.parse(parseInline(raw).content), {
+      kind: 'bar',
+      stacked,
+      labels: data.categories,
+      series: [
+        { name: 'East', data: [-3, 0, 1] },
+        { name: 'West', data: [2, 4, 5] },
+      ],
+    })
+    assert.deepEqual(await problems(fence(raw)), [])
+  }
+  assert.equal(JSON.parse(parseInline(frame({ ...data, chartType: 'line' })).content).kind, 'line')
+  for (const extra of [
+    { kind: 'unsupported' },
+    { type: 'unknown' },
+    { kind: 'line', stacked: true },
+    { stacked: 'true' },
+    { labels: ['conflict'] },
+    { series: [data.series[0], ['West', [2]]] },
+    {
+      series: [
+        [
+          'XY',
+          [
+            [1, 2],
+            [3, 4],
+            [5, 6],
+          ],
+        ],
+      ],
+    },
+    { series: [['East', [1, '2', 3]]] },
+    { series: Array(17).fill(data.series[0]) },
+    { series: [{ name: 'X', data: [1, 2, 3], type: 'line' }] },
+  ])
+    assert.throws(() => parseInline(frame({ ...data, ...extra })))
+  for (const en of [false, true]) {
+    const [kind] = await problems(broken, undefined, en)
+    assert.match(kind, /content\.kind.*bar.*line.*SVG/)
+    const [values] = await problems(
+      fence(frame({ kind: 'bar', labels: ['a'], series: [['secret', [1, 2]]] })),
+      undefined,
+      en,
+    )
+    assert.match(values, /content\.series\[0\]\.data.*labels.*SVG/)
+    assert.doesNotMatch(values, /secret/)
+  }
+})
+
 test('regional chart language tags normalize before repair, without accepting arbitrary strings', async () => {
   const chart = {
     title: 'y = ax²',

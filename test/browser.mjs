@@ -1,4 +1,5 @@
 import { performanceChecks } from './performance.mjs'
+import { vectorExports } from './vector.mjs'
 import { diagramLayout } from './diagramLayout.mjs'
 import { decisionTrees } from './decision-tree.mjs'
 import { flowRouting } from './flow-routing.mjs'
@@ -66,6 +67,9 @@ const bootstrap = (
       contents: `
 import React from 'react'
 import {createRoot} from 'react-dom/client'
+import {watchPractice,watchQuizAnswers} from './ui/quiz-answers.js'
+window.watchPractice=watchPractice
+window.watchQuizAnswers=watchQuizAnswers
 const app=createRoot(document.querySelector('main'))
 let active = 'zh', messages
 const listeners = new Set()
@@ -89,7 +93,13 @@ window.__ModuleLoader__={load(o){o.factory(id=>id==='react'?React:nativeIcons).a
   slots:{inject:(name,fn)=>fn(),register:(options,C)=>{
     if(options.key==='dsh-vis') window.shortFigure=code=>app.render(React.createElement(C,{code,streaming:false,...options.inject('alpha')}))
     if(options.key==='dsh-visual') {
-      window.repeatQuiz=(code,owner,count)=>app.render(React.createElement('div',{'data-chat-node-key':owner,key:owner},Array.from({length:count},(_,i)=>React.createElement(C,{key:i,code,streaming:false,...options.inject('alpha')}))))
+      window.quizBatches=[]
+      const submitQuiz=async items=>{
+        const choices=items.map(item=>item.choice)
+        window.quizBatches.push(choices)
+        return choices
+      }
+      window.repeatQuiz=(code,owner,count)=>app.render(React.createElement('div',{'data-chat-node-key':owner,key:owner},Array.from({length:count},(_,i)=>React.createElement(C,{key:i,code,streaming:false,...options.inject('alpha'),submitQuiz}))))
       window.stream=(code,streaming,session='alpha')=>app.render(React.createElement(C,{code,streaming,...options.inject(session)}))
       window.show=id=>app.render(React.createElement(C,{key:id,code:id}))
       window.mixed=ids=>app.render(ids.flatMap((id,i)=>[React.createElement('p',{key:'t'+id},i?'调整切点并观察切线变化。':'先看曲线和切点的相对位置。'),React.createElement(C,{key:id,code:id})]))
@@ -171,6 +181,34 @@ try {
   await cardTitle(page, figure)
   const card = page.locator('.vr-card')
   const frame = page.frameLocator('iframe')
+  for (const kind of ['more', 'download']) {
+    const opener = card.locator('[data-vr-menu="' + kind + '"]:enabled')
+    const early = await opener.evaluate(async (button) => {
+      const menu = button.popoverTargetElement
+      const misplaced = () => {
+        if (!menu.checkVisibility({ visibilityProperty: true })) return false
+        const box = menu.getBoundingClientRect()
+        const anchor = button.getBoundingClientRect()
+        return Math.abs(box.right - anchor.right) > 1 || Math.abs(box.top - anchor.bottom - 4) > 1
+      }
+      // Sample the native opening before toggle, then the first paint opportunity.
+      button.click()
+      const initial = misplaced()
+      await new Promise(requestAnimationFrame)
+      return initial || misplaced()
+    })
+    assert(!early, kind + ' menu flashed before positioning')
+    const menu = card.locator('.vr-popup:popover-open')
+    await menu.locator('button:focus').waitFor()
+    const anchor = await opener.boundingBox()
+    const box = await menu.boundingBox()
+    assert(Math.abs(box.x + box.width - anchor.x - anchor.width) <= 1)
+    assert(Math.abs(box.y - anchor.y - anchor.height - 4) <= 1)
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+    assert(await opener.evaluate((el) => el === document.activeElement))
+  }
+  console.log('PASS more and download menu first frame, alignment and focus return')
   const show = async (i) => {
     await page.evaluate((id) => window.show(id), String(i).padStart(32, '0'))
     await page.getByText(records[i].title, { exact: true }).first().waitFor()
@@ -178,7 +216,7 @@ try {
   }
   const button = (name) => {
     const item = page.getByRole('button', { name, exact: true })
-    const kind = ['PNG', 'HTML', 'CSV'].includes(name)
+    const kind = ['PNG', 'SVG', 'HTML', 'CSV'].includes(name)
       ? 'download'
       : ['重置', '查看源码', '查看数据', '图卡诊断'].includes(name)
         ? 'more'
@@ -299,6 +337,7 @@ try {
     insertion,
     figure,
   })
+  await vectorExports({ page, frame, show, records, button })
   await page.evaluate(
     (ids) => window.mixed(ids),
     [records.indexOf(figure), 0].map((n) => String(n).padStart(32, '0')),
@@ -394,7 +433,7 @@ try {
   assert.equal(await button('HTML').count(), 0)
   await stream(two + ']}}')
   await button('HTML').waitFor()
-  await frame.locator('canvas').waitFor()
+  await frame.locator('#root svg').getByText('乙组').waitFor()
   await button('查看数据').click()
   await card.locator('.vr-data tbody tr').first().waitFor()
   assert.equal(await card.locator('.vr-data tfoot tr').count(), 4)
@@ -541,6 +580,21 @@ try {
   await repeat('repeated')
   await turn.locator('iframe').nth(1).waitFor({ state: 'detached' })
   await first.getByText(/答对了/).waitFor()
+  const aiQuiz = lesson({ kind: 'quiz', grading: 'chat', question: 'Q?', options: ['One', 'Two'] })
+  await page.evaluate((code) => window.repeatQuiz(code, 'repeated', 2), aiQuiz)
+  const submitAll = second.getByRole('button', { name: '统一提交 AI 判题' })
+  await submitAll.waitFor()
+  await first.getByRole('button', { name: 'A. One' }).click()
+  await second.getByText(/已完成 1 \/ 2/).waitFor()
+  assert(await submitAll.isDisabled())
+  await first.getByRole('button', { name: 'B. Two' }).click()
+  await second.getByRole('button', { name: 'A. One' }).click()
+  await second.getByText(/已完成 2 \/ 2/).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.quizBatches), [])
+  await submitAll.click()
+  await first.getByText(/已发送选项 B/).waitFor()
+  await second.getByText(/已发送选项 A/).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.quizBatches), [[1, 0]])
   await stream(quiz, false)
   await turn.waitFor({ state: 'detached' })
   await frame.getByText(/答对了/).waitFor()

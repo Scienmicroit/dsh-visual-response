@@ -214,13 +214,27 @@ function blocks(items, pad = '') {
 
 function quiz(p, state) {
   const { q, choice, chosen, feedback, reveal } = quizState(p, state)
+  if (p.kind === 'quizSet' && ['vertical', 'horizontal'].includes(p.layout) && !reveal) {
+    return p.questions
+      .map((item, i) => {
+        if (Array.isArray(state.retry) && !state.retry.includes(i)) return ''
+        return lines(
+          i + 1 + '. ' + item.question,
+          item.diagram && blocks(item.diagram.blocks),
+          ...item.options.map((option, n) => String.fromCharCode(65 + n) + '. ' + option),
+          state.hintOpen && state.current === i && item.hint,
+        )
+      })
+      .filter(Boolean)
+      .join('\n\n')
+  }
   const hint = state.hintOpen === true && !reveal && !(chosen && p.grading === 'chat')
   const letter = (n) => String.fromCharCode(65 + n)
   return lines(
     q.question,
     q.diagram && blocks(q.diagram.blocks),
     ...q.options.map((option, n) => letter(n) + '. ' + option),
-    chosen && local('我的选择 ', 'My answer ') + letter(choice),
+    chosen && (p.kind !== 'quizSet' || reveal) && local('我的选择 ', 'My answer ') + letter(choice),
     hint && q.hint,
     feedback && feedback !== q.why && feedback,
     reveal && local('正确选项 ', 'Correct answer ') + letter(q.answer),
