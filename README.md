@@ -40,17 +40,12 @@ dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.1.tgz
 
 [![单位圆与正弦曲线联动演示。调节角度时，圆上的点与曲线上对应点始终等高。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-zh.gif)](https://scienmicroit.github.io/dsh-visual-response/#sine)
 
-<details>
-<summary>查看示例提问、二叉树遍历和队列小测</summary>
-
 > **试着问**　为什么正弦曲线像波浪？请把单位圆和正弦曲线画在一起，让我拖动角度，观察两个点的高度。
 
 | 逐步遍历二叉树 | 做一道小测 |
 | --- | --- |
 | ![二叉树中序遍历，已访问的结点高亮，底部可以切换遍历顺序。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/tree-zh.png) | ![队列小测，选择选项后在卡内查看判定和解析。](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/quiz-zh.png) |
 | 用同一棵二叉树演示前序、中序和后序遍历，让我预测下一个结点。 | 出一道关于队列先进先出的选择题，等我作答后再解释。 |
-
-</details>
 
 演示网站独立编写，只有示例图卡使用插件渲染。示例数据固定，不调用模型。实际回答的内容和图卡样式取决于所选模型。
 

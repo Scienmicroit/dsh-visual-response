@@ -40,17 +40,12 @@ In **Visual Learning**, [explore the sine curve](https://scienmicroit.github.io/
 
 [![Moving the angle slider keeps the point on the unit circle at the same height as the corresponding point on the sine curve.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/sine-en.gif)](https://scienmicroit.github.io/dsh-visual-response/en.html#sine)
 
-<details>
-<summary>See sample prompts, a binary tree walkthrough and a queue quiz</summary>
-
 > **Try asking**　Why does the sine curve look like a wave? Show the unit circle next to the curve and let me change the angle to compare the heights of the two points.
 
 | Step through a binary tree | Take a quick quiz |
 | --- | --- |
 | ![Inorder traversal with visited nodes highlighted and controls to change the traversal order.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/tree-en.png) | ![A FIFO queue quiz showing feedback and an explanation after an answer is selected.](https://raw.githubusercontent.com/Scienmicroit/dsh-visual-response/main/docs/images/quiz-en.png) |
 | Show preorder, inorder and postorder traversal on the same binary tree. Let me predict the next node. | Give me a multiple-choice question about FIFO queues. Wait for my answer before explaining. |
-
-</details>
 
 The demo site is built independently. Only the sample cards use the plugin’s renderer. They use fixed data and make no model calls. The content and appearance of cards in DSH depend on the model you choose.
 
