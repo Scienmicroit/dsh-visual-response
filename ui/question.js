@@ -1,7 +1,7 @@
 import { local } from '../locale/language.js'
 import { progress } from '../timeline.js'
 import { pieNotice } from '../engine/range.js'
-import { picked, quizState } from '../engine/quiz-state.js'
+import { picked, quizPrompts, quizState } from '../engine/quiz-state.js'
 
 function brief(text, limit) {
   const line = text.replace(/\s+/g, ' ').trim()
@@ -11,6 +11,7 @@ function brief(text, limit) {
 // Bound each field, not the finished report, so even the last missed question survives.
 function review(p, state, lines) {
   const missed = []
+  const prompts = quizPrompts(p.questions)
   const limit = Math.min(240, Math.floor(720 / p.questions.length))
   const rows = p.questions.map((q, i) => {
     const choice = state.answers[i]
@@ -21,7 +22,7 @@ function review(p, state, lines) {
       local('第 ', 'Question ') +
       (i + 1) +
       local(' 题　', '  ') +
-      brief(q.question, limit) +
+      brief(prompts[i], limit) +
       local(' · 我的选择 ', ' · My choice ') +
       option(choice) +
       (correct

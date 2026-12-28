@@ -173,7 +173,15 @@ export function saveProgress(key, value) {
   }
 }
 
-// Persist the latest snapshot at a bounded rate, including on teardown.
+// Compare only restorable input. Axis extents and frame counts can change
+// on layout or rendering alone. Keep the full snapshot for copy and replay.
+function progressSignature({ state, frame, speed, view }) {
+  const { visibleX, ...controls } = view ?? {}
+  return JSON.stringify([state, frame, speed, controls])
+}
+
+// Each mounted frame publishes its defaults or restored state before it is
+// ready. Use that first snapshot as a baseline without touching storage.
 export function progressWriter(key, warn) {
   let timer, pending, last
   function flush() {
@@ -182,15 +190,19 @@ export function progressWriter(key, warn) {
     if (!pending) return
     const value = pending
     pending = undefined
-    const raw = JSON.stringify(value)
+    const raw = progressSignature(value)
     if (last === raw) return
     if (saveProgress(key, value) === false) {
-      last = undefined
+      last = null
       warn?.(pendingWrites.has(key))
     } else last = raw
   }
   return {
     write(value, moving) {
+      if (last === undefined && !pending && !moving) {
+        last = progressSignature(value)
+        return
+      }
       pending = value
       if (!moving) flush()
       else timer ??= setTimeout(flush, 1500)

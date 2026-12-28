@@ -19,7 +19,7 @@ export async function replay({ browser, base, bootstrap }) {
     if (url.pathname === '/')
       return route.fulfill({
         contentType: 'text/html',
-        body: '<!doctype html><body style="height:4500px"><main></main></body>',
+        body: '<!doctype html><body style="height:4500px"><main data-chat-node-key="replay"></main></body>',
       })
     const kind = url.pathname.split('/').pop()
     if (kind === 'record') {
@@ -90,6 +90,12 @@ export async function replay({ browser, base, bootstrap }) {
     })
     await ready.waitFor()
     assert.equal(records, 1)
+    assert.equal(assets, 1, 'stored and inline cards in one reply reuse the SVG renderer')
+    await page.evaluate((raw) => window.repeatQuiz(raw, 'siblings', 3), JSON.stringify(svg))
+    await ready.nth(2).waitFor({ state: 'attached' })
+    assert.equal(assets, 2, 'three simultaneous cards in another reply fetch one new renderer')
+    assert.equal(await page.locator('iframe[sandbox="allow-scripts"]').count(), 3)
+    console.log('PASS reply-scoped renderer reuse across concurrent, inline and stored cards')
     console.log('PASS saved figure loads once when the host window becomes visible')
     console.log('PASS distant inline and saved figures defer network and iframe creation')
 
@@ -111,18 +117,48 @@ export async function replay({ browser, base, bootstrap }) {
     assert(await second.evaluate((node) => node.isConnected))
     await page.unroute('**/dsh-visual-response/lesson')
 
-    await stream({
+    // Fill only this isolated browser context. Viewing a live card must not
+    // evict another card or refresh an existing record's savedAt timestamp.
+    const prefix = 'dsh-visual-response:1:'
+    await page.evaluate((prefix) => {
+      for (let i = 0; i < 256; i++)
+        localStorage.setItem(prefix + 'old-' + i, JSON.stringify({ state: { choice: 1 }, savedAt: i }))
+    }, prefix)
+    const rows = () => page.evaluate(() => Object.entries(localStorage).sort())
+    const before = await rows()
+    const slider = {
       type: 'function',
       title: '接受概率',
       controls: [{ key: 'T', label: '温度', min: 0.2, max: 5, step: 0.1, value: 1 }],
       content: { x: [0, 6], curves: [{ name: 'p', expr: 'exp(-x/T)' }] },
-    })
+    }
+    await stream(slider)
     await ready.waitFor()
     const control = frame.getByRole('slider')
+    await position(3000)
+    await position(0)
+    assert.deepEqual(await rows(), before)
     await control.press('ArrowRight')
+    await page.waitForFunction((prefix) => !localStorage.getItem(prefix + 'old-0'), prefix)
+    const edited = await rows()
+    assert.equal(edited.length, 256)
+    assert.equal(edited.filter(([key]) => key.startsWith(prefix + 'old-')).length, 255)
+    await stream({
+      type: 'chart',
+      title: '城市',
+      content: { kind: 'bar', labels: ['甲', '乙'], series: [['数量', [12, 35]]] },
+    })
+    await frame.locator('#root svg').first().waitFor()
+    await ready.waitFor()
+    await stream(slider)
+    await ready.waitFor()
     await position(3000)
     await position(0)
     assert.equal(await control.inputValue(), '1.1')
+    assert.deepEqual(await rows(), edited)
+    console.log(
+      'PASS full progress storage survives idle renders, scrolling and restoring an edited card',
+    )
     console.log('PASS offscreen recovery, bounded retry and temperature slider')
     const curve = (expr) => ({
       type: 'function',
@@ -139,7 +175,7 @@ export async function replay({ browser, base, bootstrap }) {
     await page.route('**/dsh-visual-response/svg', (route) => route.fulfill({ status: 503 }), {
       times: 1,
     })
-    await stream(svg)
+    await page.evaluate((raw) => window.repeatQuiz(raw, 'retry', 1), JSON.stringify(svg))
     await page.locator('.vr-status').filter({ hasText: '加载失败' }).waitFor()
     await page.getByRole('button', { name: '重试', exact: true }).click()
     await ready.waitFor()

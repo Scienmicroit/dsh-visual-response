@@ -40,6 +40,7 @@ import {
   savedPlot,
   unusedControls,
 } from './inline.js'
+import { inlineCandidate, visualTags } from './fences.js'
 import { question } from './question.js'
 import {
   fenceFingerprint,
@@ -647,7 +648,9 @@ function Card({
     setDataOpen(false)
     progress.current = undefined
     writer.current?.cancel()
-    if (!temporary) saveProgress(key)
+    // An explicit reset of a revision must not re-inherit the parent's
+    // progress on the next visit, even though opening a card no longer saves.
+    if (!temporary) saveProgress(key, record.fromInline || spec.previous ? { state: {} } : undefined)
     setSource(false)
     reset((v) => v + 1)
   }
@@ -1074,11 +1077,39 @@ async function load(path, signal, session) {
   }
   return res
 }
+// Share only immutable renderer source. Each reply owns its cache and each
+// card still has its own record, nonce, sandbox and interaction state.
+const renderers = new WeakMap()
+async function rendererCode(slot, type, signal) {
+  signal.throwIfAborted()
+  const owner =
+    slot?.closest('[data-chat-node-key]') ??
+    slot?.closest('[data-text-interaction-source],[data-chat-turn]')
+  const cache = renderers.get(owner) ?? new Map()
+  if (!cache.has(type)) {
+    if (owner) renderers.set(owner, cache)
+    // An unmounted card must not cancel a sibling's pending request.
+    const request = load(type, owner ? AbortSignal.timeout(20000) : signal)
+      .then((r) => r.text())
+      .then((code) => {
+        if (!code.trim()) throw Error(t('loadError'))
+        return code
+      })
+      .catch((error) => {
+        cache.delete(type)
+        throw error
+      })
+    cache.set(type, request)
+  }
+  const code = await cache.get(type)
+  signal.throwIfAborted()
+  return code
+}
 function loadMessage(signal, record = false, cause) {
   if (cause?.code && ['missing', 'damaged', 'storage', 'bundle'].includes(cause.code))
     return t('fault_' + cause.code)
   const target = record ? t('record') : t('renderer')
-  if (signal.aborted && signal.reason?.name === 'TimeoutError')
+  if (cause?.name === 'TimeoutError' || signal.reason?.name === 'TimeoutError')
     return t('loadTimeout') + target + t('timeoutLimit')
   return t('loadFailed') + target + (record ? t('checkRecord') : t('checkPlugin'))
 }
@@ -1168,7 +1199,8 @@ function useOnApproach(immediate = false) {
 }
 
 function Pending({ anchor, spec }) {
-  useQuizGuard(anchor, quizPolicy(spec))
+  const policy = quizPolicy(spec)
+  useQuizGuard(anchor, policy)
   const bounds = spec?.type === 'svg' && svgViewBox(spec.content)
   const style = bounds
     ? { aspectRatio: bounds[2] / bounds[3], maxWidth: figureWidth(spec) }
@@ -1178,7 +1210,8 @@ function Pending({ anchor, spec }) {
       ref={anchor}
       className="vr-slot vr-pending"
       data-vr-parsed={spec ? '' : undefined}
-      data-vr-member={!spec?.static && quizPolicy(spec) ? '' : undefined}
+      data-vr-quiz={policy}
+      data-vr-member={!spec?.static && policy ? '' : undefined}
       style={style}
       aria-busy="true"
     >
@@ -1222,7 +1255,7 @@ function Visual({ id, insert, scope, grade, submitQuiz, generationMs }) {
       }
       record.spec = savedPlot(record.spec)
       fallback = record
-      const code = await (await load(record.spec.type, signal)).text()
+      const code = await rendererCode(anchor.current, record.spec.type, signal)
       let seed = record.fromInline ? inlineOrigin(scope, record.spec) : undefined
       const previous = record.spec.previous
       if (previous && !readProgress(progressKey(scope, record.id, record.spec))) {
@@ -1346,8 +1379,7 @@ function Inline({ copyKey, spec, draft = false, scope, insert, grade, submitQuiz
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
     const start = performance.now()
-    load(type, signal)
-      .then((r) => r.text())
+    rendererCode(anchor.current, type, signal)
       .then((code) => {
         if (!signal.aborted) setAsset({ type, code, loadMs: performance.now() - start })
       })
@@ -1451,8 +1483,9 @@ function Fence({ code, children, streaming, scope, insert, grade, submitQuiz }) 
   const language = useLanguage()
   const raw = code.trim()
   const result = useMemo(() => {
-    if (!/^(?:\{|\[\s*\{|"\s*\{)/.test(raw)) return null
-    if (streaming && !raw.endsWith('}')) return { error: t('json') }
+    if (!inlineCandidate(raw)) return null
+    if (streaming && !raw.endsWith(raw[0] === '[' ? ']' : raw[0] === '"' ? '"' : '}'))
+      return { error: t('json') }
     try {
       return { spec: parseInline(raw) }
     } catch (e) {
@@ -1818,7 +1851,7 @@ export const plugin = {
     )
     // Some model replies shorten the language tag. Route only this specific
     // alias through the same validated fence, never ordinary Markdown code.
-    for (const key of ['dsh-visual', 'dsh-vis']) {
+    for (const key of visualTags) {
       ctx.slots.inject(fence, () =>
         ctx.slots.register(
           {

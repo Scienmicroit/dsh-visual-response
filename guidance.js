@@ -37,7 +37,12 @@ export function guidanceForPreference(base, selected, en = false) {
   if (selected === 'rich')
     return (
       base +
-      '\n当前会话选择「图文并茂」。主动图解看图更易懂的难点。独立要点可按需分图，不限交互图数量。文字已能讲清时可以不配图。'
+      '\n当前会话选择「图文并茂」。讲解原理、结构、流程、对比或变化时默认配图，即使文字能讲清，也用图展示关键关系或步骤。不同要点可分别配图，不限交互图数量。'
+    )
+  if (selected === 'auto')
+    return (
+      base +
+      '\n当前会话选择「自动」。只要图能让人更快看懂关系、比较差异、跟上步骤或动手探索，就主动配图，无需用户点名。简单事实和单纯求值可直接答。'
     )
   if (selected === 'simple')
     return base + '\n当前会话选择「简洁」。优先文字，按需配简明图解，形式服从用户要求。'
@@ -129,12 +134,7 @@ export function turnInstructions(scene, preset, mode, detail, compact = false) {
   const prose = scene?.plain && Object.hasOwn(en ? rolesEN : rolesZH, preset) && mode !== 'off'
   if (prose && scene.writing && !scene.keys.includes('quiz')) return ''
   return [
-    !prose && mode !== 'off' && guidanceForPreference('', mode, en).trim(),
-    compact &&
-      mode === 'auto' &&
-      (en
-        ? 'Visuals: Auto. Choose static, interactive, both or neither as useful.'
-        : '当前会话选择「自动」。按需决定是否配图，可用静态图、交互图或两者结合。'),
+    !scene?.plain && mode !== 'off' && guidanceForPreference('', mode, en).trim(),
     compact &&
       detail === 'auto' &&
       (en ? 'Answer detail: Auto. Match the question.' : '回答详尽度「自动」。按问题决定正文深度。'),

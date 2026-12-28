@@ -2,7 +2,7 @@ import { quizIntent, quizFlags } from './quiz-intent.js'
 import { hints as en } from './locale/components.en.js'
 import { hints as zh } from './locale/components.zh.js'
 import { exampleEN } from './locale/prompts.js'
-import { turnLanguages } from './locale/turn.js'
+import { prose, turnLanguages } from './locale/turn.js'
 import { functionExample } from './guidance.js'
 import { sortGuide } from './sorting.js'
 import { decisionTreePattern } from './ui/mermaid.js'
@@ -182,6 +182,60 @@ function figureGoal(q) {
   return conceptRequest(q) ? 'explain' : ''
 }
 
+// Match output directives in the user's prose, not in quoted material or a
+// previous card. A later explicit change of format supersedes an earlier one.
+const negatedTextOnly =
+  /(?:不(?:要|是|能|必|用|需(?:要)?|再)?|别|无需|避免|拒绝)(?:再)?(?:只|仅|光|单纯)?(?:用|写|给我?|输出|使用)?(?:纯文[字本]|文字)|\b(?:no|not|avoid|do not|don['’]t)(?: (?:use|give me|give|write|provide|reply in|respond in|limit yourself to))? (?:just |only )?(?:plain[ -])?text(?:[ -]only)?\b/gi
+const noFigure =
+  /(?:不要|不用|不需要|无需|不必|禁止|别)(?:(?:任何|再|额外|给我|生成|使用|添加|插入|输出|提供|显示|绘制|加|带|放|用|做|画){0,3}(?:配图|画图|作图|插图|附图|图表|图形|图片|可视化|图(?!文))|(?:再)?(?:画|绘制)(?!交互|动态|静态|可交互).{0,10}?图)|\b(?:no|without|avoid|skip|omit|do not|don['’]t|no need to) (?:(?:include|add|draw|use|show|generate|give me|any|a|an|the) ){0,3}(?:(?:bar|line|pie|scatter|flow) )?(?:visuals?|visuali[sz]ations?|charts?|drawings?|figures?|diagrams?|illustrations?|plots?|graphs?|images?|pictures?)\b/gi
+const textOnly =
+  /(?:纯文[字本](?!和|与|或|还是|文件|格式的区别)|(?:只|仅)(?:用|使用|输出|要|给|需)(?:文字|文本))|\b(?:(?:plain[ -])?text[ -]only|only (?:plain )?text)\b/i
+const askFigure =
+  /(?:绘制|画|可视化|做个|做一|生成|展示|给出|加上|补充|改用|转换?成|换成|使用).{0,30}(?:图|表格|演示|动画|卡片)|(?:请|帮我|给我)画|(?:给我|来)(?:一[张幅个])[^，。]{0,16}图|^(?:画|绘制)|(?:配|用|附|加|补)(?:上?一[张幅个].{0,10}?)?图|用.{1,10}图(?:来|展示|说明|解释|表示)|\b(?:draw|plot|visuali[sz]e|(?:include|add|use|make|create|show|give me) (?:\w+ ){0,3}(?:charts?|graphs?|diagrams?|figures?|visuals?))\b/i
+function outputFormat(request) {
+  let format
+  for (const clause of request.split(
+    /[，,。！？!?；;\n]|\.\s+|(?=然后|接着|随后|\bthen\b)|(?:并且?|后)(?=请?(?:画|绘制|配|附|补|给出|展示|生成))|\band (?=draw|include|show|add|plot|create)|(?<!不要|禁止|别|不用|无需|不必|不需要|不)再(?=画|绘制|配图)/i,
+  )) {
+    const target = clause.split(/代替|替代|而非|instead of|rather than/i, 1)[0]
+    const rest = target.replace(noFigure, ' ')
+    if (textOnly.test(rest) && !/纯文[字本].{0,10}(?:换成|转为|转换?成).{0,12}图/.test(rest)) {
+      // A text-only second step doesn't cancel a diagram in the first.
+      if (format !== 'visual' || !/^\s*(?:再|然后|接着|随后|最后|另|\bthen\b)/i.test(rest)) format = 'plain'
+    } else if (askFigure.test(rest)) format = 'visual'
+    else if (rest !== target) format = 'plain'
+  }
+  return format
+}
+
+// Editing words can be the subject of a question. Look for an imperative
+// or an object to transform, not a keyword anywhere in the subject.
+function writingRequest(task) {
+  if (
+    /图|绘制|可视化|演示|交互|清单|生成表格|\b(?:visuali[sz]e|charts?|diagrams?|plots?|draw|svg|interactive|checklists?)\b/i.test(
+      task,
+    )
+  )
+    return false
+  if (/^(?:你好|谢谢|早上好|晚安|hi|hello|thanks)[！!。.\s]*$/i.test(task)) return true
+  return task.split(/[，,。；;！!？?\n]/).some((part) => {
+    const action = part
+      .trim()
+      .replace(
+        /^(?:(?:请你?|帮我|给我|麻烦你?|能否|能不能|可以|只需|只要|仅需|只|仅|直接|再|简要|仔细)\s*){1,4}/,
+        '',
+      )
+    return (
+      /^(?:(?:把|将).{0,48}?|对.{1,48}?(?:进行|做))?(?:(?:润色|改写|翻译|校对)(?!的|是|有|如何|怎么|为什么|原理|过程|方法|步骤|技术|软件)|改成.{0,10}(?:一[句段封条]|语气|措辞)|写.{0,6}(?:邮件|短信|通知|文案|致辞|封信))/.test(
+        action,
+      ) ||
+      /^(?:(?:can|could|would) you )?(?:please )?(?:just )?(?:proofread|rewrite|rephrase|translate|draft (?:a|an) (?:message|email|letter))\b/i.test(
+        action,
+      )
+    )
+  })
+}
+
 export function userInput(content = []) {
   // The host sends the actual image to the model. Inspect only the envelope,
   // never re-read attachments or interpolate their metadata into a prompt.
@@ -199,19 +253,12 @@ export function sceneFor(text, previous, image = false) {
     .slice(0, 2400)
     .split(/\n(?:以下是当前画面数据|Current view for reference only|\x60{3}|>)/)[0]
     .trim()
-  const writing =
-    !image &&
-    /润色|改写|翻译|校对|改成.{0,10}(?:一[句段封条]|语气|措辞)|写.{0,6}(?:邮件|短信|通知|文案|致辞)|^(?:你好|谢谢|早上好|晚安|hi|hello|thanks)[！!。.\s]*$|\b(?:proofread|rewrite|rephrase|translate|draft (?:a|an) (?:message|email|letter))\b/i.test(
-      q,
-    ) &&
-    !/图|绘制|可视化|演示|交互|清单|生成表格|\b(?:visuali[sz]e|charts?|diagrams?|plots?|draw|svg|interactive|checklists?)\b/i.test(
-      q,
-    )
-  const plain =
-    writing ||
-    /(?:不要|不用|不需要|无需|禁止)(?:任何|再|额外|给我|生成|使用|添加|插入|输出|提供|显示|绘制|加|带|放|用|做|画){0,3}(?:配图|画图|图表|图形|图片|可视化|图(?!文))|纯文字|只用文字|\b(?:(?:plain[ -])?text[ -]only|only (?:plain )?text|(?:no|without|avoid|skip|omit|do not|don['’]t|no need to) (?:(?:include|add|draw|use|show|generate|give me|any|a|an|the) ){0,3}(?:visuals?|visuali[sz]ations?|charts?|drawings?|figures?|diagrams?|illustrations?|plots?|graphs?|images?))\b/i.test(
-      q,
-    )
+  const request = prose(text).replace(negatedTextOnly, ' ')
+  // An editing prompt may quote unmarked source text after a colon.
+  const task = request.split(/[：:]/, 1)[0].trim()
+  const writing = !image && writingRequest(task)
+  const format = writing ? undefined : outputFormat(request)
+  const plain = writing || format === 'plain'
   let keys = Object.keys(library).filter((k) => library[k].test(q))
   // A chart can be the input to a question rather than a requested output.
   const readChart =
@@ -304,7 +351,7 @@ export function sceneFor(text, previous, image = false) {
     (!flexible &&
       !explore &&
       !/(?:不要|不用|无需|不需要|别)静态/.test(q) &&
-      /(?:只要|只用|只看|只画|只需|仅用|仅需|全部用|使用|采用|用|给我|画|做)(?:一[幅张])?静态图|全静态|静态展示|\bstatic (?:charts?|plots?|diagrams?|graphs?|images?) only\b|\bonly static\b/i.test(
+      /(?:只要|只用|只看|只画|只需|仅用|仅需|全部用|使用|采用|用|给我|画|做)(?:一[幅张])?静态图|全静态|静态展示|\bstatic (?:charts?|plots?|diagrams?|graphs?|images?|pictures?) only\b|\bonly static\b/i.test(
         q,
       ))
   return {
@@ -345,10 +392,7 @@ export function sceneFor(text, previous, image = false) {
         q,
       ),
     requestedFigure:
-      !readChart &&
-      /(?:绘制|画出|画个|画一|画张|可视化|做个|做一|生成|展示|给出).{0,30}(?:图|表格|演示|动画|卡片)|(?:请|帮我|给我)画|^(?:画|绘制)|\b(?:draw|plot|visuali[sz]e|graph|chart)\b/i.test(
-        q,
-      ),
+      !plain && !readChart && (format === 'visual' || /\b(?:graph|chart)\b/i.test(request)),
     ...language,
     // Choose the example format only. Never infer permission to call a tool.
     toolExample:
@@ -400,7 +444,7 @@ export function sceneFor(text, previous, image = false) {
       ),
     limited:
       /(?:只(?:要|用|画|给|需|做|看|出)|仅(?:需|用|画|给|展示|输出))(?!静态图)|一张图|一幅图|不超过|不要多|一句话|简短|简要|简洁|简单说|点到为止|只提示|让我自己|(?:别|不要|先不).{0,6}(?:答案|解答|结果)|\b(?:briefly|in brief|short answer|in one sentence|just one|(?:a single|single|only one) (?:chart|figure|plot|diagram|graph)|hint only|just a hint|no (?:answer|solution)|(?:do not|don['’]t) (?:solve|give (?:me )?the answer))\b/i.test(
-        q,
+        request,
       ),
     web,
     noWeb,

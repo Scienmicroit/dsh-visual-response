@@ -2,7 +2,7 @@ import { controlIcon } from './control-icon.js'
 import { local } from '../locale/language.js'
 import { box, el } from './view.js'
 import { nsView } from './ns.js'
-import { picked, quizState } from './quiz-state.js'
+import { picked, quizPrompts, quizState } from './quiz-state.js'
 import css from './quiz-set.css'
 
 document.head.appendChild(document.createElement('style')).textContent = css
@@ -45,7 +45,7 @@ export function setView(ctx) {
     lesson: { questions, layout },
   } = ctx
   const { current, answers, submitted } = state
-  const q = questions[current]
+  const prompts = quizPrompts(questions)
   const all = questions.map((_, i) => i)
   const active = state.retry || all
   const together = layout === 'vertical' || layout === 'horizontal'
@@ -69,7 +69,7 @@ export function setView(ctx) {
     local('。当前第 ', '. Question ') +
     (current + 1) +
     local(' 题。', '. ') +
-    q.question
+    prompts[current]
 
   const sheet = box('qset')
   function update(selector) {
@@ -145,7 +145,7 @@ export function setView(ctx) {
     const heading = el(
       'h3',
       'qset-title',
-      local('第 ', 'Question ') + (current + 1) + local(' 题　', '. ') + q.question,
+      local('第 ', 'Question ') + (current + 1) + local(' 题　', '. ') + prompts[current],
     )
     heading.id = 'question-' + current
     heading.tabIndex = -1

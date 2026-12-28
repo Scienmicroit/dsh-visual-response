@@ -23,17 +23,28 @@ test('unclassified material leaves the choice of representation open in both pre
   }
 })
 
-test('optional figures must add value across languages and prompt delivery paths', async () => {
+test('rich and auto invite useful figures without overriding explicit requests', async () => {
   const { instructions, visualGuidance } = await import('../guidance.js')
-  for (const [q, rule] of [
-    ['解释一下原理', /整轮可以无图.*公式、表格.*不再重画.*空间关系.*统计图/],
-    ['Explain how this works', /no figures.*formulas, tables.*spatial relationships.*statistical chart/],
+  for (const [q, plain, rule, rich, auto] of [
+    [
+      '解释一下原理',
+      '只用文字解释原理',
+      /数量.*纯文字.*可补图.*配合正文、公式和表格.*避免重复.*柱状图/,
+      /默认配图.*即使文字能讲清/,
+      /主动配图，无需用户点名/,
+    ],
+    [
+      'Explain how this works',
+      'Explain this in plain text only',
+      /count.*text only.*new angle.*complement prose, formulas and tables.*duplicate.*incidental numbers/,
+      /by default, even when prose is clear/,
+      /Add a visual whenever.*without an explicit request/,
+    ],
   ]) {
-    const scene = sceneFor(q)
     for (const preset of ['visual-chat', 'visual-learning', 'minimal', 'ptc']) {
-      const prompt = (mode) =>
+      const prompt = (mode, question = q) =>
         instructions(
-          scene,
+          sceneFor(question),
           preset,
           preset === 'visual-learning',
           visualGuidance,
@@ -43,7 +54,112 @@ test('optional figures must add value across languages and prompt delivery paths
         )
       for (const mode of ['rich', 'auto', 'simple']) assert.match(prompt(mode), rule)
       assert.doesNotMatch(prompt('off'), rule)
+      for (const [mode, hint] of [
+        ['rich', rich],
+        ['auto', auto],
+      ]) {
+        assert.match(prompt(mode), hint)
+        assert.doesNotMatch(prompt(mode, plain), hint)
+        assert.doesNotMatch(prompt('simple'), hint)
+        assert.doesNotMatch(prompt('off'), hint)
+      }
+      assert.doesNotMatch(prompt('auto'), rich)
+      assert.doesNotMatch(prompt('rich'), auto)
+      assert.equal(prompt('auto').match(/当前会话选择「自动」|Visuals: Auto/g)?.length, 1)
     }
+  }
+})
+
+test('format requests respect negation, mixed output and later corrections in both presets', async () => {
+  const { instructions } = await import('../guidance.js')
+  for (const [plain, questions] of [
+    [
+      false,
+      [
+        '不要只用文字，请画一张水循环示意图。',
+        '别仅用文字描述细胞分裂。',
+        '不要只给我纯文字，配图解释气压差。',
+        '先用纯文字归纳再画一张示意图。',
+        '先画一张流程图，再用纯文字说明。',
+        'Draw a diagram, then summarize in text only.',
+        '什么是纯文本文件？',
+        '先用纯文字简单概括，再画一张流程图。',
+        '纯文字概括后请配一张图。',
+        '用纯文字说明并画出结构图。',
+        '用纯文字回答，附上一幅图。',
+        'Give a text-only summary and draw a diagram.',
+        '请用图代替纯文字来比较两种方案。',
+        '不要图表，改用流程图说明。',
+        '把这段纯文字转换成结构图。',
+        '请画一张路线图。\n> 不要配图',
+        '解释“只用文字”的含义，再配图。',
+        'Don’t use only text. Draw the system architecture.',
+        'Start with text only, then include a diagram.',
+        'Not just plain text, please.',
+      ],
+    ],
+    [
+      true,
+      [
+        '只用文字分析这张流程图。',
+        '只用文字解释如何画图。',
+        '请画一幅结构图。算了，改为纯文字。',
+        '这次别画图，只说结论。',
+        '不要再画流程图了。',
+        '请用纯文字代替图表。',
+        'Please don’t draw a bar chart.',
+        'Explain it without illustrations.',
+        'Use only text instead of visuals.',
+        '分析示意图，禁止再生成任何图表。',
+        '请解释下面的代码\n```js\ndraw()\n```\n不用配图',
+        'Tell me how to draw a diagram in text only.',
+        'Use a sketch. Actually, no diagrams please.',
+      ],
+    ],
+  ]) {
+    for (const q of questions) {
+      const scene = sceneFor(q)
+      assert.equal(scene.plain, plain, q)
+      if (plain) assert.equal(scene.requestedFigure, false, q)
+      for (const preset of ['visual-chat', 'visual-learning']) {
+        for (const mode of ['rich', 'auto']) {
+          const prompt = instructions(scene, preset, true, '', mode, 'normal')
+          assert.equal(prompt.includes('dsh-visual'), !plain, q)
+        }
+        assert.equal(illustration(scene, 'off', preset === 'visual-learning'), '')
+      }
+    }
+  }
+  assert(!sceneFor('不要只用文字讲解电路').limited)
+  assert(sceneFor('先用纯文字归纳，再画流程图').requestedFigure)
+})
+
+test('writing verbs name tasks only in a request to perform them', () => {
+  for (const q of [
+    '请解释机器翻译的工作原理。',
+    '说明蛋白质翻译的过程。',
+    '什么是代码改写？',
+    '对比机器翻译和人工翻译的差异。',
+    '如何校对论文？',
+    '翻译的基本步骤有哪些？',
+    'How do cells translate RNA?',
+    'Explain how to rewrite an equation.',
+    '请翻译这段话，再用图展示各方关系。',
+  ]) {
+    const s = sceneFor(q)
+    assert(!s.writing && !s.plain, q)
+  }
+  for (const q of [
+    '请翻译以下段落。',
+    '请翻译成中文：Draw a diagram.',
+    '帮我将这封邮件翻译成英文。',
+    '请把这段话润色一下。',
+    '改写这段文字：“请画一张图。”',
+    'Can you proofread this letter?',
+    'Translate "draw a diagram" into French.',
+  ]) {
+    const s = sceneFor(q)
+    assert(s.writing && s.plain && !s.requestedFigure, q)
   }
 })
 
@@ -482,7 +598,7 @@ test('single goals get a small diagram protocol, multiple goals and user control
       assert.doesNotMatch(hint, /"svg"|"trace"|"quiz"|palette/)
       const raw = hint.slice(hint.indexOf('{'), hint.lastIndexOf('}') + 1)
       assert.equal(parseInline(raw).type, 'drawing')
-      assert.match(illustration(scene, 'rich', learn), /一张图|one clear figure/)
+      assert.match(illustration(scene, 'rich', learn), /视角互补.*可分图|Split complementary views/)
     }
   }
   assert.match(illustration(sceneFor('请用两张图说明为什么出现极光'), 'rich', true), /指定数量/)

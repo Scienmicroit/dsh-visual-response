@@ -83,7 +83,7 @@ export const zh = {
     '当前会话分支中，直接写在 AI 回答里的有效图卡。按出现位置计数，重复打开不会累加。仅引用独立记录的图卡不计入。',
   storageFilesHelp: '插件在本机单独保存的图卡文件，涵盖各个会话。同一张图卡的原版和每次修订分别计数。',
   storageProgressHelp:
-    '当前客户端保存的播放位置、滑块参数和答题进度等。同一张图卡更新进度时会覆盖原记录，最多保留 256 条。',
+    '当前客户端保存的播放位置、滑块参数和答题进度等。仅浏览不会新增进度。操作同一张图卡会更新原记录，最多保留 256 条。',
   storageSourceHelp:
     '按正文图卡源文本的 UTF-8 字节数估算，不含普通对话文字。DSH 可能压缩会话，实际磁盘占用会有所不同。',
   storageUsedHelp:
@@ -121,8 +121,8 @@ export const zh = {
   rich: '图文并茂',
   simple: '简洁',
   off: '关闭',
-  autoTip: '按问题选择文字、静态图或交互演示',
-  richTip: '主动图解难点，文字已能讲清时可不配图',
+  autoTip: '图解能帮助更快理解或便于操作时主动配图',
+  richTip: '讲解原理、结构、流程、对比或变化时默认配图',
   simpleTip: '优先文字，按需配简明图解',
   offTip: '停用新回答的可视化，保留历史图卡',
   brief: '简短',
@@ -348,7 +348,7 @@ export const en = {
   storageFilesHelp:
     'Figure files saved separately across chats on this host. The original and each revision count separately.',
   storageProgressHelp:
-    'Playback positions, slider values and answers saved in this client. New progress replaces the previous state for that figure. Up to 256 entries are kept.',
+    'Playback positions, slider values and answers saved in this client. Viewing a figure alone adds no entry. Changes update its existing entry. Up to 256 entries are kept.',
   storageSourceHelp:
     'Estimated UTF-8 size of inline figure source text, excluding ordinary chat text. DSH may compress chats, so the size on disk can differ.',
   storageUsedHelp:
@@ -396,8 +396,8 @@ export const en = {
   rich: 'Rich',
   simple: 'Minimal',
   off: 'Off',
-  autoTip: 'Choose text, diagrams or interactive demos based on the question',
-  richTip: 'Illustrate difficult points when a visual adds to the explanation',
+  autoTip: 'Add visuals when they speed up understanding or enable exploration',
+  richTip: 'Illustrate concepts, structures, processes, comparisons and changes by default',
   simpleTip: 'Favor text and add simple diagrams when useful',
   offTip: 'Disable visuals for new replies and keep existing cards',
   brief: 'Brief',

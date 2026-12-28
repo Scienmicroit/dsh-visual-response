@@ -8,7 +8,7 @@ const compress = promisify(gzip),
   expand = promisify(gunzip)
 import { join } from 'node:path'
 import { isId, storedFigures } from './spec.js'
-import { visualBlocks } from './repair.js'
+import { answerSource, visualBlocks } from './ui/fences.js'
 import { parseInline } from './ui/inline.js'
 
 // Includes UTF-8, JSON escaping and previously supported archived groups.
@@ -247,10 +247,7 @@ function countInline(events, shared, inherited = 0) {
   for (const event of events) {
     if (event?.type !== 'assistant/message' || event.data.interrupted || seen.has(event.seq)) continue
     seen.add(event.seq)
-    const text = event.data.message.content
-      .filter((c) => c.type === 'text')
-      .map((c) => c.text)
-      .join('')
+    const text = answerSource(event.data.message.content, 'type')
     if (!text.includes('dsh-vis')) continue
     if (shared) {
       // Ordinary forks can omit the parent id. A copied event keeps its seq, time and text.

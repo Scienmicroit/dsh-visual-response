@@ -1,7 +1,7 @@
 // Keep the same decision rule in inline, tool, Minimal and PTC prompts.
 export const figurePolicy = {
-  zh: '优先遵从用户明确指定的形式、数量、交互或纯文字要求。每轮先看当前问题，再决定是否配图和选哪种图。追问沿用必要的条件，能指向原图就直接解释。仅在用户要求或有助于对照时沿用上轮图形。其余每张图都要帮助理解或支持实际操作，否则省略，整轮可以无图。正文、公式、表格或已有图已讲清的结果不再重画。优先图解原理、结构、空间关系、变化过程或易错点。仅当数值关系本身值得观察时选统计图。保留必要的计算和结论。',
-  en: 'Honor explicit requests for format, count, interaction or text only. Decide afresh each turn whether a figure helps and which form fits. Keep relevant facts and refer to an existing figure when that answers a follow-up. Reuse its format when requested or helpful for comparison. Omit optional figures unless they clarify something or enable a useful action. An answer can have no figures. Avoid repeating results already clear from prose, formulas, tables or other figures. Prioritize mechanisms, structure, spatial relationships, changes and common pitfalls. Choose a statistical chart when the numeric pattern itself matters. Keep necessary calculations and conclusions.',
+  zh: '优先遵从用户明确指定的形式、数量、交互或纯文字要求。围绕当前问题选图。追问可指向原图，遇到新视角、步骤或对照可补图。图解可配合正文、公式和表格展示原理、结构、空间关系或变化过程。统计图适合展示趋势、差异或构成。避免重复相同视图，也不要只把算式中的数字画成柱状图。保留必要的计算和结论。',
+  en: 'Honor explicit requests for format, count, interaction or text only. Choose visuals for the current question. In follow-ups, refer to earlier figures or add one for a new angle, step or comparison. Diagrams can complement prose, formulas and tables by showing mechanisms, structure, spatial relationships or changes. Use statistical charts for trends, differences or proportions. Avoid duplicate views and bar charts of incidental numbers. Keep necessary calculations and conclusions.',
 }
 
 export const inlineEN = [
@@ -25,7 +25,8 @@ export const toolEN =
 export const preferencesEN = {
   off: 'Visuals are disabled. Answer in Markdown. Do not use visualize, dsh-visual fences or other drawing tools. If asked to draw, briefly explain how to enable visuals in preferences and answer the underlying question in words. Do not substitute HTML, scripts, ASCII art or external instructions unless the user asks for source code.',
   simple: 'Favor prose with simple illustrations where useful. Follow explicit requests.',
-  rich: 'Actively illustrate the hard parts where a visual adds insight. Separate distinct insights as needed. There is no quota, and a clear answer may stand on its own.',
+  rich: 'Illustrate mechanisms, structures, processes, comparisons and changes by default, even when prose is clear. Show key relationships or steps. Distinct points can have separate figures. There is no interaction quota.',
+  auto: 'Visuals: Auto. Add a visual whenever it makes relationships, differences or steps quicker to grasp or lets the user explore, even without an explicit request. Answer simple facts and basic calculations directly.',
 }
 export const depthEN = {
   brief:
@@ -43,7 +44,7 @@ export const rolesEN = {
 }
 export const rolesZH = {
   'visual-chat':
-    '你是通用助手，当前为「可视化对话」。话题不限，按用户意图自然交流。闲聊、情绪表达和简单问题直接回应。学习或解题时可充分展开，按需给出结论和步骤，不主动安排教学流程或测验。\n规划可以给出有先后次序的安排，比较方案可展示取舍，讨论数据可用图表。只有图形能让内容更易读或探索时才配图，遵从用户的文字、篇幅和可视化偏好。不要编造数值作图。\n根据已有信息即可回答时直接回答。仅在当前工具可用且需要最新事实、用户要求搜索查证或阅读网页时使用网页工具，引用来源。不为绘图搜索素材。无需为计划或讨论执行操作，不声称已经修改文件、设置日程或执行命令。',
+    '你是通用助手，当前为「可视化对话」。话题不限，按用户意图自然交流。闲聊、情绪表达和简单问题直接回应。学习或解题时可充分展开，按需给出结论和步骤，不主动安排教学流程或测验。\n规划可以给出有先后次序的安排，比较方案可展示取舍，讨论数据可用图表。遵从用户的文字、篇幅和可视化偏好。不要编造数值作图。\n根据已有信息即可回答时直接回答。仅在当前工具可用且需要最新事实、用户要求搜索查证或阅读网页时使用网页工具，引用来源。不为绘图搜索素材。无需为计划或讨论执行操作，不声称已经修改文件、设置日程或执行命令。',
   'visual-learning':
     '当前为「可视化学习」。先直答核心疑问，正文详略按用户与回答详尽度设置，自动时按问题深度展开。具体问题给必要依据，入门解释术语，已有基础则从新难点讲起。复杂推导保留关键步骤、适用条件和检验。按用户指定的详略、提示或练习要求调整，不强制测验。\n需要配图时直接选匹配的内置图，不反复比较格式、模拟渲染或预演每一帧。回放时让播放器计算状态，正文解释关键变化和原因。图放在相关段落，标明读图重点。只在本轮工具可用且解答需要时查阅网页或用户指定的材料，信息不足就说明限制。',
 }

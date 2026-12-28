@@ -2,6 +2,7 @@ import { setImmediate as yieldTurn } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { parseInline } from './ui/inline.js'
+import { answerSource, inlineCandidate, scanFences, visualBlocks } from './ui/fences.js'
 import { diagnosis } from './ui/diagnostics.js'
 import { isId } from './spec.js'
 import { sortConflict, stepConflict } from './sorting.js'
@@ -9,54 +10,28 @@ import { figureFacts, runConflict } from './run-counts.js'
 import { factConflict } from './consistency.js'
 import { missingPlot } from './engine/plot-check.js'
 
+export { visualBlocks }
+
 // Ignore examples inside other Markdown fences, quoted transcripts and reasoning.
-function answerParts(text, completeOnly = false) {
-  const out = [],
-    prose = [],
+function answerParts(text) {
+  const prose = [],
     stepText = []
-  let open,
-    markup = false
-  for (const line of text.split(/\r?\n/)) {
-    if (open) {
-      const end = line.match(/^ {0,3}(`+|~+)[ \t]*$/)?.[1]
-      if (end && end[0] === open.mark[0] && end.length >= open.mark.length) {
-        if (open.lines) out.push(open.lines.join('\n').trim())
-        if (open.markup && open.svg && open.closed) markup = true
-        open = undefined
-      } else if (open.markup) {
-        if (/^\s*<(?:svg|html|canvas|div)\b/i.test(line)) open.svg = true
-        if (/<\/(?:svg|html|canvas|div)>\s*$/i.test(line)) open.closed = true
-      } else open.lines?.push(line)
-    } else {
-      const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
-      if (match)
-        open = {
-          mark: match[1],
-          markup: /^(?:svg|html|xml|)$/i.test(match[2].trim()),
-          lines: /^dsh-vis(?:ual)?$/.test(match[2].trim()) ? [] : undefined,
-        }
-      else if (!/^\s*(?:>|\|)|^(?: {4}|\t)/.test(line)) {
-        prose.push(line.replace(/\x60[^\x60]*\x60/g, ''))
-        stepText.push(
-          line.replace(/\x60([^\x60]*)\x60/g, (_, value) =>
-            /^\[[\d\s.,，、+eE-]+\]$/.test(value) ? value : '',
-          ),
-        )
-      }
-    }
-  }
-  if (!completeOnly && open?.lines) out.push(open.lines.join('\n').trim())
+  const { cards, markup, incomplete } = scanFences(text, (line) => {
+    if (/^\s*(?:>|\|)|^(?: {4}|\t)/.test(line)) return
+    prose.push(line.replace(/\x60[^\x60]*\x60/g, ''))
+    stepText.push(
+      line.replace(/\x60([^\x60]*)\x60/g, (_, value) =>
+        /^\[[\d\s.,，、+eE-]+\]$/.test(value) ? value : '',
+      ),
+    )
+  })
   return {
     markup,
-    incomplete: !!open,
-    blocks: out,
+    incomplete,
+    blocks: cards.map((card) => card.raw),
     prose: prose.join('\n'),
     stepText: stepText.join('\n'),
   }
-}
-
-export function visualBlocks(text, completeOnly = false) {
-  return answerParts(text, completeOnly).blocks
 }
 
 // Parse only. Never run a renderer, JS program or expression in the host.
@@ -203,7 +178,7 @@ export async function problems(
     } catch (e) {
       // No interpolated source, exception snippets or tool arguments in notices.
       const hint = diagnosis(e, english, true)
-      if (raw.startsWith('{')) onInvalid?.(i)
+      if (inlineCandidate(raw)) onInvalid?.(i)
       errors.push(index + ' ' + hint)
     }
   }
@@ -350,8 +325,8 @@ function lastAnswer(session, turn, scene) {
     if (response !== undefined) {
       for (const part of message?.content || []) {
         if (part.type === 'tool-call') calls.push(part)
-        if (part.type === 'text' && /dsh-vis/.test(part.text)) delivered = true
       }
+      if (!delivered) delivered = visualBlocks(answerSource(message?.content, 'type'), true).length > 0
       continue
     }
     if (
@@ -361,10 +336,7 @@ function lastAnswer(session, turn, scene) {
       message.content.some((c) => c.type === 'tool-call')
     )
       return
-    response = message.content
-      .filter((c) => c.type === 'text')
-      .map((c) => c.text)
-      .join('')
+    response = answerSource(message.content, 'type')
   }
   if (response === undefined) return
   return { text: response, missed: !delivered && missedFigure(response, scene, calls, results) }

@@ -1,5 +1,6 @@
 import { validate, parameters } from './spec.js'
 import { parseInline } from './ui/inline.js'
+import { answerSource, visualBlocks } from './ui/fences.js'
 
 export const toolParameters = {
   type: 'object',
@@ -187,22 +188,18 @@ export function inlineParent(session, title) {
   for (const seq of session.surface?.nodes || []) {
     const event = session.eventAt(seq)
     if (event?.type !== 'assistant/message') continue
-    for (const block of event.data.message.content) {
-      if (block.type !== 'text') continue
-      for (const match of block.text.matchAll(
-        /^[ \t]*`{3,}dsh-vis(?:ual)?[ \t]*\r?\n([\s\S]*?)^[ \t]*`{3,}[ \t]*\r?$/gm,
-      )) {
-        let spec
-        try {
-          spec = parseInline(match[1].trim())
-        } catch {
-          continue
-        }
-        if (spec.title !== title) continue
-        if (found && JSON.stringify(found) !== JSON.stringify(spec))
-          throw Error('Ambiguous inline title. Ask which figure to revise.')
-        found = spec
+    const text = answerSource(event.data.message.content, 'type')
+    for (const raw of visualBlocks(text, true)) {
+      let spec
+      try {
+        spec = parseInline(raw)
+      } catch {
+        continue
       }
+      if (spec.title !== title) continue
+      if (found && JSON.stringify(found) !== JSON.stringify(spec))
+        throw Error('Ambiguous inline title. Ask which figure to revise.')
+      found = spec
     }
   }
   if (!found) throw Error('No matching visible inline figure. Check the title or provide a new figure.')

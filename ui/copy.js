@@ -1,6 +1,7 @@
 import { local } from '../locale/language.js'
 import { isId, storedFigures } from '../spec.js'
-import { parseInline, maxInlineLength } from './inline.js'
+import { decodeInline, parseInline, maxInlineLength } from './inline.js'
+import { answerSource, inlineCandidate, scanFences } from './fences.js'
 import { progressKey, readProgress, inlineScope, fenceIndex } from './progress.js'
 import {
   quizGroup,
@@ -101,30 +102,15 @@ export function installSelectionCopy() {
 // Skip fenced examples (including longer fences), preserve ordinary Markdown
 // verbatim and replace only the same two language tags handled by Fence.
 export function answerParts(text, missing = '') {
-  const tokens = [],
-    lines = text.split(/\r?\n/)
-  let open,
-    start = 0
-  for (let i = 0; i < lines.length; i++) {
-    if (!open) {
-      const m = lines[i].match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
-      if (m) open = { at: i, mark: m[1], visual: /^dsh-vis(?:ual)?$/.test(m[2].trim()) }
-      continue
-    }
-    const close = lines[i].trim()
-    if (!close.startsWith(open.mark) || !/^(`+|~+)$/.test(close)) continue
-    if (open.visual) {
-      const raw = lines
-        .slice(open.at + 1, i)
-        .join('\n')
-        .trim()
-      if (isId(raw) || raw.startsWith('{') || raw.length > maxInlineLength || failedQuiz(raw)) {
-        if (start < open.at) tokens.push(lines.slice(start, open.at).join('\n'))
-        tokens.push({ raw })
-        start = i + 1
-      }
-    }
-    open = undefined
+  const tokens = []
+  const { lines, cards } = scanFences(text)
+  let start = 0
+  for (const { raw, start: at, end, closed } of cards) {
+    // Never put an unfinished quiz's answer key on the clipboard.
+    if (!closed && !failedQuiz(raw)) continue
+    if (start < at) tokens.push(lines.slice(start, at).join('\n'))
+    tokens.push({ raw })
+    start = end + 1
   }
   if (start < lines.length) tokens.push(lines.slice(start).join('\n'))
   for (const raw of missing.split(',').filter(isId)) tokens.push({ raw })
@@ -132,13 +118,7 @@ export function answerParts(text, missing = '') {
 }
 
 export function replyParts(blocks, missing) {
-  return answerParts(
-    (blocks || [])
-      .filter((b) => b.kind === 'text')
-      .map((b) => b.text)
-      .join(''),
-    missing,
-  )
+  return answerParts(answerSource(blocks), missing)
 }
 
 // Only splice a standalone, valid replacement into one unambiguous failed slot.
@@ -146,10 +126,10 @@ export function replyParts(blocks, missing) {
 export function repairParts(previous, tokens) {
   if (!previous) return
   const parts = tokens.filter((p) => typeof p !== 'string' || p.trim())
-  if (parts.length !== 1 || !parts[0].raw?.startsWith('{')) return
+  if (parts.length !== 1 || !inlineCandidate(parts[0].raw)) return
   const original = replyParts(previous)
   const failed = original.filter((part) => {
-    if (!part.raw?.startsWith('{')) return false
+    if (!inlineCandidate(part.raw)) return false
     try {
       parseInline(part.raw)
       return false
@@ -172,9 +152,9 @@ export function unavailable(raw) {
       '题卡未能加载，为避免提前显示答案，已隐藏源码。',
       'Quiz unavailable. Source hidden to avoid revealing answers.',
     )
-  if (raw.length <= maxInlineLength && raw.startsWith('{')) {
+  if (raw.length <= maxInlineLength && inlineCandidate(raw)) {
     try {
-      const { title, description } = JSON.parse(raw)
+      const { title, description } = decodeInline(raw)
       const labels = [title, description]
         .filter((x) => typeof x === 'string' && x.trim())
         .map((x) => x.slice(0, 600))
@@ -207,7 +187,7 @@ async function offlineText(raw, scope, loadRecord) {
     return { text: unavailable(raw), policy: failedQuiz(raw) ? 'end' : undefined }
   }
 }
-export async function answerText(tokens, scope, keys, loadRecord, tail) {
+export async function answerText(tokens, scope, keys, loadRecord, tail, practice = false) {
   const visible = new Map()
   for (const slot of parts(document)) {
     const entry = mounted.get(slot)
@@ -234,7 +214,7 @@ export async function answerText(tokens, scope, keys, loadRecord, tail) {
   }
   const occurrences = new Map()
   const reads = new Map()
-  const result = await Promise.all(
+  const resolved = await Promise.all(
     tokens.map((part) => {
       if (typeof part === 'string') return part
       const { raw } = part
@@ -247,6 +227,7 @@ export async function answerText(tokens, scope, keys, loadRecord, tail) {
       return reads.get(raw)
     }),
   )
+  const result = practice ? practiceParts(resolved) : resolved
   return result
     .map((part, i) => {
       if (typeof part !== 'string') {
@@ -298,11 +279,12 @@ export function bindAnswerCopy(
     clearTimeout(timer)
     const parts = original ? replyParts(previous) : (patch?.tokens ?? tokens)
     const text = await answerText(
-      practice ? practiceParts(parts) : parts,
+      parts,
       scope,
       original || patch ? keys.slice(0, -1) : keys,
       loadRecord,
       tail,
+      practice,
     )
     if (!marker.isConnected) return
     try {

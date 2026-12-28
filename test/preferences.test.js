@@ -108,7 +108,9 @@ test('global, session and inherited settings persist and control the tool and pr
   const t = createTool({})
   registerVisual(ctx, t, p)
   const scope = { session: { id: 'A' } }
-  assert.equal(section.text({ scope }), t.guidance.text)
+  const initial = section.text({ scope })
+  assert(initial.startsWith(t.guidance.text + '\n'))
+  assert.match(initial, /当前会话选择「自动」/)
   assert.doesNotMatch(t.guidance.text, /作为教师|本轮自适应讲解|不把答案留到下轮|必须.*配图/)
   await p.set(null, 'rich')
   assert.match(section.text({ scope }), /当前会话选择「图文并茂」/)
@@ -181,6 +183,11 @@ test('visual presets reuse stable instructions while grading, depth and scope ch
   const [base, a] = ask('请画折线图')
   assert.match(a, /图文并茂[\s\S]*适中/)
   assert.doesNotMatch(base, /适中|图文并茂」|单选题用/)
+  mode = 'auto'
+  const [same, auto] = ask('请画折线图')
+  assert.equal(same, base)
+  assert.match(auto, /当前会话选择「自动」.*主动配图/)
+  assert.doesNotMatch(auto, /默认配图/)
   detail = 'brief'
   mode = 'simple'
   const [again, b] = ask('给我一道选择题')

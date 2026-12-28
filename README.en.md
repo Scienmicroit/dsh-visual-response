@@ -14,13 +14,13 @@
 
 ## Installation
 
-Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.1) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
+Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.2) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
 
-To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.6.1. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
+To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.6.2. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
 
 ```sh
-dsh plugin --profile desktop add dsh-visual-response@1.6.1
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.1.tgz
+dsh plugin --profile desktop add dsh-visual-response@1.6.2
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.2.tgz
 ```
 
 ## Examples
@@ -69,8 +69,8 @@ The button hides when the selected preset's tool permissions or prompt configura
 
 Both PTC and Minimal support visual preferences and answer detail. The model can embed built-in charts directly. When a tool call is needed, PTC calls `tools.visualize` through `run_code`, while Minimal calls `visualize` directly. Preferences leave DSH tool permissions unchanged.
 
-- **Visual preference** (配图偏好) offers Auto, Rich, Minimal, and Off. Depending on the question, the model can use static diagrams, interactive demos, or both, and split them across multiple cards.
-- **Explanations and figures** adapt to each question. Visual Learning considers complexity and recent practice. Calculations favor equations, explanations highlight relationships, and charts can help compare data or show trends. Even in Rich mode, a clear answer in prose, equations or a table may need no figure. Each follow-up gets a fresh decision. You can ask to reuse the previous format or specify the number of figures, format or level of detail.
+- **Visual preference** (配图偏好) offers Auto, Rich, Minimal, and Off. Auto adds visuals when they make an idea quicker to grasp or let you explore it. Rich illustrates concepts, structures, processes, comparisons and changes by default, even when the text is clear. The model can combine static diagrams and interactive demos across multiple cards. **With Rich selected, the model may spend significantly more time thinking.**
+- **Explanations and figures** adapt to each question. Visual Learning considers complexity and recent practice. Calculations favor equations. For comparisons, a table can give exact values while a chart shows differences or trends. Follow-ups can refer to an earlier figure or add a new perspective. You can specify the number of figures, format or level of detail.
 - **Figure theme** under **Settings** → **Visual preferences** offers Default, Academic, Textbook, Infographic and Auto. Auto asks the model to choose. Each new card keeps its theme when you change settings. Inline cards that omit the theme use Default. Explicit colors in custom figures are preserved.
 - **Answer detail** (回答详尽度) controls how much explanation you get, independently of reasoning effort. Use the DSH model menu to adjust reasoning effort.
 - In Visual Chat and Visual Learning, use **Conversation tools** (本会话工具) to adjust web access and read-only file access. DSH permissions still apply.
@@ -79,7 +79,7 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 - **Reading a figure.** Click a tall static figure’s thumbnail to open it. Line patterns and markers distinguish multiple series. Full screen opens with the entire figure in view at its original aspect ratio. The zoom buttons move in steps of 10 percentage points. From 113%, **Zoom in** goes to 120% and **Zoom out** goes to 110%. Drag the slider or pinch on a trackpad for continuous zoom. Use the wheel to scroll vertically or swipe with two fingers to scroll in any direction. Choose **Fit width** for tall figures. Double-click the figure or choose **Fit all** to see it all again. You can still drag to rotate 3D surfaces.
 - **Card diagnostics.** Open **More actions → Card diagnostics** to check how the card is rendered, whether you can export it as SVG, and how long generation, loading and the first render took. Generation starts when the first partial card arrives. If you see a layout warning, choose **Show locations** to identify the affected objects. **Repair this figure** prepares a draft for you to review and send.
 - **Checking data.** On built-in charts, use **More actions** → **View data** to copy original values or **Download** → **CSV** to save all series, including hidden ones. Freehand SVGs have no source table. Layout and missing-data warnings are advisory.
-- **Quizzes.** A single simple question shows feedback in the card. Quiz sets default to one question per page. The model can also arrange questions vertically or side by side, wrapping on narrow screens. Submitting keeps the layout, shows feedback and an explanation below each question, and takes you to the first missed question, if any. A single AI-graded question sends your choice immediately. When one reply contains several quiz cards, you can change your AI-graded answers. Complete all cards, then select **Submit all for AI grading** to send those questions and choices in one message. AI grading uses model tokens. Offline HTML sends nothing. For a quiz set, **Follow up** requests a hint before submission. After submission, it drafts a review with your choices, results and missed question numbers. You decide when to send it.
+- **Quizzes.** A single simple question shows feedback in the card. Quiz sets default to one question per page. The model can also arrange questions vertically or side by side, wrapping on narrow screens. Submitting keeps the layout, shows feedback and an explanation below each question, and takes you to the first missed question, if any. After submission, copying the card text includes all questions and explanations in the vertical and side-by-side layouts, or just the current question and explanation in the paged layout. A single AI-graded question sends your choice immediately. When one reply contains several quiz cards, you can change your AI-graded answers. Complete all cards, then select **Submit all for AI grading** to send those questions and choices in one message. AI grading uses model tokens. Offline HTML sends nothing. For a quiz set, **Follow up** requests a hint before submission. After submission, it drafts a review with your choices, results and missed question numbers. You decide when to send it.
 
 ## Known limitations
 
@@ -117,7 +117,7 @@ dsh plugin --profile desktop add dsh-visual-response@1.4.0
 
 ## Data and history
 
-- Interaction progress stays on the current client. Inline progress is scoped to the conversation, message and occurrence. Ambiguous older progress is not restored. Clearing local storage erases progress, and devices do not sync it automatically.
+- Interaction progress stays on the current client. Opening or viewing a card leaves the saved progress and its timestamp unchanged. Inline progress is scoped to the conversation, message and occurrence. Ambiguous older progress is not restored. Clearing local storage erases progress, and devices do not sync it automatically.
 - In Visual Learning, you can turn off adaptive explanations or clear the learning history. The plugin temporarily keeps up to eight recent answers per conversation. They expire after 30 minutes of inactivity or when the plugin restarts. DSH keeps its message history separately.
 - Cards created by the tool and their revision history are stored in `$DSH_HOME/dsh-visual-response/`, which defaults to `~/.dsh/dsh-visual-response/`. Deleting a conversation or uninstalling the plugin leaves these records in place. Back up the directory or export the cards as HTML before migrating. New small cards have a recovery copy in the tool result. Larger cards have a separate compressed copy. If an original is missing or damaged, the plugin tries to read a verified copy in the original chat without overwriting anything. Keep your own backups for older cards and cards without a usable copy.
 
@@ -130,7 +130,7 @@ dsh plugin --profile desktop add dsh-visual-response@1.4.0
 
 ## Development and testing
 
-Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.1/test/examples.js) for examples.
+Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.2/test/examples.js) for examples.
 
 ```sh
 npm ci

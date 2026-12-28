@@ -152,6 +152,10 @@ test('copy from an unmounted quiz respects saved progress and stops at the next 
   const before = await copy()
   assert.match(before, /开场.*练习.*例题.*答案是单位矩阵的两倍/s)
   assert.doesNotMatch(before, /标准解析|正确答案是/)
+  const archived = answerParts(fence(quiz) + '\n### Answer key\n#### 1. B\nsecret\n## Extension\nMore')
+  const safe = await answerText(archived, 'example', ['reply'], undefined, undefined, true)
+  assert.match(safe, /练习.*Extension.*More/s)
+  assert.doesNotMatch(safe, /secret|1\. B|标准解析/)
   state = { choice: 1 }
   assert.match(await copy(), /标准解析/)
   const twice = answerParts(fence(quiz) + '\n' + fence(quiz))
@@ -264,6 +268,19 @@ test('plain practice hides answer sections across subheadings and cards only on 
     )
   }
 })
+test('legacy quiz keys stop at a new section without exposing answer subheadings', async () => {
+  const { practiceParts } = await import('../ui/quiz-answers.js')
+  const legacy = { policy: 'key', text: 'Question' }
+  const tail = '### Answer key\n#### 1. A\nsecret\n## More exercises\nTry subtraction.'
+  const parts = practiceParts([legacy, '答案是 B。\n## Next', legacy, tail])
+  assert.deepEqual(parts, [legacy, '## Next', legacy, '## More exercises\nTry subtraction.'])
+  for (const other of [{ policy: 'end' }, { text: 'Chart' }]) {
+    assert.deepEqual(practiceParts([other, tail]), [other, ''])
+  }
+  assert.deepEqual(practiceParts(['## Answers', legacy, tail]), ['', '', ''])
+  assert.deepEqual(practiceParts([legacy, '**答案及解析**\n### 1. B\nsecret']), [legacy, ''])
+})
+
 test('answer format examples are not revealed and do not swallow the next question', async () => {
   const { practiceParts } = await import('../ui/quiz-answers.js')
   for (const invitation of [

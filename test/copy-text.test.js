@@ -219,6 +219,42 @@ test('单题作答即展示卡内解析，组卷等所有题提交后才展示�
   assert.doesNotMatch(text, /下一题/)
 })
 
+test('横排和竖排组卷复制全部可见题目，交卷后逐题匹配选择、判定与解析', () => {
+  const questions = [
+    { question: '甲题', options: ['真', '假'], answer: 0, why: '甲解析', hint: '甲提示' },
+    { question: '乙题', options: ['蓝', '绿'], answer: 1, why: '乙解析', feedback: ['乙错因', ''] },
+  ]
+  for (const layout of ['vertical', 'horizontal']) {
+    const set = card('lesson', { kind: 'quizSet', layout, questions })
+    const copy = (state) => figureText(set, { state })
+    for (const state of [{ answers: [0, 0] }, { answers: [0, null], submitted: true }]) {
+      assert.match(copy(state), /1\. 甲题[\s\S]+2\. 乙题/)
+      assert.doesNotMatch(copy(state), /解析|错因|正确选项|答对了|答错了/)
+    }
+    const text = copy({ current: 1, answers: [0, 0], submitted: true })
+    const numbered = questions.map((q, i) => ({ ...q, question: i + 1 + '. ' + q.question }))
+    const numberedSet = card('lesson', { kind: 'quizSet', layout, questions: numbered })
+    assert.equal(
+      figureText(numberedSet, { state: { current: 1, answers: [0, 0], submitted: true } }),
+      text,
+    )
+    const numeric = card('lesson', {
+      kind: 'quizSet',
+      layout,
+      questions: [
+        { ...questions[0], question: '1.25 的倒数？' },
+        { ...questions[1], question: '2、3、5 的公因数？' },
+      ],
+    })
+    assert.match(figureText(numeric), /1\. 1\.25[\s\S]*2\. 2、3、5/)
+    assert.match(text, /1\. 甲题[\s\S]+我的选择 A\n答对了\n正确选项 A\n甲解析/)
+    assert.match(text, /2\. 乙题[\s\S]+我的选择 A\n答错了\n乙错因\n正确选项 B\n乙解析/)
+    const retry = copy({ current: 1, answers: [0, null], retry: [1] })
+    assert.match(retry, /2\. 乙题/)
+    assert.doesNotMatch(retry, /甲题|解析|错因|正确选项/)
+  }
+})
+
 test('数学表达式使用受限语法校验后代入实时参数', () => {
   const spec = card(
     'function',

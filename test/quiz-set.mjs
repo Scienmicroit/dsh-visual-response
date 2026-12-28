@@ -156,12 +156,31 @@ export async function quizSet({ page, frame, stream, naturalHeight, card }) {
     delete window.setGrades
   })
   await page.setViewportSize(size)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true,
+      value: async (text) => {
+        window.quizCopy = text
+      },
+    })
+  })
+  const copyText = async () => {
+    await page.evaluate(() => {
+      delete window.quizCopy
+    })
+    await card.getByRole('button', { name: '复制图表文字', exact: true }).click()
+    await page.waitForFunction(() => !!window.quizCopy)
+    return page.evaluate(() => window.quizCopy)
+  }
   for (const layout of ['vertical', 'horizontal', 'paged']) {
     await stream(
       JSON.stringify({
         title: 'Layout ' + layout,
         type: 'lesson',
-        content: { layout, steps: questions.slice(0, 2) },
+        content: {
+          layout,
+          steps: questions.slice(0, 2).map((q, i) => ({ ...q, question: i + 1 + '. ' + q.question })),
+        },
       }),
       false,
     )
@@ -170,6 +189,7 @@ export async function quizSet({ page, frame, stream, naturalHeight, card }) {
     const checkLayout = async () => {
       const titles = list.locator('.qset-title')
       assert.equal(await titles.count(), paged ? 1 : 2)
+      for (const title of await titles.allTextContents()) assert.doesNotMatch(title, /题\s+\d+\. /)
       assert.equal(await frame.getByRole('button', { name: '下一题' }).count(), paged ? 1 : 0)
       if (paged) return
       const a = await titles.nth(0).boundingBox(),
@@ -187,6 +207,7 @@ export async function quizSet({ page, frame, stream, naturalHeight, card }) {
     await click('第 1 题，已答')
     assert.equal(await frame.locator('input:checked').count(), paged ? 1 : 2)
     assert.equal(await frame.locator('.qset-details').count(), 0)
+    assert.doesNotMatch(await copyText(), /正确选项|第一次判断|跳过赋值|先执行再判断/)
     await click('统一交卷')
     await frame.getByText('得分 1 / 2').waitFor()
     await checkLayout()
@@ -195,6 +216,9 @@ export async function quizSet({ page, frame, stream, naturalHeight, card }) {
     const bounds = await missed.boundingBox()
     assert(bounds.y >= 0 && bounds.y + bounds.height <= size.height)
     assert.equal(await list.locator('.qset-details').count(), paged ? 1 : 2)
+    const copied = await copyText()
+    assert(copied.includes(questions[1].why))
+    assert.equal(copied.includes(questions[0].why), !paged)
     for (const i of [1, 0]) {
       if (paged && !i) await click('上一题')
       const details = list.locator('#question-' + i + ' ~ .qset-details')
@@ -204,6 +228,10 @@ export async function quizSet({ page, frame, stream, naturalHeight, card }) {
     await click('错题重练')
     await frame.getByText('已答 0 / 1').waitFor()
   }
+  await page.evaluate(() => {
+    delete navigator.clipboard.writeText
+    delete window.quizCopy
+  })
   await stream(
     '{"type":"lesson","title":"SECRET","content":{"kind":"quiz","answer":3,"why":"SECRET"',
     false,

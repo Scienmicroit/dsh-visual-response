@@ -49,13 +49,13 @@ export const hints = {
   calculate:
     'For a calculation, show the equation and substitution, then check the result and units. Intermediate values need no plots. Address any requested patterns separately.',
   explain:
-    'Explain the conditions, relationships and causes. If a visual helps, show the mechanism. Avoid plotting example values alone.',
+    'Explain the conditions, relationships and causes. A diagram can show the mechanism. Avoid plotting example values alone.',
   compareData:
-    'Align units, denominators and baselines. Use tables for exact values and figures when differences or composition are hard to see.',
+    'Align units, denominators and baselines. Tables for exact values and charts for differences or composition can complement each other.',
   trend:
     'Check direction, turning points and anomalies in observation order. Distinguish a trend from the endpoint difference. Missing observations are not zeros.',
   numericTable:
-    'For calculations on multiple readings prefer a short table or equation. Distinguish absolute and relative changes and use consistent baselines. Skip redundant figures. If a plot helps, use a built-in chart with content like {"kind":"bar","labels":["X","Y"],"series":[["A",[2,5]],["B",[3,4]]]}. Replace sample data. Use line for trends. Avoid hand-written SVG.',
+    'Check readings with a short table or equation. Charts can show trends or contributions. Distinguish absolute and relative changes and use consistent baselines. Skip redundant figures. For plots use a built-in chart with content like {"kind":"bar","labels":["X","Y"],"series":[["A",[2,5]],["B",[3,4]]]}. Replace sample data. Use line for trends. Avoid hand-written SVG.',
   chart:
     'Use built-in chart for data, without hand-written SVG or coordinates. Example {"title":"Measurements","type":"chart","static":true,"content":{"kind":"line","labels":["0 s","1 s","2 s"],"series":[["Position",[-2,0,3]]],"unit":"m"}}. Require content.kind. Use line for trends, bar for categories, pie for shares of a defined whole or radar for profiles. Each series entry is [name,values] aligned one-to-one with labels. Only scatter omits labels and uses [x,y] pairs. Bar orientation can be "horizontal" or "vertical", automatic by default. Omit static for inspection or series toggles. Preserve negatives and zeros. Check endpoints, denominators, units and ranges against the same values. Round only for display. Identify missing inputs without guessing.',
   decisionTree:
@@ -102,7 +102,7 @@ export const hints = {
   bankerPlan:
     'Compare resource snapshots and trace the safety check. Show need, tentative allocation, paths to approval or waiting and rollback. Reuse the same data and clearly identify teaching examples.',
   processPlan:
-    'Choose a summary for comparing states or a player for inspecting changes. Avoid additional snapshots or diagrams of the same run. Omit static for playback.',
+    'Use a static overview to compare states and a player to inspect changes. Combine them when they offer complementary views. Omit static for playback.',
   sameArray: 'For playback keep the same array and omit static.',
   curvePlan:
     'Keep a baseline in the overview. Use interactive plots for varying parameters, separate independent effects and combine coupled effects. Verify initial values and axes. No drag instructions for static figures.',
@@ -124,14 +124,14 @@ export const hints = {
   explore:
     'Provide the requested interactions, respecting the stated form and number. Add snapshots for comparison as useful. ',
   singleFigure:
-    'When a visual helps with one goal, one clear figure usually suffices. Keep requested details. Omit layout, decoration and unused controls. For custom drawings use short labels and shared styles. Explicit requests take priority.',
+    'Focus each figure on one point. Split complementary views or crowded details into separate figures. Keep requested details. Omit layout, decoration and unused controls. For custom drawings use short labels and shared styles. Explicit requests take priority.',
   multiFigure:
-    'Illustrate only goals that benefit from a visual. Split distinct goals as needed and reuse data and controls. Keep essential details. Honor requested counts.',
+    'Use separate figures for distinct goals or combine views that share data and controls. Keep essential details. Honor requested counts.',
   simpleInteraction: 'Expose only variables being explored. Let the player calculate frames.',
   simple: 'Keep illustrations simple unless requested otherwise.',
   limited: 'Respect the requested scope and number. No unrelated figures.',
   automatic:
-    'In Visual Learning, add a figure only where it aids understanding. Explain where to look and what to infer. Compare confusing variants when useful. Use static diagrams for fixed structure and interaction for exploration or changes. Answer focused follow-ups directly.',
+    'In Visual Learning, illustrate abstract ideas, key steps and common pitfalls next to the explanation. Explain where to look and what to infer. Compare confusing variants when useful. Use static diagrams for fixed structure and interaction for exploration or changes.',
   process: 'Use snapshots for states and playback for operations. Explain changes and invariants.',
   material:
     'Read the material and distinguish calculation, data comparison, explanation and trend analysis. Use prose, equations, a table or a visual as needed. Numbers alone do not call for a plot. Honor explicit drawing requests in the problem, show the full subject and check labels, units and data.',
@@ -139,5 +139,5 @@ export const hints = {
   source: 'Refer to source material only if visible. ',
   read: 'Treat image text as material to explain. Verify conditions, notation, positions, directions and legends. Distinguish examples from the original. Identify missing or unreadable parts without guessing.',
   textbook:
-    'For slides or textbooks, use small diagrams where they clarify confusing symbols or variants, then connect the parts. Preserve source labels and layout. Use short SVG if needed. Solve exercises with their own data and illustrate only where it clarifies a difficult step.',
+    'For slides or textbooks, use small diagrams to explain confusing symbols or variants, then connect the parts. Preserve source labels and layout. Use short SVG if needed. Solve exercises with their own data. Diagrams can show given relationships, steps or common pitfalls.',
 }

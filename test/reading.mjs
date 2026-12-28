@@ -40,7 +40,8 @@ export async function reading({ page, frame, stream, naturalHeight, records, sho
       '<svg viewBox="0 0 200 90"><text x="20" y="40">可见文字</text><g opacity="0"><text x="20" y="70">隐藏文字</text></g></svg>',
   }
   await page.route('**/dsh-visual-response/svg', (route) => route.fulfill({ status: 503 }), { times: 1 })
-  await stream(JSON.stringify(svg), false)
+  // A fresh reply has no previously fetched renderer.
+  await page.evaluate((raw) => window.repeatQuiz(raw, 'reading-retry', 1), JSON.stringify(svg))
   const fallback = page.locator('.vr-fallback .vr-readable')
   await fallback.waitFor()
   assert.match(await fallback.innerText(), /可见文字/)

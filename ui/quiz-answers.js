@@ -2,12 +2,7 @@ import { fenceFingerprint } from './progress.js'
 import { quizFlags, quizIntent } from '../quiz-intent.js'
 import { quizState } from '../engine/quiz-state.js'
 
-// An invalid or truncated payload has no trustworthy answer boundaries.
-export function failedQuiz(raw) {
-  return /\bquiz(?:set)?\b|\b(?:answer(?:s|Key)?|correct(?:Answer|Index)?|options|feedback|why|solution|explanation)\b[\\'"]*\s*[:：]|(?:答案|正确选项|解析)["']?\s*[:：]/i.test(
-    raw,
-  )
-}
+export { failedQuiz } from './fences.js'
 
 export function quizSource(lesson, state) {
   if (quizState(lesson, state).reveal) return JSON.stringify(lesson)
@@ -55,26 +50,38 @@ const keyLine =
   /^\s*["“‘'(（「]?\s*(?:\d{1,2}\s*[:：.)、\-]?\s*[A-H][ ,，、;；]*){2,12}[。.!）)”’'"]?\s*$/i
 
 function answerFilter(practice = false) {
-  let section = false
+  let section = 0
+  let legacy = false
   let explaining = false
-  return (raw, heading) => {
-    if (raw === null) return section
+  return (raw, heading, policy) => {
+    if (raw === null) {
+      if (!section) legacy = policy === 'key'
+      return !!section
+    }
     if (practice && (sample.test(raw.replace(/[*_`]/g, '')) || keyLine.test(raw.trim()))) return true
     const text = raw
       .trim()
       .replace(/[*_`]/g, '')
       .replace(/^[>#\s✅✔☑💡-]+/u, '')
       .replace(/^(?:第?\d+题?)[.、)）:：]\s*/, '')
-    if (!text) return section
-    if (heading && !practice) section = explaining = false
-    if (answerTitle.test(text)) section = true
+    if (!text) return !!section
+    // Older quizzes allow later material. A higher-level heading closes
+    // their key, but nested answers and plain practice stay protected.
+    if (heading && (!practice || (legacy && heading < section))) {
+      section = 0
+      explaining = false
+    }
     if (section) return true
+    if (answerTitle.test(text)) {
+      section = heading || 1
+      return true
+    }
     explaining =
       answerZh.test(text) ||
       answerEn.test(text) ||
       choice.test(text) ||
       (explaining && reason.test(text))
-    if ((heading || practice) && explaining) section = true
+    if ((heading || practice) && explaining) section = heading || 7
     return explaining
   }
 }
@@ -95,7 +102,7 @@ export function omitQuizAnswers(markdown, hide = answerFilter()) {
         skipCode = hide(mark, false)
         return !skipCode
       }
-      return !hide(line, /^\s*#{1,6}\s/.test(line))
+      return !hide(line, /^\s*(#{1,6})\s/.exec(line)?.[1].length)
     })
     .join('\n')
 }
@@ -174,7 +181,7 @@ export function practiceTurn(snapshot, turn) {
 export function practiceParts(parts) {
   const hide = answerFilter(true)
   return parts.map((part) =>
-    typeof part === 'string' ? omitQuizAnswers(part, hide) : hide(null) ? '' : part,
+    typeof part === 'string' ? omitQuizAnswers(part, hide) : hide(null, 0, part.policy) ? '' : part,
   )
 }
 
@@ -199,7 +206,10 @@ export function watchPractice(anchor, turn, live) {
           n.closest('[data-message-bubble]')
         )
           continue
-        if (hide(n.matches(fence) ? null : n.textContent, /^H\d$/.test(n.tagName))) {
+        const concealed = n.matches(fence)
+          ? hide(null, 0, n.querySelector('[data-vr-quiz]')?.dataset.vrQuiz)
+          : hide(n.textContent, n.tagName[0] === 'H' ? Number(n.tagName[1]) : 0)
+        if (concealed) {
           n.setAttribute('data-vr-practice-hidden', '')
           next.add(n)
         }

@@ -1,4 +1,5 @@
 import { isId } from '../spec.js'
+import { answerSource, visualBlocks } from './fences.js'
 
 export function resultId(block) {
   if (!block || block.isError) return
@@ -45,19 +46,13 @@ export function repairPair(snapshot, turn, live = false, supplement = false) {
       return
     // A short correction belongs below the original, even after replay.
     const note = source.summary === '核对图卡数据' || source.summary === 'Checking figure values'
-    const text =
-      note &&
-      current.data.blocks
-        .filter((b) => b.kind === 'text')
-        .map((b) => b.text)
-        .join('')
-        .trim()
+    const text = note && answerSource(current.data.blocks).trim()
     const append =
       note &&
       (live ||
         (text.length <= 512 &&
           /^(?:\*\*)?(?:更正|Correction)[*：:]/i.test(text) &&
-          !/dsh-vis/.test(text)))
+          !visualBlocks(text).length))
     if (append === supplement) return JSON.stringify([keys[i - 2], keys[i]])
     return
   }
@@ -86,7 +81,7 @@ function previousId(block) {
 export function missingIds(snapshot, turn) {
   const results = new Set(),
     replaced = new Set(),
-    inline = new Set()
+    steps = []
   const visit = (block) => {
     if (block.name === 'visualize') {
       const id = resultId(block)
@@ -101,13 +96,11 @@ export function missingIds(snapshot, turn) {
   for (const key of snapshot.locations.getTurn(turn)) {
     const node = snapshot.nodes.get(key)
     if (node?.kind === 'tool-call') visit(node.data.root)
-    if (node?.kind === 'assistant-step') {
-      for (const block of node.data.blocks) {
-        if (block.kind !== 'text') continue
-        for (const match of block.text.matchAll(/^`{3,}dsh-vis(?:ual)?\s+([a-f0-9]{32})\s*`{3,}/gm))
-          inline.add(match[1])
-      }
-    }
+    if (node?.kind === 'assistant-step') steps.push(node.data.blocks)
   }
-  return [...results].filter((id) => !inline.has(id) && !replaced.has(id)).join(',')
+  if (!results.size) return ''
+  for (const blocks of steps) {
+    for (const raw of visualBlocks(answerSource(blocks), true)) if (isId(raw)) results.delete(raw)
+  }
+  return [...results].filter((id) => !replaced.has(id)).join(',')
 }

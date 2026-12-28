@@ -1,4 +1,4 @@
-import { quizState } from '../engine/quiz-state.js'
+import { quizPrompts, quizState } from '../engine/quiz-state.js'
 import { plainDiagramLabel } from './diagram-labels.js'
 import { local } from '../locale/language.js'
 import { boardItems } from '../board.js'
@@ -213,33 +213,33 @@ function blocks(items, pad = '') {
 }
 
 function quiz(p, state) {
-  const { q, choice, chosen, feedback, reveal } = quizState(p, state)
-  if (p.kind === 'quizSet' && ['vertical', 'horizontal'].includes(p.layout) && !reveal) {
-    return p.questions
-      .map((item, i) => {
-        if (Array.isArray(state.retry) && !state.retry.includes(i)) return ''
-        return lines(
-          i + 1 + '. ' + item.question,
-          item.diagram && blocks(item.diagram.blocks),
-          ...item.options.map((option, n) => String.fromCharCode(65 + n) + '. ' + option),
-          state.hintOpen && state.current === i && item.hint,
-        )
-      })
-      .filter(Boolean)
-      .join('\n\n')
-  }
+  const { q, choice, chosen, reveal } = quizState(p, state)
+  const together = p.kind === 'quizSet' && ['vertical', 'horizontal'].includes(p.layout)
+  const prompts = together && quizPrompts(p.questions)
   const hint = state.hintOpen === true && !reveal && !(chosen && p.grading === 'chat')
   const letter = (n) => String.fromCharCode(65 + n)
-  return lines(
-    q.question,
-    q.diagram && blocks(q.diagram.blocks),
-    ...q.options.map((option, n) => letter(n) + '. ' + option),
-    chosen && (p.kind !== 'quizSet' || reveal) && local('我的选择 ', 'My answer ') + letter(choice),
-    hint && q.hint,
-    feedback && feedback !== q.why && feedback,
-    reveal && local('正确选项 ', 'Correct answer ') + letter(q.answer),
-    reveal && q.why,
-  )
+  return (together ? p.questions : [q])
+    .map((item, i) => {
+      if (together && !reveal && Array.isArray(state.retry) && !state.retry.includes(i)) return ''
+      const selected = together ? state.answers?.[i] : choice
+      const feedback = reveal && item.feedback?.[selected]
+      return lines(
+        together ? i + 1 + '. ' + prompts[i] : item.question,
+        item.diagram && blocks(item.diagram.blocks),
+        ...item.options.map((option, n) => letter(n) + '. ' + option),
+        (reveal || (p.kind !== 'quizSet' && chosen)) &&
+          local('我的选择 ', 'My answer ') + letter(selected),
+        hint && (!together || state.current === i) && item.hint,
+        together &&
+          reveal &&
+          (selected === item.answer ? local('答对了', 'Correct') : local('答错了', 'Incorrect')),
+        feedback && feedback !== item.why && feedback,
+        reveal && local('正确选项 ', 'Correct answer ') + letter(item.answer),
+        reveal && item.why,
+      )
+    })
+    .filter(Boolean)
+    .join('\n\n')
 }
 
 function lesson(spec, p, state, frame, fallback) {

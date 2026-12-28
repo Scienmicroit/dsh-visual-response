@@ -250,7 +250,7 @@ function punctuation(raw) {
     throw Error()
   }
 }
-export function parseInline(raw) {
+export function decodeInline(raw) {
   if (raw.length > maxInlineLength)
     throw Error(local('图形过大，请拆分图形', 'Figure too large. Split it into smaller figures.'))
   let input
@@ -278,6 +278,11 @@ export function parseInline(raw) {
     typeof input.spec === 'object'
   )
     input = input.spec
+  return input
+}
+
+export function parseInline(raw) {
+  let input = decodeInline(raw)
   if (input?.type === 'mermaid' && typeof input.content === 'string')
     input = { ...input, type: 'diagram' }
   if (
