@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict'
 
+export async function openPluginSettings(page) {
+  await page.getByRole('button', { name: /^(插件|Plugins)$/ }).click()
+  await page.locator('[data-plugin-package="dsh-visual-response"] > button').first().click()
+  const detail = page.locator('[data-plugin-detail="dsh-visual-response"]')
+  const defaults = detail.locator('[data-plugin-config] .vr-defaults')
+  await defaults.waitFor()
+  assert.equal(await page.locator('.vr-defaults').count(), 1)
+  assert.equal(await detail.locator('[data-plugin-config] ~ * [data-plugin-rows]').count(), 1)
+  return defaults
+}
+
 export function preferenceMenu(page) {
   const preferences = page.locator('.vr-preferences[role=menu]')
   // DSH portals the second level beside its parent, even in single-panel placement.

@@ -14,13 +14,13 @@
 
 ## Installation
 
-Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.2) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
+Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.3) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
 
-To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.6.2. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
+To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.6.3. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
 
 ```sh
-dsh plugin --profile desktop add dsh-visual-response@1.6.2
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.2.tgz
+dsh plugin --profile desktop add dsh-visual-response@1.6.3
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.3.tgz
 ```
 
 ## Examples
@@ -65,13 +65,13 @@ By default, replies and charts use the language of your question. You can specif
 
 Click the line chart icon in the message composer to change settings for the **current conversation** (当前会话) or set **global defaults** (全局默认). Changes take effect on your next request.
 
-The button hides when the selected preset's tool permissions or prompt configuration prevent visual responses. Existing cards and saved preferences stay intact. Choosing Off keeps the button available so you can turn visuals back on. Global defaults are also available under **Settings** → **Visual preferences**. If support for a custom preset is uncertain, the menu shows a notice.
+The button hides when the selected preset's tool permissions or prompt configuration prevent visual responses. Existing cards and saved preferences stay intact. Choosing Off keeps the button available so you can turn visuals back on. Even when the button is hidden, you can change global defaults, choose a theme and check storage usage under **Plugins → My plugins → DSH Visual Response → Settings**. If support for a custom preset is uncertain, the menu shows a notice.
 
 Both PTC and Minimal support visual preferences and answer detail. The model can embed built-in charts directly. When a tool call is needed, PTC calls `tools.visualize` through `run_code`, while Minimal calls `visualize` directly. Preferences leave DSH tool permissions unchanged.
 
 - **Visual preference** (配图偏好) offers Auto, Rich, Minimal, and Off. Auto adds visuals when they make an idea quicker to grasp or let you explore it. Rich illustrates concepts, structures, processes, comparisons and changes by default, even when the text is clear. The model can combine static diagrams and interactive demos across multiple cards. **With Rich selected, the model may spend significantly more time thinking.**
 - **Explanations and figures** adapt to each question. Visual Learning considers complexity and recent practice. Calculations favor equations. For comparisons, a table can give exact values while a chart shows differences or trends. Follow-ups can refer to an earlier figure or add a new perspective. You can specify the number of figures, format or level of detail.
-- **Figure theme** under **Settings** → **Visual preferences** offers Default, Academic, Textbook, Infographic and Auto. Auto asks the model to choose. Each new card keeps its theme when you change settings. Inline cards that omit the theme use Default. Explicit colors in custom figures are preserved.
+- **Figure theme** under **Global defaults** in the plugin settings offers Default, Academic, Textbook, Infographic and Auto. Auto asks the model to choose. Each new card keeps its theme when you change settings. Inline cards that omit the theme use Default. Explicit colors in custom figures are preserved.
 - **Answer detail** (回答详尽度) controls how much explanation you get, independently of reasoning effort. Use the DSH model menu to adjust reasoning effort.
 - In Visual Chat and Visual Learning, use **Conversation tools** (本会话工具) to adjust web access and read-only file access. DSH permissions still apply.
 - **Switch replies.** When one inline card fails to parse, the plugin first requests just that card. A valid replacement appears in place, keeping the surrounding text and other cards. If an automatic repair produces a second reply, use the arrows below the answer to switch between versions. The second reply appears by default. Copy uses the visible version. Switching does not send another request to the model.
@@ -108,7 +108,7 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 If problems with cards persist after an upgrade, you can switch back to [1.4.0](https://github.com/Scienmicroit/dsh-visual-response/releases/tag/v1.4.0). This version lacks figure themes, missing-figure detection and recovery from copies.
 
 1. Export important cards as offline HTML and back up `$DSH_HOME/dsh-visual-response/` (normally `~/.dsh/dsh-visual-response/`). **Version 1.4.0 cannot read cards with an `appearance` field**, including inline figures and saved records. You can still open the HTML exports or reinstall the version you used before downgrading and return to the original chat.
-2. If any records are compressed, go to **Settings → Visual preferences → Figure storage and usage**, check usage and select **Restore JSON**. This leaves theme fields in place.
+2. If any records are compressed, go to **Plugins → My plugins → DSH Visual Response → Settings → Figure storage and usage**, check usage and select **Restore JSON**. This leaves theme fields in place.
 3. Quit the DSH desktop app, run the following command and reopen DSH.
 
 ```sh
@@ -121,7 +121,7 @@ dsh plugin --profile desktop add dsh-visual-response@1.4.0
 - In Visual Learning, you can turn off adaptive explanations or clear the learning history. The plugin temporarily keeps up to eight recent answers per conversation. They expire after 30 minutes of inactivity or when the plugin restarts. DSH keeps its message history separately.
 - Cards created by the tool and their revision history are stored in `$DSH_HOME/dsh-visual-response/`, which defaults to `~/.dsh/dsh-visual-response/`. Deleting a conversation or uninstalling the plugin leaves these records in place. Back up the directory or export the cards as HTML before migrating. New small cards have a recovery copy in the tool result. Larger cards have a separate compressed copy. If an original is missing or damaged, the plugin tries to read a verified copy in the original chat without overwriting anything. Keep your own backups for older cards and cards without a usable copy.
 
-- Under **Settings** → **Visual preferences** → **Figure storage and usage**, select **Check usage** or **Refresh usage**. Inline figures cover replies available on the current chat branch. Saved records include figure files and revisions across chats on this host. Progress is local to this client. Inline and progress sizes are estimates. Keep them separate from file sizes. Hover over or focus a question mark for details.
+- In the plugin settings, under **Figure storage and usage**, select **Check usage** or **Refresh usage**. Inline figures cover replies available on the current chat branch. Saved records include figure files and revisions across chats on this host. Progress is local to this client. Inline and progress sizes are estimates. Keep them separate from file sizes. Hover over or focus a question mark for details.
 - Select **Scan all chats** to count inline figures across all local chats listed by DSH, including archived chats and replies before context compaction. Replies inherited by forks count once. Independently drawn figures count separately. The estimate uses the UTF-8 size of valid figure source text. The panel reports how many chats were skipped because they were unreadable or required migration. Cancel at any time or leave the panel to stop. **Refresh usage** does not scan history. Choose **Scan again** for new totals.
 - **Storage details** lists compressed records and files with errors. **Compress and clean** losslessly compresses only saved records, skips damaged records, and deletes only temporary figure files older than 24 hours. **If you have compressed figures, select Restore JSON before downgrading.**
 - The client retains up to 256 recent progress entries, about 1 MiB in total. Older progress may be evicted. If a write fails, a notice appears. The window can hold up to 40 valid entries and retries when you reopen a card. Unsaved progress can be lost when the window closes.
@@ -130,7 +130,7 @@ dsh plugin --profile desktop add dsh-visual-response@1.4.0
 
 ## Development and testing
 
-Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.2/test/examples.js) for examples.
+Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.3/test/examples.js) for examples.
 
 ```sh
 npm ci

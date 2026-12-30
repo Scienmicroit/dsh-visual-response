@@ -1,6 +1,7 @@
 // test/host.sh installs the packed plugin into a disposable web profile. The
 // loopback provider deliberately miscounts one chart on the first attempt.
 import assert from 'node:assert/strict'
+import { openPluginSettings } from './preferences.mjs'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -594,8 +595,7 @@ try {
   }
   console.log('PASS DSH local correction retains original chart, copy and replay')
   await box.click()
-  await page.keyboard.press('ControlOrMeta+Alt+Comma')
-  await page.getByRole('button', { name: '可视化偏好', exact: true }).click()
+  await openPluginSettings(page)
   const storage = page.locator('.vr-storage')
   await storage.getByRole('button', { name: '查看用量' }).click()
   const refresh = storage.getByRole('button', { name: '刷新用量' })

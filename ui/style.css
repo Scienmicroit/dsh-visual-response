@@ -651,17 +651,10 @@
 .vr-defaults {
   width: 100%;
   min-width: 0;
-  padding: 8px 0;
   color: var(--dsw-alias-label-primary);
   container-type: inline-size;
 }
 .vr-defaults > h2 {
-  margin: 0 0 24px;
-  font-size: 18px;
-  line-height: 28px;
-  font-weight: 500;
-}
-.vr-defaults > h3 {
   margin: 0 0 10px;
   font-size: 13px;
   line-height: 22px;

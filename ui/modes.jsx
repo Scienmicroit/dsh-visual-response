@@ -140,12 +140,12 @@ function ModeGate({ session, preset }) {
   return <PreferenceMenu session={session} preset={preset} caps={caps} />
 }
 
-export function PreferenceIcon({ size = 16 }) {
+function PreferenceIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      width={size}
-      height={size}
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.8"
@@ -444,7 +444,7 @@ function StorageSettings({ session }) {
   const count = (n, unit = '条') => (n == null ? null : language === 'zh' ? n + ' ' + unit : n)
   return (
     <>
-      <h3 className="vr-storage-title">{t('storageTitle')}</h3>
+      <h2 className="vr-storage-title">{t('storageTitle')}</h2>
       <div className="vr-defaults-card vr-storage" aria-busy={busy}>
         {data ? (
           <>
@@ -516,9 +516,8 @@ export function GlobalPreferences({ sessions }) {
   const { labels, tips, detailLabels, detailTips } = preferenceLabels()
   const { data, busy, error, sync } = usePreferences(null, true)
   return (
-    <section className="vr-defaults">
-      <h2>{t('preferences')}</h2>
-      <h3>{t('global')}</h3>
+    <section className="vr-defaults" aria-label={t('preferences')}>
+      <h2>{t('global')}</h2>
       <div className="vr-defaults-card" aria-busy={busy}>
         <SettingsSelect
           title={t('visualPreference')}

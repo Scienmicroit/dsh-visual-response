@@ -193,7 +193,7 @@ ${version ? '<script defer src="./viewer.js"></script>' : ''}
     ${chapter('04', 'Preferences', t('按需调整回答', 'Make it your own'))}
     <dl>
       <div><dt>${t('配图频率', 'Visuals')}</dt><dd>${t('点击输入框旁的折线图按钮，选择自动、图文并茂、简洁或关闭。当前会话的设置优先于全局默认值，从下一次提问开始生效。', 'Use the chart button in the composer to choose a visual preference. A chat override takes precedence over global defaults from your next message.')}</dd></div>
-      <div><dt>${t('图卡风格', 'Card theme')}</dt><dd>${t('在「设置 → 可视化偏好」中选择默认、学术、教材或信息图主题。选「自动」可让模型按用途决定。', 'Under Settings → Visual preferences, choose a default, academic, textbook or infographic style. Auto lets the model select a theme for each task.')}</dd></div>
+      <div><dt>${t('图卡风格', 'Card theme')}</dt><dd>${t('在「插件 → 我的 → DSH可视化回答 → 设置」中选择默认、学术、教材或信息图主题。选「自动」可让模型按用途决定。', 'Under Plugins → My plugins → DSH Visual Response → Settings, choose a default, academic, textbook or infographic style. Auto lets the model select a theme for each task.')}</dd></div>
       <div><dt>${t('正文详尽度', 'Answer detail')}</dt><dd>${t('只想快速读图，可以缩短正文。需要复核推导时，调高回答详尽度。推理强度单独在 DSH 的模型菜单设置。', 'Shorten the text for a quick reading or ask for more detail to check a derivation. Reasoning effort is a separate setting in the DSH model menu.')}</dd></div>
       <div><dt>${t('全屏读图', 'Full screen')}</dt><dd>${t('打开全屏时先看整张图。长图用「适应宽度」，再滚动查看各段。也可拖动滑块或用触控板捏合缩放，双击回到全图。', 'Full screen starts with the whole card in view. Fit a tall diagram to the width and scroll through it. Use the slider or pinch to zoom, then double-click to fit again.')}</dd></div>
     </dl>

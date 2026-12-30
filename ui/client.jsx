@@ -28,7 +28,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react'
 import template from '../engine/frame.html'
 import { figureWidth } from './figure-width.js'
 import css from './style.css'
-import { GlobalPreferences, Modes, PreferenceIcon, watchPresets } from './modes.jsx'
+import { GlobalPreferences, Modes, watchPresets } from './modes.jsx'
 import { isId, storedFigures, svgViewBox } from '../spec.js'
 import { resultId, missingIds, repairPair } from './tail.js'
 import { replyNodes, hideReply, inUse } from './repair-view.js'
@@ -1777,15 +1777,11 @@ export const plugin = {
     ctx.effect(() => connectLocale(ctx.locale), 'dsh-visual-response.locale')
     installPresetNames(ctx)
     watchPresets(ctx)
-    const id = 'dsh-visual-response'
-    ctx.slots.inject('settings.section', () =>
-      ctx.slots.register(
-        { name: 'settings.section', id, order: 1, label: () => t('preferences') },
-        () => <GlobalPreferences sessions={ctx.sessions.list} />,
-      ),
-    )
-    ctx.slots.inject('settings.section.icon', () =>
-      ctx.slots.register({ name: 'settings.section.icon', id }, PreferenceIcon),
+    const config = 'plugins.bundle.config'
+    ctx.slots.inject(config, () =>
+      ctx.slots.register({ name: config, key: 'dsh-visual-response' }, () => (
+        <GlobalPreferences sessions={ctx.sessions.list} />
+      )),
     )
     const fence = 'conversation.chat.markdown.fence',
       tool = 'tool.call.toolview'

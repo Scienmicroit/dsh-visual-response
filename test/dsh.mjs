@@ -4,6 +4,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import { chromium } from 'playwright'
 import { tangent } from './examples.js'
+import { openPluginSettings } from './preferences.mjs'
 import assert from 'node:assert/strict'
 const url = fs.readFileSync('.local/dsh.log', 'utf8').match(/http:\/\/127\.0\.0\.1:19415\S*/)[0]
 const streaming = !!process.env.TEST_STREAM
@@ -280,8 +281,7 @@ try {
     console.log('PASS DSH tool call, inline answer, slider, fullscreen, replay')
     if (process.env.TEST_FALLBACK) {
       await box.click()
-      await page.keyboard.press('ControlOrMeta+Alt+Comma')
-      await page.getByRole('button', { name: '可视化偏好', exact: true }).click()
+      await openPluginSettings(page)
       const history = page.locator('.vr-storage-history')
       const scan = async (label) => {
         const response = page.waitForResponse(

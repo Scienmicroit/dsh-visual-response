@@ -102,8 +102,8 @@ export function questions(t, icon) {
     [
       t('输入框旁没有配图按钮怎么办？', 'Why is the visual preferences button missing?'),
       t(
-        '部分模式的工具权限或提示词配置不支持配图，按钮会自动隐藏。新建会话，在第一条消息前选择「可视化对话」或「可视化学习」。全局选项在「设置 → 可视化偏好」中。',
-        'The button hides when a preset’s tool permissions or instructions prevent visuals. Start a new chat and select Visual Chat or Visual Learning before sending a message. Global defaults are under Settings → Visual preferences.',
+        '部分模式的工具权限或提示词配置不支持配图，按钮会自动隐藏。新建会话，在第一条消息前选择「可视化对话」或「可视化学习」。全局选项在「插件 → 我的 → DSH可视化回答 → 设置」中。',
+        'The button hides when a preset’s tool permissions or instructions prevent visuals. Start a new chat and select Visual Chat or Visual Learning before sending a message. Global defaults are under Plugins → My plugins → DSH Visual Response → Settings.',
       ),
     ],
     [
@@ -130,8 +130,8 @@ export function questions(t, icon) {
     [
       t('交互进度和图卡保存在什么地方？', 'Where are cards and progress saved?'),
       t(
-        '桌面端的进度保存在当前客户端，不自动跨设备同步。在「设置 → 可视化偏好 → 图卡存储与用量」可查看记录和占用空间。迁移设备前，建议导出重要图卡。本页示例切换后会重新开始。',
-        'DSH stores progress on the current client without automatic cross-device sync. Check usage in Settings → Visual preferences. Export important cards before moving devices. Website examples start over when you switch cards.',
+        '桌面端的进度保存在当前客户端，不自动跨设备同步。在「插件 → 我的 → DSH可视化回答 → 设置 → 图卡存储与用量」可查看记录和占用空间。迁移设备前，建议导出重要图卡。本页示例切换后会重新开始。',
+        'DSH stores progress on the current client without automatic cross-device sync. Check usage in Plugins → My plugins → DSH Visual Response → Settings. Export important cards before moving devices. Website examples start over when you switch cards.',
       ),
     ],
     [

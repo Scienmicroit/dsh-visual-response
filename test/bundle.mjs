@@ -7,6 +7,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
+import { openPluginSettings } from './preferences.mjs'
 
 const { name, version } = JSON.parse(readFileSync('package.json'))
 const archive = resolve('outputs', name + '-' + version + '.tgz')
@@ -129,9 +130,12 @@ async function check(stage, enabled) {
           await page.locator('.vr-mode').waitFor({ state: 'detached', timeout: 4500 })
           if (mode !== '聊天模式') continue
           await page.keyboard.press('ControlOrMeta+Alt+Comma')
-          const tab = page.getByRole('button', { name: '可视化偏好', exact: true })
-          await tab.click({ timeout: 5000 })
-          const defaults = page.locator('.vr-defaults')
+          const general = page.getByRole('button', { name: '通用设置', exact: true })
+          await general.waitFor()
+          assert.equal(await page.getByRole('button', { name: '可视化偏好', exact: true }).count(), 0)
+          await page.keyboard.press('Escape')
+          await general.waitFor({ state: 'hidden' })
+          const defaults = await openPluginSettings(page)
           await defaults.getByRole('heading', { name: '全局默认' }).waitFor()
           assert.equal(await defaults.getByRole('button').count(), 6)
           // Refocusing the window starts a background read while the menu is open.
@@ -294,14 +298,14 @@ async function check(stage, enabled) {
           const level = stage === 'installed' ? '详尽' : '适中'
           await select(detail, level)
           await select(visual, target)
-          await page.getByRole('button', { name: '通用设置', exact: true }).click()
+          const newChat = page.getByText('新会话', { exact: true }).first()
+          await newChat.click()
           await defaults.waitFor({ state: 'hidden' })
-          assert.equal(await page.getByRole('button', { name: '全局可视化偏好' }).count(), 0)
-          await tab.click()
+          await openPluginSettings(page)
           await visual.filter({ hasText: target }).waitFor()
           await detail.filter({ hasText: level }).waitFor()
-          await page.keyboard.press('Escape')
-          await tab.waitFor({ state: 'hidden' })
+          await newChat.click()
+          await defaults.waitFor({ state: 'hidden' })
           continue
         }
         await preferences

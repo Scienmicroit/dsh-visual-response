@@ -1,6 +1,6 @@
 // Exercise the real DSH preset picker and actual outbound model requests.
 // Only the loopback provider is simulated. Replies below are rendering fixtures.
-import { preferenceMenu } from './preferences.mjs'
+import { openPluginSettings, preferenceMenu } from './preferences.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
@@ -706,8 +706,32 @@ try {
     const settings = other.getByRole('button', { name: 'Agent presets', exact: true })
     await settings.first().waitFor()
     assert.equal(await settings.count(), 1)
-    await other.getByRole('button', { name: 'Visual preferences', exact: true }).click()
-    const defaults = other.locator('.vr-defaults')
+    assert.equal(await other.getByRole('button', { name: 'Visual preferences', exact: true }).count(), 0)
+    await settings.click()
+    await other
+      .getByRole('button', { name: /Visual Chat/ })
+      .first()
+      .waitFor()
+    await other
+      .getByRole('button', { name: /Visual Learning/ })
+      .first()
+      .waitFor()
+    await other.keyboard.press('Escape')
+    await settings.waitFor({ state: 'hidden' })
+    console.log('PASS single Agent presets settings section, localized names')
+    const first = await submit('Explain insertion sort on [5, 1, 4] step by step.', 'Two passes.')
+    assert.deepEqual(first.names, [])
+    assert.match(first.instructions, /You are in Visual Learning/)
+    assert.doesNotMatch(first.instructions, /当前为「可视化|对话内可视化|本轮自适应讲解|排序直接写/)
+    assert.match(first.recent, /Check text and figures against/)
+    assert.match(first.recent, /Adaptive explanation/)
+    const second = await submit('请用中文解释插入排序为什么要后移。', '后移是为了给待插入元素让出位置。')
+    assert.match(second.recent, /排序直接写/)
+    assert.doesNotMatch(second.recent, /Answer in English/)
+    console.log(
+      'PASS English preset picker, current preset label, first-turn English and Chinese follow-up',
+    )
+    const defaults = await openPluginSettings(other)
     await defaults.getByRole('heading', { name: 'Global defaults' }).waitFor()
     await defaults.getByRole('heading', { name: 'Figure storage and usage' }).waitFor()
     await defaults.getByRole('button', { name: 'Check usage' }).click()
@@ -734,30 +758,6 @@ try {
     await other.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
     await defaults.getByRole('button', { name: /^Visuals/ }).waitFor()
-    await settings.click()
-    await other
-      .getByRole('button', { name: /Visual Chat/ })
-      .first()
-      .waitFor()
-    await other
-      .getByRole('button', { name: /Visual Learning/ })
-      .first()
-      .waitFor()
-    await other.keyboard.press('Escape')
-    await settings.waitFor({ state: 'hidden' })
-    console.log('PASS single Agent presets settings section, localized names')
-    const first = await submit('Explain insertion sort on [5, 1, 4] step by step.', 'Two passes.')
-    assert.deepEqual(first.names, [])
-    assert.match(first.instructions, /You are in Visual Learning/)
-    assert.doesNotMatch(first.instructions, /当前为「可视化|对话内可视化|本轮自适应讲解|排序直接写/)
-    assert.match(first.recent, /Check text and figures against/)
-    assert.match(first.recent, /Adaptive explanation/)
-    const second = await submit('请用中文解释插入排序为什么要后移。', '后移是为了给待插入元素让出位置。')
-    assert.match(second.recent, /排序直接写/)
-    assert.doesNotMatch(second.recent, /Answer in English/)
-    console.log(
-      'PASS English preset picker, current preset label, first-turn English and Chinese follow-up',
-    )
   } catch (e) {
     console.log('English picker state', (await other.locator('body').innerText()).slice(-750))
     throw e
