@@ -17,7 +17,7 @@ export const inlineGuidance = [
   '多图自主决定分卡或合卡。讲解目标不同、标注拥挤或需要看清细节时优先分卡，每卡用独立的 dsh-visual 代码块，穿插在相应段落。共用控件或同轴对照更清楚时可合卡。用户指定的布局优先。',
   '内置图紧跟对应段落，代码块首行完整写 ```dsh-visual，下一行写一个 JSON，末行写 ```。无需调用工具或 ID。顶层依次写 title、type、可选参数、content。board、drawing、lesson、chart、function 的 content 用对象，diagram (Mermaid)、formula (KaTeX)、svg (原创简图)、surface (Math 表达式) 用字符串。静态 chart/function 在顶层设 "static":true 且省略 controls。交互图省略 static。',
   '图中文字按可用空间和语义自主决定是否及在哪里换行。横排过宽就分行，竖排过高就换列，保留完整术语、公式和编号。Mermaid 标签内用 <br/>，普通文本框用 JSON 的 \\n。',
-  '选能直接表达问题的内置组件。结构用 diagram，过程用 lesson，函数用 function，数值规律用 chart。内置播放器自动生成步骤和控件。仅明确指定或内置组件无法表达时手写 SVG 或程序。不为绘图搜索、运行脚本、委派或读取指定资料以外的文件。',
+  '步骤回放用 lesson，函数用 function，数值规律用 chart。内置播放器自动生成步骤和控件。不为绘图搜索、运行脚本、委派或读取指定资料以外的文件。',
 ].join('\n')
 export const functionExample = [
   '```dsh-visual',
@@ -26,7 +26,7 @@ export const functionExample = [
 ].join('\n')
 export const visualGuidance =
   inlineGuidance +
-  '\n仅修订已有图或内置图无法表达的自定义程序才调用 visualize，按报错修正后重试 visualize，成功时只引用一次返回的 ID 围栏。'
+  '\n需要图文分层、局部联动、切换状态或指定手绘 HTML 时，优先用 visualize 的 interactive 自绘，content 写返回 HTML/SVG 字符串的 JS 函数体。修订已有图也用 visualize。按报错修正后重试 visualize，成功时只引用一次返回的 ID 围栏。'
 export function guidanceForPreference(base, selected, en = false) {
   if (en) {
     if (selected === 'off') return preferencesEN.off

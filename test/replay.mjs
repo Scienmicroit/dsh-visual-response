@@ -159,6 +159,28 @@ export async function replay({ browser, base, bootstrap }) {
     console.log(
       'PASS full progress storage survives idle renders, scrolling and restoring an edited card',
     )
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const readings = await control.evaluate((input) => {
+      const label = input.closest('label')
+      const digits = label.querySelector('.digits[aria-hidden=true]')
+      const out = label.querySelector('output')
+      try {
+        return ['1.2', '1.2', '1.3'].map((value, i) => {
+          performance.now = () => i * 50
+          input.value = value
+          input.dispatchEvent(new Event('input'))
+          const runs = digits.getAnimations({ subtree: true })
+          return [out.value, ...new Set(runs.map((a) => a.playbackRate))]
+        })
+      } finally {
+        delete performance.now
+      }
+    })
+    assert.deepEqual(readings, [
+      ['1.2', 1],
+      ['1.2', 1],
+      ['1.3', 2],
+    ])
     console.log('PASS offscreen recovery, bounded retry and temperature slider')
     const curve = (expr) => ({
       type: 'function',

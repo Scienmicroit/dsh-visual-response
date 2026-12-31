@@ -19,18 +19,7 @@ function bindRange(input) {
   input.before(bar)
   bar.append(input)
 
-  const readout = document.createElement('span')
-  readout.className = 'range-value ' + output.className
-  readout.setAttribute('aria-hidden', 'true')
-  const digits = document.createElement('span')
-  digits.className = 'digits'
-  const roller = zoomDigits(digits)
-  const before = new Text()
-  const after = new Text()
-  readout.append(before, digits, after)
-  output.hidden = true
-  output.after(readout)
-
+  const paintValue = stepped || weight ? integerReadout(output) : null
   function paint(text) {
     const max = Number(input.max)
     bar.style.setProperty('--level', (100 * input.valueAsNumber) / (max || 1) + '%')
@@ -45,13 +34,7 @@ function bindRange(input) {
       rail.querySelectorAll('i').forEach((point) => point.remove())
       rail.append(marks)
     }
-    const match = /^(.*?)(\d+)(.*)$/.exec(text)
-    if (!match) return
-    before.data = match[1]
-    after.data = match[3]
-    digits.style.marginLeft = String(max + 1).length - 4 + 'ch'
-    // Leave the zoom readout's two fractional columns empty for integers.
-    roller.show(match[2] + '  ')
+    paintValue?.(text, max)
   }
   paint(output.textContent)
   if (stepped) {
@@ -109,4 +92,27 @@ function bindRange(input) {
         bar.classList.remove('dragging', 'pressed')
         if (input.value !== start) input.dispatchEvent(new Event('change', { bubbles: true }))
       }
+}
+
+function integerReadout(output) {
+  const readout = document.createElement('span')
+  readout.className = 'range-value ' + output.className
+  readout.setAttribute('aria-hidden', 'true')
+  const digits = document.createElement('span')
+  digits.className = 'digits'
+  const roller = zoomDigits(digits)
+  const before = new Text()
+  const after = new Text()
+  readout.append(before, digits, after)
+  output.hidden = true
+  output.after(readout)
+
+  return (text, max) => {
+    const match = /^(.*?)(\d+)(.*)$/.exec(text)
+    if (!match) return
+    before.data = match[1]
+    after.data = match[3]
+    digits.style.marginLeft = String(max + 1).length - 4 + 'ch'
+    roller.show(match[2])
+  }
 }

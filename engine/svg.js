@@ -7,7 +7,6 @@ import { alignBraces } from './svg-braces.js'
 export { png } from './snapshot.js'
 
 function annotate(svg) {
-  const ids = new Set(Array.from(svg.querySelectorAll('[id]'), (node) => node.id))
   let count = svg.querySelectorAll('*').length
   for (const t of svg.querySelectorAll('text')) {
     // Preserve authored tspans. Only explicit breaks in a plain label create
@@ -29,13 +28,18 @@ function annotate(svg) {
       ),
     )
   }
+  addArrows(svg)
+}
+
+export function addArrows(svg) {
   let marker
   for (const path of svg.querySelectorAll(':is(line,path,polyline)[data-arrow]')) {
     const kind = path.dataset.arrow
     if (!['both', 'start', 'end'].includes(kind)) continue
     if (!marker) {
       let i = 0
-      while (ids.has('vr-arrow-' + i)) i++
+      while (svg.getElementById('vr-arrow-' + i) || svg.ownerDocument.getElementById('vr-arrow-' + i))
+        i++
       marker = element('marker', {
         id: 'vr-arrow-' + i,
         viewBox: '0 0 10 10',

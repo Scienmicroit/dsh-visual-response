@@ -14,13 +14,13 @@
 
 ## Installation
 
-Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.3) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
+Open **Plugins** (插件) in DSH and add [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.4) from npm. Enable the plugin, reload DSH, and start a new conversation. The plugin adds two agent presets, **Visual Chat** and **Visual Learning**.
 
-To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.6.3. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
+To install from the command line, launch DSH once to initialize it, then quit the desktop app. Run one of the following commands. The first command pins 1.6.4. Omitting the version installs the latest npm release. For a local build, replace the example path in the second command with the path to your package.
 
 ```sh
-dsh plugin --profile desktop add dsh-visual-response@1.6.3
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.3.tgz
+dsh plugin --profile desktop add dsh-visual-response@1.6.4
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.4.tgz
 ```
 
 ## Examples
@@ -93,6 +93,7 @@ Both PTC and Minimal support visual preferences and answer detail. The model can
 
 ### Charts and simulations
 
+- **Custom figures.** The model can draw an SVG or build an interactive HTML/SVG demonstration to explain position, direction or a change of state. The plugin checks for some misrouted loops and overlapping labels. Compare complex figures with the explanation.
 - **Flowcharts.** Two-way decisions branch from the left and right corners of a diamond in vertical charts and from the top and bottom in horizontal charts. In Mermaid flowcharts, branches and joins at ordinary nodes can share a short segment. Count the original connections when calculating the number of edges. Cycles, subgraphs, complex many-to-many connections and individually styled edges keep separate routes.
 - **Checklists and recursion trees.** A plan supports up to 12 stages and 60 tasks in total. Markdown checkboxes are read-only. Older custom checklists can be restored when their tasks and groups are unambiguous. Built-in recursion trees use the same run as playback. Merge sort gives the left half the extra item. Quicksort uses the last element as pivot. Only some explicit steps in free-form diagrams and prose can be checked.
 - **Playback and counts.** The first playback position shows the initial state. Completed operations, visits, and clock cycles start at zero. A failed or blocked attempt can still appear in the history. Sorting demos count passes, partitions, or merges according to the algorithm and show heap construction separately. In a generic trace, the playback index identifies a snapshot. Static excerpts do not automatically number operations.
@@ -130,7 +131,7 @@ dsh plugin --profile desktop add dsh-visual-response@1.4.0
 
 ## Development and testing
 
-Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.3/test/examples.js) for examples.
+Use Node.js 22 or later. See [spec.js](spec.js) for the card format and [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.4/test/examples.js) for examples.
 
 ```sh
 npm ci
@@ -154,7 +155,7 @@ Thank you to the DSH community and the maintainers of the libraries and datasets
 
 **Motion guidelines and implementation**
 
-[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) guides full-screen transitions and the zoom slider. The zoom percentage animation uses its keyframes and timing logic.
+[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) guides full-screen transitions and the zoom slider. The zoom and parameter readouts use its keyframes and timing logic.
 
 ## License
 

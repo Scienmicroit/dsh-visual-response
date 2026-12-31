@@ -14,13 +14,13 @@
 
 ## 安装
 
-在 DSH 的「插件」中从 npm 添加 [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.3)，启用后重载 DSH 并新建会话。安装会同时注册「可视化对话」和「可视化学习」两个 Agent 预设模式。
+在 DSH 的「插件」中从 npm 添加 [dsh-visual-response](https://www.npmjs.com/package/dsh-visual-response/v/1.6.4)，启用后重载 DSH 并新建会话。安装会同时注册「可视化对话」和「可视化学习」两个 Agent 预设模式。
 
-或者先启动一次 DSH 完成初始化，退出桌面端后任选一种命令安装。第一条命令指定安装 1.6.3，省略版本号会安装 npm 上的最新版。验证本地改动时请使用实际的安装包路径。
+或者先启动一次 DSH 完成初始化，退出桌面端后任选一种命令安装。第一条命令指定安装 1.6.4，省略版本号会安装 npm 上的最新版。验证本地改动时请使用实际的安装包路径。
 
 ```sh
-dsh plugin --profile desktop add dsh-visual-response@1.6.3
-dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.3.tgz
+dsh plugin --profile desktop add dsh-visual-response@1.6.4
+dsh plugin --profile desktop add /absolute/path/dsh-visual-response-1.6.4.tgz
 ```
 
 ## 示例
@@ -93,6 +93,7 @@ PTC 模式和极简模式都支持配图偏好与回答详尽度。普通图表�
 
 ### 图表与演示
 
+- **自绘图**　讲解空间位置、运动方向或状态变化时，模型可以自绘 SVG 或用 HTML/SVG 制作交互演示。插件能检查部分循环回线和标注遮挡问题。复杂图形仍需结合正文核对。
 - **流程图**　纵向流程图的二分判断从菱形左右顶点引出，横向图从上下顶点引出。Mermaid 流程图中，普通节点的分支和汇入线可以共用一段线。计算边数时仍按原始连接关系计数。遇到回路、子图、复杂的多对多连接或单独设置了样式的边时，保留独立走线。
 - **清单与递归树**　内置任务卡支持最多 12 个阶段、合计 60 项任务。普通 Markdown 复选框只读。旧自定义卡片仅在能明确识别任务分组和标签时恢复勾选。归并和快排的内置递归树与播放器共用计算过程。归并遇到奇数长度时左段多一个，快排采用末项枢轴。自由绘图与文字只能校验部分明确的步骤。
 - **播放与计数**　初态对应第一个播放位置，已执行操作、访问数和时钟周期从 0 开始。失败或被阻塞的尝试可占一条记录。排序按算法统计趟、分区、归并等，建堆单列。通用轨迹的播放序号只表示快照位置，静态摘录不自动编排操作序号。
@@ -127,7 +128,7 @@ dsh plugin --profile desktop add dsh-visual-response@1.4.0
 
 ## 开发与测试
 
-使用 Node.js 22 或更高版本。图卡格式见 [spec.js](spec.js)，示例见 [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.3/test/examples.js)。
+使用 Node.js 22 或更高版本。图卡格式见 [spec.js](spec.js)，示例见 [test/examples.js](https://github.com/Scienmicroit/dsh-visual-response/blob/v1.6.4/test/examples.js)。
 
 ```sh
 npm ci
@@ -151,7 +152,7 @@ npm run test:host
 
 **动效规范及实现来源**
 
-[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) 为全屏切换和缩放滑块提供动效规范。缩放百分比的滚动动画复用了该项目的关键帧数据和时序逻辑。
+[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) 为全屏切换和缩放滑块提供动效规范。缩放百分比和图卡参数的数字滚动复用了该项目的关键帧数据和时序逻辑。
 
 ## 许可证
 

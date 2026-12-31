@@ -80,23 +80,40 @@ export async function zoomMotion(page, slider, stage, button, settled) {
       const box = document.querySelector('.vr-percentage > span')
       const point = [...box.children].find((e) => e.textContent === '.')
       const seen = new Set()
-      return [36.1, 37.2, 36.1, 101.4, 99.9].map((n) => {
+      const change = (n, time) => {
+        performance.now = () => time
         set.call(s, (100 * Math.log(n / 25)) / Math.log(48))
         s.dispatchEvent(new Event('input', { bubbles: true }))
-        const fresh = box.getAnimations({ subtree: true }).filter((a) => !seen.has(a))
+        const runs = box.getAnimations({ subtree: true })
+        const fresh = runs.filter((a) => !seen.has(a))
         for (const a of fresh) seen.add(a)
         const entering = fresh.filter((a) => !a.effect.target.hasAttribute('data-out'))
         return {
           value: s.getAttribute('aria-valuetext'),
+          rates: [...new Set(fresh.map((a) => a.playbackRate))],
+          slowest: Math.min(...runs.map((a) => a.playbackRate)),
           durations: [...new Set(fresh.map((a) => a.effect.getTiming().duration))],
           delays: entering.map((a) => Math.round(a.effect.getTiming().delay)).sort((a, b) => a - b),
           pointFixed: point.isConnected && !point.getAnimations().length,
         }
-      })
+      }
+      try {
+        return [
+          change(36.1, 0),
+          change(37.2, 100),
+          change(36.1, 150),
+          change(136.4, 190),
+          change(130.4, 206),
+          change(100.1, 206),
+          change(99.9, 406),
+        ]
+      } finally {
+        delete performance.now
+      }
     })
     assert.deepEqual(
       results.map((r) => r.value),
-      ['36.1%', '37.2%', '36.1%', '101.4%', '99.9%'],
+      ['36.1%', '37.2%', '36.1%', '136.4%', '130.4%', '100.1%', '99.9%'],
     )
     for (const result of results) {
       assert(result.pointFixed)
@@ -105,6 +122,14 @@ export async function zoomMotion(page, slider, stage, button, settled) {
     }
     assert.deepEqual(results[0].delays, [0, 83, 167])
     assert.deepEqual(results[1].delays, [0, 0])
+    assert.equal(results[3].delays.length, 2) // 36.1 → 136.4 retains both 3 and 6.
+    assert.deepEqual(
+      results.map((r) => r.rates),
+      [[1], [2], [4], [5], [5], [5], [1]],
+    )
+    assert.equal(results[1].slowest, 2)
+    assert.equal(results[2].slowest, 4)
+    assert.equal(results[3].slowest, 5)
     await settled()
     await direct()
     assert.equal(await slider.getAttribute('aria-valuetext'), '99.9%')

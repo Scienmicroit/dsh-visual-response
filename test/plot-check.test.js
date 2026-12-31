@@ -20,6 +20,33 @@ const fence = (spec) =>
     '\x60\x60\x60',
   ].join('\n')
 
+test('a back edge into one-time initialization requires a matching guard and update', async () => {
+  const loop = (y, step = 'count -= 2') =>
+    svg(
+      '<path d="M60 0V30 M60 60V80"/><rect x="20" y="30" width="80" height="30"/>' +
+        '<rect x="20" y="80" width="80" height="30"/><rect x="120" y="120" width="110" height="30"/>' +
+        '<text x="60" y="49">count := 8</text><text x="60" y="98">count &gt; 0</text>' +
+        '<text x="170" y="140">' +
+        step +
+        '</text>' +
+        '<polyline points="170,150 170,180 260,180 260,' +
+        y +
+        ' 60,' +
+        y +
+        '" data-arrow="end"/>',
+      'Countdown',
+    )
+  assert.match((await problems(fence(loop(12))))[0], /初始化之后/)
+  const ref = 'a'.repeat(32)
+  const lookup = async () => ({ spec: loop(12) })
+  assert.match(
+    (await problems(fence(ref), undefined, true, undefined, lookup))[0],
+    /after initialization/,
+  )
+  for (const spec of [loop(70), loop(12, 'other++'), { ...loop(12), title: '错误示范' }])
+    assert.deepEqual(await problems(fence(spec)), [])
+})
+
 test('plot audit distinguishes unfinished SVG from illustrative scaffolding across subjects', () => {
   for (const spec of [
     svg('<text>累计净现金流</text>' + grid, '项目分析'),

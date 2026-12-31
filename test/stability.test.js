@@ -74,6 +74,16 @@ test('missing visual is corrected once, never on source requests, writes, denial
   ])
     assert.equal(await nudges(...args), 0)
 })
+test('a printed tool request alone cannot satisfy an explicit figure request', async () => {
+  const q = '能手绘个图看看吗'
+  const raw = '\n<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="example"/>\n</｜｜DSML｜｜ calls>'
+  assert.equal(await nudges(q, raw), 1)
+  assert.equal(await nudges('Draw a chart', '<tool_call>{"name":"example"}</tool_call>'), 1)
+  assert.equal(await nudges('解释这段文本', raw), 0)
+  assert.equal(await nudges('请给我画图的源码', raw), 0)
+  assert.equal(await nudges(q, '示例：' + raw), 0)
+  assert.equal(await nudges(q, raw, 'visualize', 'Denied'), 0)
+})
 test('coded errors identify fields without passing untrusted text into repair instructions', () => {
   for (const [input, path] of [
     [{ type: 'lesson', title: 'a', content: { kind: 'incline', untrusted: true } }, 'content.untrusted'],

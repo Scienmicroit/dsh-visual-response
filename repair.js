@@ -8,7 +8,7 @@ import { isId } from './spec.js'
 import { sortConflict, stepConflict } from './sorting.js'
 import { figureFacts, runConflict } from './run-counts.js'
 import { factConflict } from './consistency.js'
-import { missingPlot } from './engine/plot-check.js'
+import { missingPlot, resetsCounter } from './engine/plot-check.js'
 
 export { visualBlocks }
 
@@ -88,7 +88,18 @@ export async function problems(
   const errors = [],
     diagrams = [],
     indices = []
-  const reportPlot = (index) =>
+  function checkSvg(spec, index) {
+    if (resetsCounter(spec)) {
+      errors.push(
+        index +
+          say(
+            ' 循环回线接到了计数器初始化之前，会重复重置。检查实际坐标，将回线接在初始化之后的条件入口，保留更新与退出路径',
+            ' The return edge enters before the counter is initialized. Check the coordinates and return to the condition after initialization, preserving the update and exit paths',
+          ),
+      )
+      return
+    }
+    if (!missingPlot(spec, { automatic: true })) return
     errors.push(
       index +
         say(
@@ -96,6 +107,7 @@ export async function problems(
           ' This plot appears to contain only labels or guides. Plot the actual data, preferably a line chart with one value per label for ordered observations. If inputs are missing, omit the empty plot and identify the missing inputs. Do not guess',
         ),
     )
+  }
   const { blocks, prose, stepText, incomplete } = answerParts(text)
   const figures = [],
     lessons = [],
@@ -127,7 +139,7 @@ export async function problems(
             }),
           ])
           seen.set(raw, !!found)
-          if (missingPlot(found?.spec, { automatic: true })) reportPlot(index)
+          checkSvg(found?.spec, index)
         } catch (e) {
           if (e.code === 'ENOENT') seen.set(raw, false)
           else {
@@ -174,7 +186,7 @@ export async function problems(
         !/<(?:path|rect|circle|ellipse|line|polyline|polygon|text)\b/i.test(spec.content)
       )
         errors.push(index + say(' SVG 缺少图元', ' SVG is missing graphic elements'))
-      else if (missingPlot(spec, { automatic: true })) reportPlot(index)
+      else checkSvg(spec, index)
     } catch (e) {
       // No interpolated source, exception snippets or tool arguments in notices.
       const hint = diagnosis(e, english, true)
@@ -269,6 +281,12 @@ function missedFigure(text, scene, calls, results) {
       )
     })
   }
+  // A serialized tool request in plain text delivered no figure. Never interpret its arguments.
+  if (
+    scene.requestedFigure &&
+    /^\s*<([｜|]{1,2}DSML[｜|]{1,2}\s*(?:function_)?calls|tool_call)>[\s\S]*<\/\1>\s*$/i.test(text)
+  )
+    return true
   if (
     scene.requestedFigure &&
     (markup || /^\s*<(svg|html|canvas)\b[^>]*>[\s\S]*<\/\1>\s*$/i.test(prose))

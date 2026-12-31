@@ -52,7 +52,13 @@ test('rich and auto invite useful figures without overriding explicit requests',
           'auto',
           preset === 'ptc',
         )
-      for (const mode of ['rich', 'auto', 'simple']) assert.match(prompt(mode), rule)
+      for (const mode of ['rich', 'auto', 'simple']) {
+        assert.match(prompt(mode), rule)
+        assert.match(
+          prompt(mode),
+          /相对位置.*svg.*节点关系.*diagram|position.*svg.*diagram for connectivity/,
+        )
+      }
       assert.doesNotMatch(prompt('off'), rule)
       for (const [mode, hint] of [
         ['rich', rich],
@@ -321,6 +327,74 @@ test('inline hints follow the live user only and preserve calls for custom and r
     '做一张饼图',
   ])
     assert(ordinary(sceneFor(q)), q)
+})
+test('drawing requests take precedence over node layout, without treating HTML topics as drawings', () => {
+  for (const q of [
+    '能手绘个图看看吗',
+    '请手绘水循环的流程图，不要用 Mermaid',
+    'Draw a hand-drawn network diagram',
+    '手绘一个结构示意图，不需要交互',
+  ]) {
+    const scene = sceneFor(q)
+    assert.deepEqual(scene.keys, ['svg'], q)
+    assert.match(sceneText(scene, true), /"type":"svg"/)
+    assert(ordinary(scene))
+  }
+  for (const q of [
+    '用手绘html图试试',
+    '用 HTML 画一张结构示意图',
+    '手绘活塞的运动，用滑块调节角度',
+    'Draw a flowchart in HTML',
+  ]) {
+    const scene = sceneFor(q)
+    assert.deepEqual(scene.keys, ['custom'], q)
+    assert(!ordinary(scene, true))
+    assert.match(sceneText(scene), /visualize.*interactive.*HTML\/SVG/)
+    assert.equal(sceneText(scene, false, true, 'off'), '')
+  }
+  assert.deepEqual(sceneFor('画一张水泵结构示意图').keys, [])
+  assert.deepEqual(sceneFor('把上一张图改成手绘 HTML 图').keys, ['custom', 'revision'])
+  assert.deepEqual(sceneFor('不要手绘 HTML 图，请用 Mermaid').keys, ['diagram'])
+  for (const q of ['HTML 图片标签怎么写？', '翻译“手绘 HTML 图”', 'How do HTML labels work?'])
+    assert(!sceneFor(q).keys.includes('custom'), q)
+  assert.equal(sceneText(sceneFor('纯文字解释手绘 HTML 图')), '')
+})
+test('both presets can suggest custom state views without changing user or tool constraints', () => {
+  for (const learning of [false, true]) {
+    for (const q of [
+      '什么是潮汐和洋流',
+      '对比两种传动方式',
+      'How does a pump work?',
+      '用滑块演示昼夜交替',
+    ]) {
+      const scene = sceneFor(q)
+      assert(!ordinary(scene, learning), q)
+      for (const mode of ['auto', 'rich']) {
+        assert.match(
+          sceneText(scene, false, learning, mode),
+          /visualize.*interactive.*frames.*controls/,
+          q,
+        )
+        assert.doesNotMatch(sceneText(scene, true, learning, mode), /visualize/, q)
+      }
+    }
+    for (const q of [
+      '你好',
+      '什么是光，别用 HTML',
+      '只画静态图解释原理',
+      'Explain it without tools',
+      '请画时序图',
+      '计算每月支出',
+      '用 SVG 画出变化过程',
+    ]) {
+      const scene = sceneFor(q)
+      assert.doesNotMatch(
+        sceneText(scene, ordinary(scene, learning), learning, 'rich'),
+        /type=interactive/,
+        q,
+      )
+    }
+  }
 })
 test('all examples for daily interactive components are valid inline lesson content', () => {
   for (const q of ['待办清单', '选择方案', '预算']) {
@@ -593,7 +667,13 @@ test('single goals get a small diagram protocol, multiple goals and user control
   for (const q of ['为什么吹风会加快蒸发？请配图', 'Why do echoes occur? Draw a diagram.']) {
     const scene = sceneFor(q)
     for (const learn of [false, true]) {
+      assert(!ordinary(scene, learn))
+      const open = sceneText(scene, false, learn, 'rich')
+      assert.match(open, /visualize/)
+      assert.match(open, /HTML\/SVG.*svg.*content\.paths/)
+      assert.doesNotMatch(open, /"paths"|Mermaid/)
       const hint = sceneText(scene, true, learn, 'rich')
+      assert.match(hint, /按实际布局自绘 svg.*仅需先后|directly in svg.*causality alone/)
       assert.match(hint, /"paths"/)
       assert.doesNotMatch(hint, /"svg"|"trace"|"quiz"|palette/)
       const raw = hint.slice(hint.indexOf('{'), hint.lastIndexOf('}') + 1)

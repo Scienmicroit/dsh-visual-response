@@ -3,6 +3,7 @@ import { inlineHeight, maxFrameWidth, maxInlineHeight } from './budget.js'
 import { local } from '../locale/language.js'
 import './language.js'
 import { viewport } from './viewport.js'
+import { zoomDigits } from '../ui/zoom-digits.js'
 import { auditLayout } from './svg-audit.js'
 import { fitSvgBounds } from './svg-bounds.js'
 import { namedColors } from './palette.js'
@@ -368,33 +369,17 @@ function update(key, value) {
   input.value = value
   input.dispatchEvent(new Event('input'))
 }
-function roll(el, value) {
-  const before = el.textContent,
-    next = String(value)
-  el.textContent = next
-  if (before.length !== next.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const direction = Number(next) > Number(before) ? 1 : -1
-  el.replaceChildren(
-    ...Array.from(next, (c, i) => {
-      const digit = document.createElement('span')
-      digit.textContent = c
-      if (c !== before[i])
-        digit.animate(
-          [
-            { transform: 'translateY(' + direction * 65 + '%)', opacity: 0.1, filter: 'blur(2px)' },
-            { transform: 'translateY(' + direction * -9 + '%)', offset: 0.8 },
-            { transform: 'none', opacity: 1, filter: 'none' },
-          ],
-          { duration: 210, delay: i * 12, easing: 'ease-out' },
-        )
-      return digit
-    }),
-  )
-}
 for (const c of spec.controls || []) {
   const label = document.createElement('label'),
     range = document.createElement('input'),
-    out = document.createElement('output')
+    out = document.createElement('output'),
+    readout = document.createElement('span'),
+    digits = document.createElement('span')
+  readout.className = 'range-value'
+  digits.className = 'digits'
+  digits.setAttribute('aria-hidden', 'true')
+  readout.append(out, digits)
+  const roller = zoomDigits(digits)
   Object.assign(range, {
     type: 'range',
     min: c.min,
@@ -403,14 +388,16 @@ for (const c of spec.controls || []) {
     value: Number.isFinite(restored[c.key]) ? restored[c.key] : c.value,
   })
   range.setAttribute('aria-label', c.label)
-  label.append(c.label, range, out)
+  label.append(c.label, range, readout)
   inputs.set(c.key, range)
   out.value = range.value
+  roller.show(out.value)
   ctx.state[c.key] = Number(range.value)
   range.oninput = () => {
     if (ctx.state[c.key] !== Number(range.value)) changedControl = c.key
     ctx.state[c.key] = Number(range.value)
-    roll(out, range.value)
+    out.value = range.value
+    roller.show(out.value)
     draw()
   }
   controls.append(label)

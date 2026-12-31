@@ -2,7 +2,7 @@ export const hints = {
   ipo: '输入处理输出图可用 drawing，content 如 {"kind":"ipo","input":["数量","单价"],"process":["计算乘积"],"output":["金额"]}，无需坐标。',
   brace:
     '层级、分类、模块或 Warnier 图优先用 drawing，content 如 {"kind":"group","root":{"label":"订单","children":["日期",{"label":"明细","repeat":"1..n","children":["单价","数量"]}]}}。子项可递归，择一组加 choice:true，最多 48 项、6 层。特殊排版可用 SVG，分组花括号各用一条独立的无填充 SVG 曲线路径。先排子项，再从内向外画花括号，两端包住整组及嵌套子项，尖端对准父项文字中心。',
-  svg: `局部图可写 {"title":"符号","type":"svg","content":"<svg viewBox='0 0 300 90'><rect x='5' y='5' width='290' height='80' fill='none' stroke='currentColor'/><text x='150' y='50' text-anchor='middle' fill='currentColor'>A</text></svg>"}。线或路径可用 data-arrow="end" 或 "both"，普通 text 在断点用 <br/>，横排向下换行，竖排用 writing-mode="vertical-rl" 向左换列或 "vertical-lr" 向右换列。多行多列要给边框留足空间。用短标签、留边和对比色，核对方向，勿用脚本和外链。`,
+  svg: `局部图可写 {"title":"符号","type":"svg","content":"<svg viewBox='0 0 300 90'><rect x='5' y='5' width='290' height='80' fill='none' stroke='currentColor'/><text x='150' y='50' text-anchor='middle' fill='currentColor'>A</text></svg>"}。线或路径可用 data-arrow="end" 或 "both"，普通 text 在断点用 <br/>，横排向下换行，竖排用 writing-mode="vertical-rl" 向左换列或 "vertical-lr" 向右换列。多行多列要给边框留足空间。用短标签、留边和对比色，核对方向，勿用滤镜、脚本和外链。`,
   map: '地图用 board，content 如 {"items":[{"kind":"map","route":true,"points":[{"name":"巴黎","lat":48.86,"lon":2.35,"note":"起点"},{"name":"伦敦","lat":51.51,"lon":-0.13}]}]}。1–24 个已知坐标，lat 纬度、lon 经度。route 只按顺序示意连线，默认关闭。无可靠坐标改用日程或路线说明。不要推断私人地址。',
   gantt:
     '项目排期用 board，content 如 {"items":[{"kind":"gantt","tasks":[{"name":"设计","start":"2026-05-01","end":"2026-05-03","progress":30}]}]}。起止日期均包含，可省略完成百分比 progress，最多 48 项。',
@@ -12,8 +12,10 @@ export const hints = {
     '需要排序、筛选或导出 CSV 时选 board，content 如 {"items":[{"kind":"table","columns":["名称","数量"],"rows":[["甲",2],["乙",1]]}]}。最多 12 列 200 行，行列对齐，数字写数值，单位放列名。无需操作的简单表格可直接写 Markdown。',
   board:
     '指标和方案对照用 board，content 如 {"columns":2,"items":[{"kind":"metric","label":"订单","value":15,"unit":"单","detail":"本周"},{"kind":"compare","options":[{"name":"甲","points":["轻便"]},{"name":"乙","points":["耐用"]}]}]}。items 1–12 项可单用或组合。相邻指标并排，columns 1–4。遵循原始数据，不虚构数字。',
+  mechanism:
+    '若切换条件看结果、分步揭示机制、对照多个状态或联动部件能帮助理解，即使用户没指定交互，也优先调用 visualize 自绘 HTML/SVG。用 type=interactive，分步设 frames（含初态），调参用 controls；content 返回图形，位置和标注共用 frame（从0起）或 s.key。单幅固定示意用 svg，只有先后关系用 drawing 的 content.paths。',
   paths:
-    '因果、顺序或并排对照用 {"title":"过程","type":"drawing","content":{"paths":[["起因","变化","结果"]]}}。每条路径至少两个短标签，多条路径独立排列，共≤48项。自动连线和排版。',
+    '解释机制先看位置和方向是否重要。若重要，按实际布局自绘 svg（content 写带 viewBox 的完整 SVG 字符串）。仅需先后或因果关系可用 {"title":"过程","type":"drawing","content":{"paths":[["起因","变化","结果"]]}}。每条路径至少两个短标签，多条路径独立排列，共≤48项。自动连线和排版。',
   drawing:
     '节点关系和流程优先用 drawing，自动布局无需坐标。content 如 {"direction":"LR","nodes":[{"id":"a","label":"收到请求","shape":"pill"},{"id":"b","label":"有效？","shape":"diamond","color":"amber"}],"edges":[["a","b","校验"]]}。direction 选 TB 或 LR。节点 shape 选 box/pill/diamond/circle/data/database，可选 vertical:true 竖排、color 选 teal/blue/green/amber/red/purple/slate。edges 可省略，每条 [起点id,终点id,可选标签]。',
   plan: '分阶段计划或待办清单用 lesson，content 如 {"kind":"plan","stages":[{"name":"第一周","tasks":["阅读","练习"]}]}。最多 12 阶段、60 个任务。可本地勾选，不代替真实日历或提醒。',
@@ -60,7 +62,7 @@ export const hints = {
     'diagram 的 content 为 Mermaid 字符串。流程 flowchart TD，文字加双引号如 A["调用 P(S)"] --> B{"S < 0 ?"}，分支 B -->|是| C["等待"]。时序图 sequenceDiagram 用短 ID 和别名。节点、消息和 Note 内按语义断行。长注释若会撑宽图形，优先在条件与结果间用 <br/>，如 Note over A,B: 请求已过期<br/>等待重新提交。短句可保留单行。自动配色，省略指令、样式与链接。',
   quiz: '单选题用 lesson，直接在 content 内写题目对象，不包 steps。按解题难度自行选择 grading。概念辨析或一步计算用 {"kind":"quiz","grading":"local","question":"题干","options":["甲","乙"],"answer":0,"why":"解析"}。答案只放 answer（从 0 起），解析只放 why，逐项错因只放 feedback 数组，可省略；如提供则与选项等长，正确项填空字符串。多步推导、综合分析、复杂计算用 {"kind":"quiz","grading":"chat","question":"题干","options":["甲","乙"]}，不写 answer、why、feedback，等下一轮收到选择再判定并详解。多道 chat 题按顺序各用一张题卡，统一提交后逐题判定。选项按 A 起顺序，不加字母前缀。可选 hint 不泄题，diagram 可放 ns。最后一张题卡后立即结束输出。',
   custom:
-    '内置组件无法表达时用 visualize，interactive 的 content 仅为返回 HTML/SVG 字符串的 JS 函数体。使用 s.key、frame、t、dark，禁 DOM、脚本、导入、网络和定时器。表单和 style 标签无效，按钮使用 data-action 对应已声明的 controls 键和数值 data-value。任务勾选用 lesson 的 plan。frames 含初始帧。',
+    '自绘 HTML 或定制交互用 visualize，type 为 interactive。content 仅为返回 HTML/SVG 字符串的 JS 函数体。使用 s.key、frame、t、dark，SVG 连线可设 data-arrow="end"。禁滤镜、DOM、脚本、导入、网络和定时器。表单和 style 标签无效，按钮使用 data-action 对应已声明的 controls 键和数值 data-value。无需交互时省略 controls、frames 和 static。frames 含初始帧。任务勾选用 lesson 的 plan。',
   revision:
     '仅当请求修改现有图卡时调用 visualize，传 previous（原 ID）或 previousTitle（正文图确切标题）和 patch（变更字段 JSON 字符串）。独立新图不带 previous。',
   combine: '组合时沿用同一例子的符号和数据。结构用静态图，连续变化可逐步演示。',
@@ -111,7 +113,7 @@ export const hints = {
   softwarePlan: '分别展示核心关系、易混局部和完整案例；角色和命名跨图保持一致。',
   dailyPlan:
     '安排和方案可用静态图并排对照。勾选任务、调整权重或收支可各自使用交互组件。只用有依据的数据，标明估算与假设。',
-  generalPlan: '按需选用内置图卡。多图使用同一套名称、单位和基准。',
+  generalPlan: '多图使用同一套名称、单位和基准。',
   nsStudy:
     '讲盒图时把不同符号和变体分开画短图，紧接对应伪代码或语言语句，解释如何读图。不加虚构的进入和离开步骤。从简单构件过渡到完整实例，沿用同一组输入核对路径及边界。',
   curveStudy:
@@ -122,7 +124,7 @@ export const hints = {
   staticOnly: '遵循本轮静态要求，用固定图解，不给出交互操作指引。',
   explore: '按用户要求提供交互，形式和数量以用户为准。适合对照的部分也可配静态图。',
   singleFigure:
-    '一张图聚焦一个要点，视角互补或细节拥挤时可分图。保留全部所求和必要标注。默认自动布局，省略装饰和多余控件。必须手绘时只画关键关系，用短标签和共用样式。明确要求优先。',
+    '一张图聚焦一个要点，视角互补或细节拥挤时可分图。保留全部所求和必要标注。省略装饰和多余控件。手绘用短标签和共用样式。明确要求优先。',
   multiFigure:
     '独立问题可分别配图，共用数据和控件时可合图。手绘用简短图元和共用样式，保留必要细节。遵循指定数量。',
   simpleInteraction: '控件只对应需要改变的量，不逐帧编写可计算的过程。',

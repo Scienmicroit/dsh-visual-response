@@ -256,7 +256,7 @@ export const parameters = {
       type: 'string',
       enum: kinds,
       description:
-        'Prefer built-ins. For checklists and completion progress use lesson kind plan. A curve with live sliders uses function plus controls. Use interactive only for custom JS beyond the built-ins. Forms, inputs, CSS blocks and event handlers are stripped.',
+        'For checklists and completion progress use lesson kind plan. A curve with live sliders uses function plus controls. Use interactive for custom HTML/SVG layouts and behavior. Forms, inputs, CSS blocks and event handlers are stripped.',
     },
     actions: {
       type: 'array',

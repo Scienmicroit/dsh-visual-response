@@ -95,7 +95,7 @@ export function createTool(store, prefs) {
         'The visualize tool is unavailable. Its inline visualization guidance no longer applies.',
     },
     description:
-      'Use when explicitly requested, for custom programs or revisions. Otherwise embed built-ins (including sliders and playback) in a dsh-visual JSON fence without calling this tool. Arguments: title, type, optional controls, content (JSON string for structured types). Never invent data. Embed the returned id once in a dsh-visual fence.',
+      'Use when explicitly requested, for custom HTML/SVG programs or revisions. Otherwise embed built-ins (including sliders and playback) in a dsh-visual JSON fence without calling this tool. Arguments: title, type, optional controls, content (JSON string for structured types). Never invent data. Embed the returned id once in a dsh-visual fence.',
     async execute(args, exec) {
       try {
         if (prefs && !args.previous && args.patch === undefined && args.appearance === undefined) {

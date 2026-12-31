@@ -197,6 +197,19 @@ test('visual presets reuse stable instructions while grading, depth and scope ch
   assert.doesNotMatch(b, /测量值变化|适中/)
   assert.match(ask('我选择C选项，请你判定我的答案')[1], /按选项顺序/)
   assert.doesNotMatch(ask('绘制预算')[1], /按选项顺序/)
+  for (const preset of ['visual-chat', 'visual-learning']) {
+    scope.session.id = preset
+    mode = 'auto'
+    const [prompt, hint] = ask('用 HTML 画一个流程图')
+    assert(source.get('visualize', scope))
+    assert.match(prompt, /图文分层.*interactive/)
+    assert.doesNotMatch(hint, /Mermaid|"paths"/)
+    ask('画一张时序图')
+    assert.equal(source.get('visualize', scope), undefined)
+    mode = 'off'
+    assert.doesNotMatch(ask('用 HTML 画一个流程图').join(''), /图文分层|HTML\/SVG/)
+    assert.equal(source.get('visualize', scope), undefined)
+  }
   mode = 'off'
   assert.doesNotMatch(ask('请画折线图').join(''), /测量值变化|类型为|单选题用/)
 })

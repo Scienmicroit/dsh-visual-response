@@ -9,14 +9,16 @@ export const hints = {
     'For sorting, filtering or CSV use board content {"items":[{"kind":"table","columns":["Name","Count"],"rows":[["A",2],["B",1]]}]}. Up to 12 columns and 200 full rows. Use numbers and put units in headings. Simple tables may use Markdown.',
   board:
     'Use board content {"columns":2,"items":[{"kind":"metric","label":"Orders","value":15,"detail":"This week"},{"kind":"compare","options":[{"name":"A","points":["Light"]},{"name":"B","points":["Durable"]}]}]}. Use 1–12 items, 1–4 columns, align adjacent metrics. No invented data.',
+  mechanism:
+    'When changing a condition, revealing stages, comparing states or linking parts helps understanding, prefer custom HTML/SVG via visualize even without an explicit interaction request. Use type=interactive with frames (including the initial state) for stages or controls for parameters. Return graphics with positions and labels driven by the same zero-based frame or s.key. Use svg for one fixed view and drawing with content.paths for sequence alone.',
   paths:
-    'For cause and effect, sequences or parallel comparisons use {"title":"Process","type":"drawing","content":{"paths":[["Cause","Change","Effect"]]}}. Use at least two short labels per independent path, 48 labels total. Layout and arrows are automatic.',
+    'When explaining mechanisms, draw the layout directly in svg if position or direction matters (content is a complete SVG string with a viewBox). For order or causality alone try {"title":"Process","type":"drawing","content":{"paths":[["Cause","Change","Effect"]]}}. Use at least two short labels per independent path, 48 labels total. Layout and arrows are automatic.',
   drawing:
     'Use drawing for automatic node layout. Content {"direction":"LR","nodes":[{"id":"a","label":"Request","shape":"pill"},{"id":"b","label":"Valid?","shape":"diamond","color":"amber"}],"edges":[["a","b","Check"]]}. TB or LR. Shapes box/pill/diamond/circle/data/database. Optional vertical:true or color teal/blue/green/amber/red/purple/slate. Optional edges [source,target,label?].',
   ipo: 'For input-process-output use drawing with content {"kind":"ipo","input":["Count","Price"],"process":["Multiply"],"output":["Total"]}.',
   brace:
     'For a hierarchy, classification, modules or Warnier diagram prefer drawing with content {"kind":"group","root":{"label":"Order","children":["Date",{"label":"Item","repeat":"1..n","children":["Price","Count"]}]}}. Nest children, add choice:true for alternatives, up to 48 entries in 6 levels. For custom SVG use a separate unfilled SVG path per grouping brace. Lay out children first, then work outwards. Span the entire subtree and align the tip with the centre of the parent label.',
-  svg: 'For a detail use {"title":"Symbol","type":"svg","content":"<svg viewBox=\'0 0 300 90\'><rect x=\'5\' y=\'5\' width=\'290\' height=\'80\' fill=\'none\' stroke=\'currentColor\'/></svg>"}. Add data-arrow="end" or "both" to paths or lines. Use <br/> in text to wrap down or across columns with writing-mode="vertical-rl" or "vertical-lr". Allow margins, check direction and contrast, no scripts or links.',
+  svg: 'For a detail use {"title":"Symbol","type":"svg","content":"<svg viewBox=\'0 0 300 90\'><rect x=\'5\' y=\'5\' width=\'290\' height=\'80\' fill=\'none\' stroke=\'currentColor\'/></svg>"}. Add data-arrow="end" or "both" to paths or lines. Use <br/> in text to wrap down or across columns with writing-mode="vertical-rl" or "vertical-lr". Allow margins, check direction and contrast, no filters, scripts or links.',
   plan: 'Use lesson content {"kind":"plan","stages":[{"name":"Week 1","tasks":["Read","Practice"]}]}. Up to 12 stages and 60 tasks. Checkmarks stay local. No actual reminders.',
   checklist:
     'For checking off tasks in chat, use a live lesson (kind plan) with tasks inside stages. It tracks group and overall progress. Omit static. Avoid Markdown checkboxes, forms, CSS or custom programs. Split oversized lists across cards.',
@@ -64,7 +66,7 @@ export const hints = {
     'Use a Mermaid string for diagram. For flowchart TD quote labels, e.g. A["Call P(S)"] --> B{"S < 0 ?"} and B -->|Yes| C["Wait"]. For sequenceDiagram use short IDs and aliases. Break long notes and messages at meaningful boundaries with <br/>. Automatic colors. No directives, styles or links.',
   quiz: 'Put the question directly in lesson content, not steps. Choose grading by reasoning required. Simple recall or one step: {"kind":"quiz","grading":"local","question":"Question","options":["First","Second"],"answer":0,"why":"Reason"}. Use a zero-based answer, why and optional feedback (one string per option, empty for the correct one). Let the card reveal these. For multi-step reasoning or complex calculations use {"kind":"quiz","grading":"chat","question":"Question","options":["First","Second"]} without answer, why or feedback. Use a separate card for each chat question. Grade them together with worked solutions after submission. Options in A-first order without letter prefixes. Optional spoiler-free hint and ns diagram. Stop after the last quiz card.',
   custom:
-    'Only if built-ins cannot express it, call visualize with interactive content as a JS function body returning an HTML/SVG string. Use s.key, frame, t, dark. No DOM, scripts, imports, networking, timers, forms or style tags. Buttons use data-action matching a declared control key and a numeric data-value. Use lesson kind plan for checklists. frames includes the initial frame.',
+    'For HTML drawings or custom interactions call visualize with type interactive and content as a JS function body returning an HTML/SVG string. Use s.key, frame, t, dark. SVG connectors accept data-arrow="end". No filters, DOM, scripts, imports, networking, timers, forms or style tags. Buttons use data-action matching a declared control key and a numeric data-value. Omit controls, frames and static for a fixed illustration. frames includes the initial frame. Use lesson kind plan for checklists.',
   revision:
     'Only to edit an existing visual, call visualize with previous (original ID) or previousTitle (exact inline title) and patch (JSON string of changes). No previous on new visuals.',
   combine: 'Keep symbols and inputs consistent. Show structures as snapshots and changes as steps. ',
@@ -112,7 +114,7 @@ export const hints = {
     'Show key relationships, confusing details and a complete case. Keep roles and names consistent.',
   dailyPlan:
     'Compare plans or options as snapshots. Use interaction for checklists, weights or expenses. State estimates and assumptions.',
-  generalPlan: 'Use built-ins as needed. Keep names, units and baselines consistent across figures.',
+  generalPlan: 'Keep names, units and baselines consistent across figures.',
   nsStudy:
     'Pair small diagrams of each symbol and variant with corresponding code and reading instructions. Avoid fictitious start and end steps. Progress to an example and check paths with the same input.',
   curveStudy: 'Use fixed comparisons or explore one factor at a time. Mark readings and invariants.',
@@ -124,7 +126,7 @@ export const hints = {
   explore:
     'Provide the requested interactions, respecting the stated form and number. Add snapshots for comparison as useful. ',
   singleFigure:
-    'Focus each figure on one point. Split complementary views or crowded details into separate figures. Keep requested details. Omit layout, decoration and unused controls. For custom drawings use short labels and shared styles. Explicit requests take priority.',
+    'Focus each figure on one point. Split complementary views or crowded details into separate figures. Keep requested details. Omit decoration and unused controls. For custom drawings use short labels and shared styles. Explicit requests take priority.',
   multiFigure:
     'Use separate figures for distinct goals or combine views that share data and controls. Keep essential details. Honor requested counts.',
   simpleInteraction: 'Expose only variables being explored. Let the player calculate frames.',

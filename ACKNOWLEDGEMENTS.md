@@ -4,7 +4,7 @@
 
 ## 动效规范及实现来源
 
-[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) 由 Scienmicroit 维护，采用 MIT 许可证。图卡的全屏展开、收回和缩放滑块交互遵循这套规范。缩放百分比的按位滚动复用了 [v1.0.6 演示中的 MOT-003 关键帧数据](https://github.com/Scienmicroit/anchorback-motion/blob/v1.0.6/demo.html#L754-L810)，并根据插件的显示方式调整了数字错峰滚动和动画中断后的衔接逻辑。在线演示网站的安装弹窗和滑块也遵循这套规范。
+[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) 由 Scienmicroit 维护，采用 MIT 许可证。图卡的全屏展开、收回和缩放滑块交互遵循这套规范。全屏缩放和图卡参数滑块的数字滚动复用了 [v1.0.6 演示中的 MOT-003 关键帧数据](https://github.com/Scienmicroit/anchorback-motion/blob/v1.0.6/demo.html#L754-L810)，采用了 [v1.0.7 的连续读数加速规则](https://github.com/Scienmicroit/anchorback-motion/blob/v1.0.7/docs/ui-interaction/motion.md#连续快速变化)，并针对插件调整了错峰滚动和中断衔接。在线演示网站的安装弹窗和滑块也遵循这套规范。
 
 ## 设计参考
 
@@ -27,7 +27,7 @@
 
 ### Motion guidelines and implementation
 
-[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) by Scienmicroit (MIT) defines the full-screen transitions and zoom slider behavior. The zoom percentage display uses the [MOT-003 keyframes from the v1.0.6 demo](https://github.com/Scienmicroit/anchorback-motion/blob/v1.0.6/demo.html#L754-L810) and adapts its timing and interruption logic. The demo site also follows these guidelines for the installation dialog and sliders.
+[Anchorback Motion](https://github.com/Scienmicroit/anchorback-motion) by Scienmicroit (MIT) defines the full-screen transitions and zoom slider behavior. The zoom and parameter sliders use the [MOT-003 keyframes from the v1.0.6 demo](https://github.com/Scienmicroit/anchorback-motion/blob/v1.0.6/demo.html#L754-L810) and the [v1.0.7 rules for rapid changes](https://github.com/Scienmicroit/anchorback-motion/blob/v1.0.7/docs/ui-interaction/motion.md#连续快速变化), with adjustments for staggering and interruptions. The demo site also follows these guidelines for the installation dialog and sliders.
 
 ### Design references
 

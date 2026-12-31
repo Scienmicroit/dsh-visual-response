@@ -10,6 +10,16 @@ export async function svgBounds({ page, records, show: showRecord }) {
     await frame.locator('main svg').first().waitFor()
   }
   const chart = frame.locator('main svg').first()
+  for (const args of ['', 's, frame, t, dark']) {
+    await show(
+      'interactive',
+      '完整匿名函数 ' + (args ? '带参数' : '闭包'),
+      'function(' +
+        args +
+        '){return "<p>"+[frame,t,typeof s,typeof dark,typeof document].join(",")+"</p>"};',
+    )
+    await frame.getByText('0,0,object,boolean,undefined').waitFor()
+  }
   await show(
     'svg',
     '标签碰撞',
@@ -29,7 +39,53 @@ export async function svgBounds({ page, records, show: showRecord }) {
     '穿过文字',
     '<svg viewBox="0 0 300 100"><line data-arrow="end" x1="20" y1="44" x2="280" y2="44" stroke="black"/><text x="100" y="50">文字不能被遮挡</text></svg>',
   )
+  await chart.locator('text[transform]').waitFor()
+  assert(
+    await chart.evaluate((svg) => {
+      const text = svg.querySelector('text').getBoundingClientRect()
+      const y = svg.querySelector('line').getBoundingClientRect().top
+      return text.bottom < y || text.top > y
+    }),
+  )
+  assert.equal(await page.locator('.vr-alert').count(), 0)
+  for (const type of ['svg', 'interactive']) {
+    await show(
+      type,
+      type + ' 双向连线的箭头不被后画的面板遮挡',
+      '<svg viewBox="0 0 240 140">' +
+        '<g><path d="M10 42L180 42" data-arrow="end" stroke="red"/><text x="32" y="30">A</text></g>' +
+        '<g><line x1="180" y1="70" x2="10" y2="70" data-arrow="end" stroke="gray"/></g>' +
+        '<rect x="150" y="10" width="80" height="80" fill="white"/>' +
+        '<line x1="10" y1="110" x2="230" y2="110" data-arrow="end" stroke="green"/>' +
+        '<rect x="70" y="100" width="60" height="20" fill="white"/></svg>',
+    )
+    await chart.locator(':scope > rect + g > path').waitFor({ state: 'attached' })
+    assert.equal(await chart.locator('g path').getAttribute('d'), 'M10 42L180 42')
+    assert.equal(await chart.locator(':scope > line + rect').count(), 1)
+  }
+  await show(
+    'interactive',
+    '分栏中的方向标注',
+    '<svg viewBox="0 0 250 200"><g transform="translate(20 10) scale(0.8)"><rect x="0" y="0" width="230" height="190" fill="white"/><line data-arrow="end" x1="100" y1="155" x2="100" y2="20" stroke="black"/><text x="100" y="94" font-size="14" text-anchor="middle">原方向</text><text x="112" y="99">v</text></g></svg>',
+  )
+  await chart.locator('text[transform]').first().waitFor()
+  assert.match(await chart.locator('line').getAttribute('marker-end'), /^url\(#vr-arrow-/)
+  assert(
+    await chart.evaluate((svg) => {
+      const text = svg.querySelector('text').getBoundingClientRect()
+      return (
+        text.right < svg.querySelector('line').getBoundingClientRect().left &&
+        text.left > svg.querySelector('rect').getBoundingClientRect().left
+      )
+    }),
+  )
+  await show(
+    'svg',
+    '无可用空间的标注',
+    '<svg viewBox="0 0 300 100"><rect x="48" y="30" width="204" height="30" fill="none" stroke="black"/><line data-arrow="end" x1="20" y1="44" x2="280" y2="44" stroke="black"/><text x="100" y="50">保留原标注</text></svg>',
+  )
   await page.getByText(/部分标注可能/).waitFor()
+  await page.getByText('查看位置', { exact: true }).click()
   await page
     .getByText(/连线穿过文字/)
     .first()

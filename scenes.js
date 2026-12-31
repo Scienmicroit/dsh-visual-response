@@ -10,6 +10,26 @@ import { decisionTreePattern } from './ui/mermaid.js'
 // retained for follow-ups, never questions, paths, numbers or answers.
 
 const hintsFor = (scene) => (scene?.english ? en : zh)
+
+// A drawing request can mention a flowchart without asking for automatic layout.
+function drawingMedium(request, interactive) {
+  const text = request.replace(
+    /(?:不要|别|不用|无需|禁止|不需要|避免|\b(?:no|without|avoid|do not|don['’]t) )\s*(?:再|使用|用|use |using ){0,2}\s*(?:手绘|手画|自绘|手工绘制|hand[ -]?drawn?|freehand|html|mermaid)(?:\s*html)?/gi,
+    ' ',
+  )
+  if (/\bmermaid\b/i.test(text)) return
+  const hand = /手绘|手画|自绘|手工绘制|\b(?:hand[ -]?drawn?|freehand)\b/i.test(text)
+  if (
+    /\bhtml\b/i.test(text) &&
+    (hand ||
+      /html\s*(?:图(?!片|像|标|层)|示意图|绘制|画|(?:interactive )?(?:diagram|drawing|illustration|flowchart))|用\s*html.{0,12}(?:画|绘|示意图|流程图|演示)|\b(?:draw|illustrate|diagram|illustration|drawing|flowchart)\b.{0,64}\b(?:in|with|using) html\b/i.test(
+        text,
+      ))
+  )
+    return 'custom'
+  if (hand) return interactive ? 'custom' : 'svg'
+}
+
 const library = {
   decisionTree: decisionTreePattern,
   map: /地点分布|地图|经纬度|途经|游览路线|旅行路线|地理位置|\b(?:geographic map|world map|map of|latitude and longitude|travel route)\b/i,
@@ -20,7 +40,7 @@ const library = {
   board:
     /指标卡|关键指标|数据看板|仪表盘|对比卡|对照卡|方案.{0,8}(比较|对比|取舍)|比较.{0,8}方案|dashboard|KPI/i,
   drawing:
-    /流程图|流程示意|关系图|架构图|网络图|节点图|因果图|逻辑框图|依赖图|组织结构|状态转移图|思维导图|结构示意图|\b(?:flow ?chart|(?:block|network|architecture|dependency|state transition) diagrams?|mind ?map)\b/i,
+    /流程图|流程示意|关系图|架构图|网络图|节点图|因果图|逻辑框图|依赖图|组织结构|状态转移图|思维导图|\b(?:flow ?chart|(?:block|network|architecture|dependency|state transition) diagrams?|mind ?map)\b/i,
   ipo: /\bipo\s*(?:图|表|chart|diagram)|输入[、－—\s-]*处理[、－—\s-]*输出|input[ -]+process[ -]+output/i,
   brace:
     /层[级次]结构图|分组结构图|分类结构图|模块层次图|\b(?:hierarchy|hierarchical|classification) diagram\b|\bwarnier\b|(?:花|大)括号(?:图|分组|示意)|用(?:花|大)括号.{0,8}(?:分组|层[次级]|结构|示意图)|\b(?:curly )?brace (?:diagram|map|group)s?\b/i,
@@ -201,7 +221,8 @@ function outputFormat(request) {
     const rest = target.replace(noFigure, ' ')
     if (textOnly.test(rest) && !/纯文[字本].{0,10}(?:换成|转为|转换?成).{0,12}图/.test(rest)) {
       // A text-only second step doesn't cancel a diagram in the first.
-      if (format !== 'visual' || !/^\s*(?:再|然后|接着|随后|最后|另|\bthen\b)/i.test(rest)) format = 'plain'
+      if (format !== 'visual' || !/^\s*(?:再|然后|接着|随后|最后|另|\bthen\b)/i.test(rest))
+        format = 'plain'
     } else if (askFigure.test(rest)) format = 'visual'
     else if (rest !== target) format = 'plain'
   }
@@ -354,8 +375,15 @@ export function sceneFor(text, previous, image = false) {
       /(?:只要|只用|只看|只画|只需|仅用|仅需|全部用|使用|采用|用|给我|画|做)(?:一[幅张])?静态图|全静态|静态展示|\bstatic (?:charts?|plots?|diagrams?|graphs?|images?|pictures?) only\b|\bonly static\b/i.test(
         q,
       ))
+  const medium = !plain && drawingMedium(request, explore && !fixed)
+  if (medium) keys = [medium, ...keys.filter((k) => !['diagram', 'drawing', 'svg', medium].includes(k))]
   return {
     goal,
+    // A user can decline custom rendering without declining all figures.
+    noCustom:
+      /(?:不要|不用|无需|不需要|别|禁止|避免|\b(?:no|without|avoid|do not|don['’]t) ).{0,12}(?:html|visualize|手绘|自绘|工具|\btools?\b|hand[ -]?drawn?)/i.test(
+        request,
+      ),
     // Give data-heavy calculations an optional compact format without turning
     // them into explicit chart requests or carrying the format into follow-ups.
     numericTable:
@@ -392,7 +420,9 @@ export function sceneFor(text, previous, image = false) {
         q,
       ),
     requestedFigure:
-      !plain && !readChart && (format === 'visual' || /\b(?:graph|chart)\b/i.test(request)),
+      !plain &&
+      !readChart &&
+      (!!medium || format === 'visual' || /结构示意图|\b(?:graph|chart)\b/i.test(request)),
     ...language,
     // Choose the example format only. Never infer permission to call a tool.
     toolExample:
@@ -527,13 +557,20 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
     !keys.some((k) => ['quiz', 'revision', 'custom'].includes(k)) &&
     h[scene.goal]
   if (scene.material && !keys.length) return [h.material, goal].filter(Boolean).join('\n')
-  const paths =
-    !keys.length &&
-    !scene.focused &&
-    !scene.explore &&
-    scene.goal !== 'calculate' &&
-    (scene.mechanism || scene.compare)
-  const topics = paths ? ['paths'] : keys
+  const open = !keys.length && scene.goal !== 'calculate'
+  const custom =
+    open &&
+    !inline &&
+    !scene.fixed &&
+    !scene.noCustom &&
+    !scene.sourceRequest &&
+    (scene.explore ||
+      (mode !== 'simple' &&
+        !scene.limited &&
+        (scene.mechanism || scene.compare || scene.teach || scene.requestedFigure)))
+  const general = custom || (open && !scene.explore && (scene.mechanism || scene.compare))
+  // A ready-made chain of boxes biases open-ended explanations toward that layout.
+  const topics = general ? [custom ? 'mechanism' : 'paths'] : keys
   const hints = topics
     .filter((k) => !scene.fixed || !['quiz', 'trace', 'structures', 'system'].includes(k))
     .map((k) => h[k])
@@ -560,7 +597,7 @@ export function sceneText(scene, inline = false, learning = false, mode = 'auto'
   )
     hints.push(h.actions)
   if (scene.multiQuiz && !scene.fixed && keys.includes('quiz')) hints.push(h.quizSet)
-  if (learning && !paths) hints.push(...complements(scene, mode))
+  if (learning && !general) hints.push(...complements(scene, mode))
   if (
     !scene.fixed &&
     !scene.limited &&

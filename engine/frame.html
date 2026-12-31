@@ -38,9 +38,11 @@ input[type=text]{border:1px solid var(--rule);background:var(--bg);color:var(--f
 input{min-width:40px;flex:1;accent-color:var(--accent);cursor:pointer}
 button,select{background:var(--bg);border:1px solid var(--rule);border-radius:7px;padding:4px 8px;color:inherit;font:inherit;cursor:pointer}
 button:hover,button:focus-visible{color:var(--accent);border-color:currentColor}
-output,#counter{font-variant-numeric:tabular-nums;min-width:4em;text-align:right;color:var(--accent)}
-output,#counter{white-space:nowrap}
-output span{display:inline-block}
+.range-value,#counter{font-variant-numeric:tabular-nums;min-width:4em;text-align:right;color:var(--accent);white-space:nowrap}
+#controls .range-value{position:relative}
+#controls output{opacity:0}
+#controls .digits{position:absolute;inset:0;pointer-events:none;user-select:none}
+.range-value .digits>span{position:absolute;width:1ch;text-align:center}
 [data-kind=interactive] main{grid-template-columns:minmax(0,1fr)}
 #note{font-size:12px;color:var(--muted);text-align:center}
 #error:not(:empty){color:#c45142;padding:10px;overflow-wrap:anywhere}

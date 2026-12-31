@@ -17,7 +17,7 @@ function attributes(raw) {
 
 // Recognize only straight, axis-aligned segments. Unknown commands, oblique
 // lines, polygons and stair-step traces are all possible data.
-function axisSegments(d, add) {
+function axisSegments(d, add, limit = 2) {
   const tokens = d.match(/[a-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || []
   let x = 0,
     y = 0,
@@ -35,13 +35,108 @@ function axisSegments(d, add) {
       cmd = relative ? 'l' : 'L'
       count = 0
     } else if (a !== x || b !== y) {
-      if ((a !== x && b !== y) || ++count > 2) return false
+      if ((a !== x && b !== y) || ++count > limit) return false
       add(a === x ? 'v' : 'h', x, y, a, b)
     }
     x = a
     y = b
   }
   return true
+}
+
+function pathData(name, a) {
+  if (name === 'line')
+    return 'M' + (a.x1 ?? 0) + ' ' + (a.y1 ?? 0) + 'L' + (a.x2 ?? 0) + ' ' + (a.y2 ?? 0)
+  return name === 'polyline' ? 'M' + (a.points ?? '') : (a.d ?? '')
+}
+
+// Only retry an unambiguous counter reset: assignment, test and update of
+// the same variable, with the return leg attached to the assignment's input.
+export function resetsCounter(spec) {
+  if (
+    spec?.type !== 'svg' ||
+    !/>\s*\w+\s*(?:[≤≥>]|!=|&[lg]t;)/.test(spec.content) ||
+    /反例|错误示范|故意|counterexample|incorrect|broken loop/i.test(spec.title) ||
+    /\b(?:transform|style|display|visibility|opacity|clip-path|mask)\s*=/i.test(spec.content)
+  )
+    return false
+  const labels = [],
+    boxes = [],
+    edges = []
+  let skip = Infinity
+  preflight(spec.content, true, (name, raw, depth, text) => {
+    if (depth > skip) return
+    skip = hidden.test(name) ? depth : Infinity
+    const a = attributes(raw)
+    if (name === 'text')
+      labels.push({ x: +a.x, y: +a.y, text: text.trim().replace(/&lt;/g, '<').replace(/&gt;/g, '>') })
+    if (name === 'rect') boxes.push({ x: +a.x, y: +a.y, w: +a.width, h: +a.height })
+    if (['line', 'path', 'polyline'].includes(name) && !a['stroke-dasharray'] && !a['marker-start']) {
+      const parts = []
+      if (axisSegments(pathData(name, a), (_, x, y, u, v) => parts.push({ x, y, u, v }), 8))
+        edges.push(...parts)
+    }
+  })
+  if (labels.length > 64 || boxes.length > 64 || edges.length > 128) return false
+  const box = ({ x, y }) => {
+    const matches = boxes.filter((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h)
+    return matches.length === 1 && matches[0]
+  }
+  for (const test of labels) {
+    const variable = /^([a-zA-Z_]\w*)\s*(?:[≤≥<>]|!=)/.exec(test.text)?.[1]
+    if (!variable) continue
+    const init = new RegExp(
+      '(?:^|[,，;；]\\s*)' + variable + '\\s*(?::?=|←)\\s*-?\\d+(?=\\s*[,，;；]|$)',
+    )
+    const update = new RegExp(
+      '^' + variable + '\\s*(?:\\+\\+|--|[+-]=|(?::?=|←)\\s*' + variable + '\\s*[+-])',
+    )
+    const starts = labels.filter((l) => init.test(l.text))
+    const step = labels.find((l) => update.test(l.text) && box(l))
+    if (starts.length !== 1 || !step) continue
+    const start = box(starts[0]),
+      check = box(test)
+    if (!start || !check) continue
+    // Project a top-down or left-to-right spine onto the direction of flow.
+    for (const [x, y, u, v, w, h] of [
+      ['x', 'y', 'u', 'v', 'w', 'h'],
+      ['y', 'x', 'v', 'u', 'h', 'w'],
+    ]) {
+      if (step[y] <= check[y]) continue
+      const spine = edges.find(
+        (e) =>
+          e[y] === start[y] + start[h] &&
+          e[v] === check[y] &&
+          e[x] === e[u] &&
+          e[y] < e[v] &&
+          [start, check].every((b) => e[x] > b[x] && e[x] < b[x] + b[w]),
+      )
+      if (!spine) continue
+      const input = edges.find(
+        (e) => e[v] === start[y] && e[y] < e[v] && e[x] === spine[x] && e[u] === spine[x],
+      )
+      if (
+        input &&
+        edges.some(
+          (e) =>
+            e[u] === spine[x] &&
+            e[x] !== e[u] &&
+            e[y] === e[v] &&
+            e[y] >= input[y] &&
+            e[y] <= input[v] &&
+            edges.some(
+              (back) =>
+                back[x] === e[x] &&
+                back[u] === e[x] &&
+                back[v] === e[y] &&
+                back[y] > check[y] + check[h],
+            ),
+        )
+      )
+        return true
+    }
+  }
+  return false
 }
 
 // Border decorations should never cause paid retries on their own. Without
@@ -127,13 +222,7 @@ export function missingPlot(spec, { automatic = false } = {}) {
       if (Number(a.r) !== 0) marks.push(a)
     } else if (['ellipse', 'polygon'].includes(name)) data = true
     else if (['line', 'path', 'polyline'].includes(name)) {
-      const d =
-        name === 'line'
-          ? 'M' + (a.x1 ?? 0) + ' ' + (a.y1 ?? 0) + 'L' + (a.x2 ?? 0) + ' ' + (a.y2 ?? 0)
-          : name === 'polyline'
-            ? 'M' + (a.points ?? '')
-            : (a.d ?? '')
-      data = !axisSegments(d, (axis, x, y, a, b) => {
+      data = !axisSegments(pathData(name, a), (axis, x, y, a, b) => {
         extents(x, y)
         extents(a, b)
         if (dash && dash !== 'none') return

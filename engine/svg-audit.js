@@ -1,5 +1,5 @@
 // Audit the rendered geometry, including translated groups. Never infer graph
-// topology or move endpoints. Only shorten a single, centred, plain label.
+// topology or move endpoints.
 const excluded = 'defs,marker,pattern,symbol,clipPath,mask,[clip-path],[mask],[data-action]'
 const inside = (a, b) => a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom
 function overlaps(a, b) {
@@ -26,13 +26,108 @@ function location({ node, box, index }, view) {
     label: node.localName === 'text' ? node.textContent.trim().slice(0, 32) : '',
   }
 }
-function inspect(svg, dark, allowFit, number, issues) {
-  const nodes = svg.querySelectorAll('text,rect,line,polyline,path[marker-end],path[marker-start]')
+const touches = (a, b) =>
+  a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top
+
+// An opaque panel painted after its connectors can hide their arrowheads.
+// Only cross adjacent straight connectors entering or leaving that same panel.
+function uncoverArrows(lines, boxes) {
+  const layers = new Map()
+  for (const line of lines) {
+    const { node, box } = line
+    if (box.width && box.height) continue
+    layers.set(node, line)
+    const group = node.parentElement
+    if (
+      group.localName === 'g' &&
+      group.firstElementChild === node &&
+      (group.childElementCount === 1 ||
+        (group.childElementCount === 2 && group.lastElementChild.localName === 'text'))
+    )
+      layers.set(group, line)
+  }
+  for (const { node, style } of boxes) {
+    let layer = node.previousElementSibling
+    if (
+      !layers.has(layer) ||
+      !/^rgb\(/.test(style.fill) ||
+      style.fillOpacity !== '1' ||
+      style.opacity !== '1'
+    )
+      continue
+    const inverse = node.getScreenCTM()?.inverse()
+    if (!inverse) continue
+    let first
+    while (layers.has(layer)) {
+      const line = layers.get(layer)
+      const [start, end] = line.ends.map((p) => node.isPointInFill(p.matrixTransform(inverse)))
+      if (start === end) break
+      if ((start ? line.style.markerStart : line.style.markerEnd) !== 'none') first = layer
+      layer = layer.previousElementSibling
+    }
+    if (first) first.before(node)
+  }
+}
+
+// Work in screen coordinates, then translate once in label-local units.
+function separate(label, labels, shapes, boxes, view) {
+  const { node, box, style } = label
+  if (
+    node.children.length ||
+    node.hasAttribute('transform') ||
+    style.transform !== 'none' ||
+    style.writingMode !== 'horizontal-tb' ||
+    node.hasAttribute('rotate') ||
+    !inside(box, view)
+  )
+    return
+  const m = node.getScreenCTM()
+  if (!m?.a || !m.d || m.b || m.c) return
+  const h = box.height,
+    pad = h * 0.2
+  const frames = boxes.filter((b) => inside(box, b.box))
+  if (frames.some((b) => b.box.height < 3.5 * h)) return
+  const obstacles = [
+    ...shapes,
+    ...boxes.filter((b) => !frames.includes(b)),
+    ...labels.filter((l) => l !== label),
+  ]
+  for (const step of [0.5, 1, 1.5, 2]) {
+    const d = h * step
+    for (const [x, y] of [
+      [0, -d],
+      [0, d],
+      [d, 0],
+      [-d, 0],
+    ]) {
+      const next = new DOMRect(box.x + x, box.y + y, box.width, h)
+      const safe = new DOMRect(next.x - pad, next.y - pad, next.width + pad * 2, h + pad * 2)
+      if (
+        !inside(safe, view) ||
+        frames.some((b) => !inside(safe, b.box)) ||
+        obstacles.some((b) => touches(safe, b.box))
+      )
+        continue
+      label.box = next
+      return 'translate(' + x / m.a + ' ' + y / m.d + ')'
+    }
+  }
+}
+
+function inspect(svg, dark, kind, number, issues) {
+  const allowFit = kind === 'svg'
+  const free = allowFit || kind === 'interactive'
+  const nodes = svg.querySelectorAll(
+    free
+      ? 'text,rect,line,polyline,path,circle,ellipse,polygon'
+      : 'text,rect,line,polyline,path[marker-end],path[marker-start]',
+  )
   if (!nodes.length || nodes.length > 480) return
   const view = svg.getBoundingClientRect()
   if (!view.width || !view.height) return
   const labels = [],
     boxes = [],
+    shapes = [],
     lines = []
   const counts = new Map()
   for (const node of nodes) {
@@ -52,11 +147,15 @@ function inspect(svg, dark, allowFit, number, issues) {
       labels.push(item)
     } else if (node.localName === 'rect') {
       if (box.width > 0 && box.height > 0) boxes.push(item)
-    } else if (
-      style.stroke !== 'none' &&
-      style.strokeDasharray === 'none' &&
-      (style.markerEnd !== 'none' || style.markerStart !== 'none' || node.hasAttribute('data-arrow'))
-    ) {
+    } else {
+      shapes.push(item)
+      if (!(
+        ['line', 'polyline', 'path'].includes(node.localName) &&
+        style.stroke !== 'none' &&
+        style.strokeDasharray === 'none' &&
+        (style.markerEnd !== 'none' || style.markerStart !== 'none' || node.hasAttribute('data-arrow'))
+      ))
+        continue
       const matrix = node.getScreenCTM()
       if (!matrix) continue
       const len = node.getTotalLength()
@@ -87,7 +186,8 @@ function inspect(svg, dark, allowFit, number, issues) {
   }
   // A shaft through the centre of an unrelated small box is suspicious.
   // Endpoints inside a box are intentional in some graph libraries.
-  const fixes = []
+  const fixes = [],
+    moves = []
   for (const item of boxes) {
     const r = item.box
     if (r.height < 10 || r.width < 10 || r.width * r.height > view.width * view.height * 0.25) continue
@@ -132,14 +232,24 @@ function inspect(svg, dark, allowFit, number, issues) {
       }
     }
     const other = labels.slice(0, i).find(({ box: r }) => overlaps(b, r))
-    if (other) report('collision', labels[i], other)
     const pad = Math.min(b.height, b.width) * 0.22
     const line = lines.find(({ points }) =>
       points.some(
         (p) => p.x > b.left + pad && p.x < b.right - pad && p.y > b.top + pad && p.y < b.bottom - pad,
       ),
     )
-    if (line) report('lineText', labels[i], line)
+    // Near-coincident labels may be deliberately overprinted. Leave them for review.
+    const staggered = other && Math.abs(b.y - other.box.y) > b.height * 0.25
+    const move =
+      free &&
+      !framesForText.length &&
+      (line || staggered) &&
+      separate(labels[i], labels, shapes, boxes, view)
+    if (move) moves.push([node, move])
+    else {
+      if (other) report('collision', labels[i], other)
+      if (line) report('lineText', labels[i], line)
+    }
     if (
       !inside(b, view) &&
       (b.left < view.left - 2 ||
@@ -155,6 +265,8 @@ function inspect(svg, dark, allowFit, number, issues) {
       if ((Math.max(back, fg) + 0.05) / (Math.min(back, fg) + 0.05) < 2) report('contrast', labels[i])
     }
   }
+  if (free && lines.length) uncoverArrows(lines, boxes)
+  for (const [node, move] of moves) node.setAttribute('transform', move)
   for (const [node, width] of fixes) {
     node.setAttribute('textLength', width)
     node.setAttribute('lengthAdjust', 'spacingAndGlyphs')
@@ -172,7 +284,7 @@ export function auditLayout(root, kind, dark) {
   const diagrams = root.querySelectorAll('svg[viewBox]')
   if (diagrams.length <= 12)
     diagrams.forEach((svg, i) => {
-      if (!svg.ownerSVGElement) inspect(svg, dark, kind === 'svg', i + 1, issues)
+      if (!svg.ownerSVGElement) inspect(svg, dark, kind, i + 1, issues)
     })
   if (kind === 'interactive') {
     const view = root.getBoundingClientRect(),

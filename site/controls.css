@@ -89,23 +89,14 @@
 }
 .range-value {
   white-space: pre;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-  min-width: 4em;
-  text-align: right;
 }
-.digits {
+.range-value[aria-hidden] .digits {
   display: inline-block;
   vertical-align: top;
   position: relative;
   width: 4ch;
   height: 1.5em;
   line-height: 1.5;
-}
-.digits > span {
-  position: absolute;
-  text-align: center;
-  width: 1ch;
 }
 @media (max-width: 420px) {
   .stepped {
